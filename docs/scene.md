@@ -1,0 +1,67 @@
+# M3 · Independent reactions at the rice shop
+
+[Open the scene](http://127.0.0.1:8781/#counter) · [Opening dialogue](../examples/counter-scene.md) · [Reference trace](../examples/turn-trace.md) · [Development](development.md)
+
+The browser session controls Vy. Each branch starts independently on July 8, 2026 at 16:06 in Ho Chi Minh City. Dates, outfits, relationship indicators, timing and the opening lines are scenario inputs. The initial conversation is handwritten. M3 adds rule-based decisions and checked Vietnamese dialogue. The local server must be running to write lines. Each person acts on a separate observation. Switching the inspector between residents does not change the clock.
+
+## Try one turn
+
+1. Choose **Lượt mẫu** and send the prepared turn. **Kế hoạch** shows the ordered speech, phone use and private send. The clock stops at 16:06:24.
+2. Open **Góc nhìn** and select Huy or cô Sáu. Both hear Vy. They can see the phone but have no access to her contact or text. Mai has only her earlier message. At **Phản ứng**, cô Sáu chooses a handoff at +1 second. Huy initially keeps working and then nods at +4 when he hears his offer accepted.
+3. Choose **Đợi 30 giây**. Mai's phone receives an alert at 16:06:25. Mai reads the text at 16:06:40. Mai can reply at 16:06:48. Her reply reaches Vy at 16:06:49 if the phone is in hand. The clock stops at 16:06:54. The participant can inspect Mai's observations. Vy's own timeline contains no read receipt.
+4. Create a fresh branch with **Phiên mới**. Append `*Tôi lấy chìa khóa rồi đi ra ngoài.*` to the sample before sending. The send survives, the key is missing and Vy remains behind the counter. Switching back preserves the earlier branch.
+5. Try `"Dạ được."` in the initial scene. Clarification buttons prepare an explicit recipient. Review the new command and send it yourself. Previously executed actions stay committed.
+
+## Compare interruptions
+
+Select **Thử ngắt lời**. With an active scene the button offers a new branch, preserving the current branch. Inspect the prepared input and send it.
+
+> "Cô Sáu ơi, con đi đây."
+>
+> `*Tôi nhắn cho chị Mai.*` "Lát em gọi lại cho chị nhé!"
+>
+> `*Nếu cô Sáu gọi thì tôi dừng gõ.*`
+
+Cô Sáu still wants to finish her errand. She calls Vy back at +2 seconds. The condition stops typing before dispatch. The approved call and the previous actions persist. **Soạn lại tin** places the private words back in the composer for review. A new send needs an explicit submission.
+
+Repeat from a fresh branch after removing the final condition. Cô Sáu calls at the same point, the message goes out once at +24 seconds and no reply is invented for Vy. This condition requires a direct call during typing and exactly one proposed send. An ordinary question does not satisfy it. An unsupported conditional instruction beginning with "nếu" blocks execution during planning.
+
+## Supported input
+
+| Example | Result |
+|---|---|
+| `"Cô Sáu ơi, con chưa biết."` | Directed speech at the counter. Huy can hear it |
+| `*Tôi nói với anh Huy.* "Anh cần em phụ không?"` | The addressee is Huy. The usual address terms are em and anh |
+| `*Tôi nhắn cho chị Mai.* "Em đang đi đường."` | Private dispatch. The statement alone never changes Vy's location |
+| `*Tôi nghĩ bụng "Lát nữa gọi chị."*` | A private thought. No transmitted speech or phone call |
+| `*Tôi cất điện thoại.*` | The phone leaves Vy's hand |
+| `*Tôi vào bếp.*`, `*Tôi quay lại quầy.*`, `*Tôi ra ngoài.*` | Change zone. The kitchen and exterior are outside counter hearing range |
+| `*Tôi đợi 30 giây.*` | Advance the branch and process due events. Each wait allows 1 to 3,600 seconds |
+
+The [planner](../server/scene/planner.py) accepts straight or curly double quotes and one or two asterisks on each side of an action. It recognizes a limited Vietnamese vocabulary. It uses explicit addressees, vocatives, the current exchange and the sibling thread. Unsupported actions and unresolved recipients stop the plan. Phone calls, arbitrary new destinations, open-ended conditions and interruptions within a spoken sentence remain outside this version.
+
+The [executor](../server/scene/engine.py) uses fixed demo timings. Speech is an instantaneous event, phone handling takes one second, composing and sending takes 23 seconds, and a zone change takes five. Each send from Vy schedules a notification after one second and a read after 16 seconds. Typing in the browser, reloading and viewing a card never move the clock. Statements remain attributed reports. The simulation makes no claim about Vy's intent to deceive.
+
+## Follow a reaction
+
+1. The [resident rules](../server/scene/reactions.py) take the current observer's speech or read event and their own follow-up flags. A phone alert contains no text. Cô Sáu can ask again, Huy can decline help or remain quiet, and Mai can defer. A speech-only command ends at the current instant. Advance time with a wait to see queued actions.
+2. The [scheduler](../server/scene/scheduler.py) checks eligibility again before execution. A more recent direct cue can supersede a bid. Leaving the counter cancels bids that need Vy within earshot. Equal timestamps use evidence first, then urgency, direct address, cue time and stable sequence. Counter speech reserves three seconds. Nods and private messages use separate channels. Bids older than 12 seconds expire.
+3. The [writer](../server/scene/writer.py) receives one authorized line, the speaker's physical state, local time, address pair, channel, intent and approved phrase groups. Seven verbal intents use constrained combinations of phrases. It never sees the entire command, another person's observations, or a pending message. Silent decisions and gestures make no model calls.
+4. The backend buffers the full response and validates it against the selected intent. A completed draft outside the allowed wording is discarded. A separately validated local phrase preserves the intent, with `writer.source = approved_line` and a visible notice. A valid model draft uses `local_model`. An outage or budget limit records a technical failure without speech. The limit per command is four generation calls with 96 output tokens and a ten-second timeout each. Only the owner model at `127.0.0.1:8765/v1` is eligible. Chat settings never redirect scene data.
+5. The owner can inspect choices, timing, decisions and the actual writer packet in **Phản ứng**. **Góc nhìn** shows what a resident perceived. When Vy has put the phone away, a new message gives her only an alert. Taking out the phone reveals its contents.
+
+## Data and recovery
+
+The [scene store](../server/scene/store.py) uses the same PostgreSQL database as chat with separate scene tables. The owner can inspect the full plan. Migration `0003_reactions` adds an empty change list to older steps. Existing branches retain their earlier observations. New decisions start on the next eligible cue.
+
+| Operation | Contract |
+|---|---|
+| `POST /api/scenes` | Create a new branch with a fixed Vy assignment and four opening observations for Vy |
+| `GET /api/scenes` | List branches belonging to the browser session |
+| `GET /api/scenes/{id}` | Read one revision, including display state, participant timeline, plan and latest reaction records |
+| `POST /api/scenes/{id}/turns` | Submit a UUID in `id`, an `expected_revision` and the participant's `text`. Up to 24 steps and 3,000 characters |
+| `GET /api/scenes/{id}/observations/{viewer}` | Return the selected resident's evidence without raw commands, unseen events or scheduled work |
+
+Each command has an idempotency key. The entire proposed plan is stored before execution. The turn reservation spans model calls while the database connection is released. Execution rechecks the branch revision, ownership and cursor before committing the current state, pending events, reaction changes, observations and cursor together. Failed preconditions leave the revision unchanged. A participant-requested pause after an audible interruption commits elapsed time and the heard event in a new revision while keeping the cursor on the unsent step. A retry with the same command returns the current view without repeating an effect. A service restart marks unfinished plans interrupted and preserves committed steps. New actions require a fresh command.
+
+Run `./.venv/Scripts/python.exe -m pytest tests/test_scene.py tests/test_reactions.py -q` against the isolated test database. With the app running, use `node client/tests/scene.mjs` to verify desktop and mobile behavior in Chrome.

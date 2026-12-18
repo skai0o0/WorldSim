@@ -1,0 +1,26 @@
+{
+  "model": "typesafe/jev-1.14",
+  "state": {
+    "role": "Mai, Vy's older sister",
+    "channel": "direct_message",
+    "message": "Chiều mai chị nghỉ hả? Vậy em chuyển cọc luôn nha?",
+    "known": [
+      "The shift swap went through.",
+      "As of last night's discussion, neither sister had paid the rental deposit."
+    ],
+    "priority": "Avoid losing the deposit. Talk privately at home."
+  },
+  "questions": {
+    "next_action": {
+      "type": "choice",
+      "instructions": "Choose one plausible next action for Mai using only her available evidence. Leave Vy free to decide.",
+      "criteria": {
+        "request_delay_until_evening": "Ask Vy to hold the deposit until they can talk at home tonight.",
+        "explain_shift_swap": "Explain the staffing change only.",
+        "ask_about_deposit": "Ask Vy about the deposit terms.",
+        "defer_reply": "Mai intentionally waits before answering.",
+        "uncertain": "The available evidence or options are insufficient to choose."
+      }
+    }
+  }
+}

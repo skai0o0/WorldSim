@@ -1,0 +1,52 @@
+[
+  {
+    "id": "or_test",
+    "model": "test-or",
+    "endpoint": "openrouter"
+  },
+  {
+    "id": "ve_test",
+    "model": "test-ve",
+    "endpoint": "venice"
+  },
+  {
+    "id": "gemini",
+    "model": "test-google",
+    "endpoint": "google_ai_studio",
+    "gemini_efforts": [
+      "low"
+    ]
+  },
+  {
+    "id": "qwen4_template",
+    "endpoint": "custom",
+    "model": "test-qwen4_template",
+    "codec": "qwen4_template",
+    "base_url": "https://example.org/custom/v1/",
+    "key_env": "WORLDSIM_CUSTOM_TEST_KEY"
+  },
+  {
+    "id": "deepseek_native",
+    "endpoint": "custom",
+    "model": "test-deepseek_native",
+    "codec": "deepseek_native",
+    "base_url": "https://example.org/custom/v1/",
+    "key_env": "WORLDSIM_CUSTOM_TEST_KEY"
+  },
+  {
+    "id": "gemma4_template",
+    "endpoint": "custom",
+    "model": "test-gemma4_template",
+    "codec": "gemma4_template",
+    "base_url": "https://example.org/custom/v1/",
+    "key_env": "WORLDSIM_CUSTOM_TEST_KEY"
+  },
+  {
+    "id": "compatible",
+    "endpoint": "custom",
+    "model": "test-compatible",
+    "codec": "compatible",
+    "base_url": "https://example.org/custom/v1/",
+    "key_env": "WORLDSIM_CUSTOM_TEST_KEY"
+  }
+]

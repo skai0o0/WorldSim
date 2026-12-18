@@ -1,0 +1,39 @@
+[
+  {
+    "id": "qwen_local",
+    "endpoint": "custom",
+    "base_url": "http://127.0.0.1:8800/v1",
+    "key_env": "WORLDSIM_CUSTOM_QWEN_KEY",
+    "model": "Qwen/Qwen4-35B-A3B",
+    "codec": "qwen4_template"
+  },
+  {
+    "id": "flash_local",
+    "endpoint": "custom",
+    "base_url": "http://127.0.0.1:8801/v1",
+    "key_env": "WORLDSIM_CUSTOM_FLASH_KEY",
+    "model": "deepseek-v4.1-flash",
+    "codec": "deepseek_native"
+  },
+  {
+    "id": "router_flash",
+    "endpoint": "openrouter",
+    "model": "deepseek/deepseek-v4.1-flash"
+  },
+  {
+    "id": "router_qwen",
+    "endpoint": "openrouter",
+    "model": "qwen/qwen4-35b-a3b"
+  },
+  {
+    "id": "venice_chat",
+    "endpoint": "venice",
+    "model": "replace-with-venice-model-id"
+  },
+  {
+    "id": "gemini_chat",
+    "endpoint": "google_ai_studio",
+    "model": "replace-with-gemini-model-id",
+    "gemini_efforts": []
+  }
+]

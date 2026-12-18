@@ -1,0 +1,116 @@
+{
+  "version": 3,
+  "kind": "design_fixture",
+  "language": "vi-VN",
+  "internal_only": {
+    "world": "alley",
+    "branch": "original",
+    "as_of": "D3T16:05",
+    "cast": {
+      "resident_01": {"name":"Mai","age":30,"role":"shop_staff","younger_sister_id":"resident_02"},
+      "resident_02": {"name":"Vy","age":26,"role":"shop_staff","older_sister_id":"resident_01"},
+      "resident_03": {"name":"Huy","age":32,"role":"shop_staff"}
+    },
+    "events": [
+      {"id":"e1","at":"D2T20:00","kind":"discussion","parties":["resident_01","resident_02"],"content":"The sisters discussed sharing a rental deposit. Neither has sent it."},
+      {"id":"e2","at":"D3T09:00","kind":"invite_opened","parties":["resident_01"],"content":"Mai has an online interview with a company in Đà Nẵng tomorrow afternoon."},
+      {"id":"e3","at":"D3T09:09","kind":"direct_message_sent","sender_id":"resident_01","recipient_id":"resident_03","content":"Anh đứng quầy giúp em chiều mai được không? Em phỏng vấn online bên Đà Nẵng. Anh đừng kể ai nha."},
+      {"id":"e3_read","at":"D3T09:10","kind":"direct_message_read","reader_id":"resident_03","message_id":"e3"},
+      {"id":"e4","at":"D3T09:11","kind":"direct_message_sent","sender_id":"resident_03","recipient_id":"resident_01","content":"Ừ, để anh. Anh không kể đâu."},
+      {"id":"e4_read","at":"D3T09:12","kind":"direct_message_read","reader_id":"resident_01","message_id":"e4"},
+      {"id":"e5","at":"D3T10:00","kind":"shift_swap_confirmed","shop":"rice_shop","approved_by_manager":true,"day":"D4","period":"afternoon","original_worker":"resident_01","replacement":"resident_03"},
+      {"id":"e6","at":"D3T10:00","kind":"board_entry_posted","causes":["e5"],"day":"D4","period":"afternoon","original_worker":"resident_01","replacement":"resident_03"},
+      {"id":"e7m","at":"D3T10:03","kind":"board_entry_read","parties":["resident_01"],"entry":"e6"},
+      {"id":"e7h","at":"D3T10:20","kind":"board_entry_read","parties":["resident_03"],"entry":"e6"},
+      {"id":"e7","at":"D3T16:00","kind":"board_entry_read","parties":["resident_02"],"entry":"e6"},
+      {"id":"e8","at":"D3T16:04","kind":"direct_message_sent","sender_id":"resident_02","recipient_id":"resident_01","content":"Chiều mai chị nghỉ hả? Vậy em chuyển cọc luôn nha?"},
+      {"id":"e8_read","at":"D3T16:05","kind":"direct_message_read","reader_id":"resident_01","message_id":"e8"}
+    ],
+    "message_evidence": "The sender observes dispatch. Each read grants the named reader access to the linked text. Receipts are off. Send times are illustrative. Intermediate transport events are omitted from this fixture.",
+    "evidence_by_owner": {
+      "resident_01": ["e1","e2","e3","e4_read","e7m","e8_read"],
+      "resident_02": ["e1","e7","e8"],
+      "resident_03": ["e3_read","e4","e7h"]
+    },
+    "private_goals": {
+      "resident_01": "Avoid losing the deposit. Talk to Vy privately at home.",
+      "resident_02": "Secure the rental without deciding how to use Mai's share.",
+      "resident_03": "Keep the promise to Mai and arrive on time."
+    },
+    "counterfactual": {
+      "replace": {
+        "e2":"Mai is scheduled to collect her driver's license tomorrow afternoon.",
+        "e3":"Anh đứng quầy giúp em chiều mai được không? Em đi nhận bằng lái. Anh đừng kể ai nha."
+      },
+      "hold_fixed": ["e1","e3_read","e4","e4_read","e5","e6","e7m","e7h","e7","e8","e8_read"],
+      "invariant_before_reply": ["younger_sister_decision","limited_narration"]
+    }
+  },
+  "packets": {
+    "younger_sister_decision": {
+      "state": {
+        "role":"Vy, Mai's younger sister",
+        "known":["Huy covers Mai's shift tomorrow afternoon.","As of last night's discussion, neither sister had paid the rental deposit."],
+        "recent_action":"Sent Mai a private message asking whether to pay now. No reply yet.",
+        "priority":"Secure the rental and decide together."
+      },
+      "question":"What would Vy be inclined to do now?",
+      "options":["wait_for_reply","call_sister","review_deposit_terms","uncertain"]
+    },
+    "coworker_decision": {
+      "state": {
+        "role":"Huy, Mai's coworker",
+        "known":["Mai privately mentioned an online interview with a company in Đà Nẵng tomorrow afternoon.","I agreed to keep it private and cover her shift. The board has changed."],
+        "priority":"Arrive on time and keep my word."
+      },
+      "question":"How would Huy prepare for the shift?",
+      "options":["set_reminder","review_schedule","defer","uncertain"]
+    },
+    "older_sister_decision": {
+      "state": {
+        "role":"Mai, Vy's older sister",
+        "channel":"direct_message",
+        "message":"Chiều mai chị nghỉ hả? Vậy em chuyển cọc luôn nha?",
+        "known":["The shift swap went through.","As of last night's discussion, neither of us had paid the deposit.","I have an interview with an out-of-town company tomorrow. The outcome is uncertain."],
+        "priority":"Avoid losing the deposit. Talk privately at home."
+      },
+      "question":"What is Mai inclined to do now?",
+      "options":["request_delay_until_evening","explain_shift_swap","ask_about_deposit","defer_reply","uncertain"]
+    },
+    "older_sister_plan": {
+      "task":"Suggest at most two steps for Mai using the allowed actions and evidence. Leave Vy free to decide.",
+      "known":[
+        ["a","Vy privately asked whether to send the shared rental deposit now."],
+        ["b","Mai may leave the city depending on tomorrow's interview."],
+        ["c","Mai wants to talk to Vy privately tonight and fears losing the deposit."]
+      ],
+      "allowed":["request_delay","ask_terms","suggest_talk","wait"],
+      "return":"steps[{action,basis[]}],review_on"
+    },
+    "private_reply": {
+      "task":"Write one short Vietnamese message using only the selected meanings.",
+      "channel":"direct_message",
+      "speaker":"Mai",
+      "addressee":"Vy",
+      "self_term":"chị",
+      "address_term":"em",
+      "voice":"An older sister writing briefly with a hint of urgency.",
+      "last":"Chiều mai chị nghỉ hả? Vậy em chuyển cọc luôn nha?",
+      "say":["Confirm tomorrow afternoon off","Ask Vy to hold the deposit","Suggest talking at home tonight"],
+      "format":"Message only, no narration."
+    },
+    "limited_narration": {
+      "task":"Write one Vietnamese sentence from Vy's perspective before a reply arrives.",
+      "visible":["Huy's name replaced Mai's on the board for tomorrow afternoon.","Vy has just messaged her sister."],
+      "style":"Everyday third-person narration limited to Vy."
+    }
+  },
+  "illustrative_results": {
+    "branch":"evening_proposal",
+    "selected_for_older_sister":"request_delay_until_evening",
+    "approved_speech_acts":["confirm_shift_off","request_delay","suggest_talk_tonight"],
+    "candidate_text":"Ừ, chị nghỉ. Mà khoan chuyển em ơi. Tối về chị em mình nói chuyện.",
+    "after_recipient_reads":["Vy receives confirmation of the shift change.","Vy receives a request to wait and a proposal to talk tonight."],
+    "not_implied":["Vy agrees to wait.","The discussion will definitely happen.","Vy knows the reason.","Huy knows about the deposit.","The money has been sent."]
+  }
+}

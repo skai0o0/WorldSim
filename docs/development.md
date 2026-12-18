@@ -1,0 +1,77 @@
+# Local development
+
+[Overview](../README.md) · [Architecture](architecture.md) · [Model configuration](inference.md)
+
+WorldSim includes [model chat](http://127.0.0.1:8781/) and an independent [counter scene](scene.md). Start the model server separately for chat and resident dialogue. Keep the same address and browser profile to retain access to your conversations and scenes.
+
+## Start on this workstation
+
+The prepared workspace includes a virtual environment, npm dependencies, a built client and a separate PostgreSQL cluster. In PowerShell at the project root, run this command when the app is stopped.
+
+```powershell
+./scripts/start.ps1 -SkipBuild
+```
+
+The launcher starts the project database if needed, migrates it and starts one hidden FastAPI process serving the compiled client. It prompts for the inference key with hidden input when the backend environment has no key. The prompt stores the key in the running process environment. A new start requires the key again. The project keeps no inference key in source control.
+
+Omit `-SkipBuild` to rebuild the client. Save work before stopping. To stop only the application, run `./scripts/stop.ps1`. To stop its private database as well, run `./scripts/stop.ps1 -WithDatabase`. Stopping the API interrupts active requests. On startup it marks unfinished turns interrupted and preserves committed messages.
+
+## First installation on another machine
+
+Use Python 3.12, Node.js 24, PostgreSQL 17 and PowerShell on Windows. The launcher looks for PostgreSQL in `C:\Program Files\PostgreSQL\17\bin`. Set `WORLDSIM_PG_BIN` to use another binary directory.
+
+```powershell
+py -3.12 -m venv .venv
+./.venv/Scripts/python.exe -m pip install -r requirements.txt
+npm --prefix client ci
+./scripts/start.ps1
+```
+
+The default PostgreSQL cluster listens on loopback port 55487. Its databases are `worldsim` and `worldsim_test`. Keep the ignored `.local` directory private. It contains the PostgreSQL files, generated development database password, logs and any locally generated test screenshots. Preserve it across launches. This cluster is isolated from the machine's existing PostgreSQL service.
+
+For an existing dedicated PostgreSQL installation, supply a PostgreSQL connection URL in `WORLDSIM_DATABASE_URL` and run `./scripts/start.ps1 -ExternalDatabase`. Supply a separate `WORLDSIM_TEST_DATABASE_URL` ending in the database name `worldsim_test` for tests. The API runs one worker per database. Keep it on loopback. The session cookie identifies a browser profile, with no account recovery or remote login. Clearing cookies removes that browser's access to its previous conversations.
+
+## Inference
+
+The backend reads the [environment template](../.env.example) settings from the process or an optional ignored root `.env` file. Use the hidden prompt to avoid saving the key on disk. Never prefix private settings with `VITE_`.
+
+- Click the current model at the bottom of the sidebar. Select a profile, reasoning setting and output limit. **Áp dụng** saves the selection for subsequent sends. Loopback preferences survive a reload. Remote selections expire on reload. **Về mặc định** restores the initial preset in the dialog. Click **Áp dụng** to confirm it.
+- The initial self-hosted Gemma preset disables thinking and allows 512 output tokens. The output limit includes reasoning. Try a larger limit when enabling thinking. A truncated stream cannot commit. When configured, explicit reasoning budgets reserve at least 64 tokens for the final answer.
+- Opening the settings panel makes no generation request. Inspect **Chọn model** for the requested model and exact public control fields. Compare **Sinh câu trả lời** for the reported model, reasoning usage and cost when returned. Two catalog IDs may point at the same deployment. No automatic fallback or alternate key is used.
+- The initial context includes the current input, up to 12 complete earlier exchanges and a short system instruction. History is cut at whole pairs to stay within 16,000 message characters. This is a character limit. Model token usage comes from the server when available.
+- Click **Luồng xử lý** to view the latest turn or the flow icon under an earlier message to inspect that turn. Expand **Chuẩn bị ngữ cảnh** for the actual message selection. **Sinh câu trả lời** shows timing, reported model and available token counts. **Dữ liệu JSON** expands the safe stage metadata.
+- The input of a failed turn stays visible. An explicit retry uses the current profile and a new turn ID. A lost acknowledgment can be checked using the same client turn ID. Reloading mid-generation reconnects to the active turn.
+
+### Additional routes
+
+The backend queries the owner's model catalog at startup and exposes the configured model and recognized Gemma aliases. If discovery fails, the configured model stays available. Set `WORLDSIM_INFERENCE_MODEL` and `WORLDSIM_INFERENCE_CODEC` together when changing the primary model family. An unrecognized model uses the generic compatible mode unless the operator selects a codec.
+
+For more servers, copy only the desired entries from [chat-profiles.json](../examples/chat-profiles.json) to `.local/chat-profiles.json`. Set `WORLDSIM_PROFILES_FILE=.local/chat-profiles.json` in the backend environment and restart. Example ports and model names must match the actual deployment. Each custom entry requires an independent credential variable matching `WORLDSIM_CUSTOM_*KEY` and a complete API root including its version prefix. The service permits HTTP on loopback and requires HTTPS elsewhere. No browser request can supply a URL or key. Use one of the following codecs after checking the server's request and stream formats.
+
+| Codec | Reasoning settings |
+|---|---|
+| `compatible` | Provider default |
+| `gemma4_template` | Off, on or default |
+| `qwen4_template` | Off, low, high, xhigh or default |
+| `deepseek_native` | Off, low, high, max or default |
+
+Leave `WORLDSIM_ENABLE_HOSTED=0` in development. OpenRouter, Venice and Google profiles require a separate opt-in environment, corresponding API keys and configured models. The first two check their model catalogs. Gemini exposes only explicitly configured efforts. Verify remote routes using fictional data before sending private conversations. A change of endpoint sends the same selected history to the new endpoint on the next turn.
+
+The [decision adapter](../server/decisions.py) accepts typed choice requests separately from chat. The offline suite checks the [sample request](../examples/decision-request.json) against a simulated OpenRouter catalog and response. No user chat invokes Decisions in this milestone.
+
+## Development and tests
+
+Run the client with hot reload against the running API using `npm --prefix client run dev` and [open Vite](http://127.0.0.1:5187/). Run `npm --prefix client run types` after API schema changes. Restart the API after backend changes.
+
+```powershell
+./.venv/Scripts/python.exe -m pytest -q
+./.venv/Scripts/ruff.exe check server migrations tests
+npm --prefix client run build
+node client/tests/smoke.mjs
+node client/tests/profiles.mjs
+node client/tests/scene.mjs
+```
+
+The Python suite uses synthetic model output, the [stream fixtures](../examples/stream-cases.json) and real PostgreSQL transactions in the test database. The browser smoke test uses installed Chrome, a fresh browser session and the **live local model**. It sends fictional data, tests history, reload, cancellation and trace inspection, and saves screenshots under `.local`. Its isolated conversations remain in the local development database. Set `WORLDSIM_BROWSER=msedge` to use Edge.
+
+The second browser check expects the two local Gemma aliases. It changes profiles, verifies the effective controls and reload behavior, and restores the default in the narrow layout. The third calls the live loopback model for seven resident intents. It checks separate branches, audience privacy, read and delivery times, conditional stops, inspector output and navigation. Keep the original loopback preset available for this test. Check `.local/api.log` and `.local/postgres.log` for startup errors.

@@ -1,0 +1,27 @@
+{
+  "name": "worldsim-client",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "types": "openapi-typescript http://127.0.0.1:8781/openapi.json -o src/schema.ts"
+  },
+  "dependencies": {
+    "@fontsource-variable/newsreader": "^5.2.0",
+    "@fontsource-variable/plus-jakarta-sans": "^5.2.0",
+    "@phosphor-icons/react": "^2.1.10",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "@vitejs/plugin-react": "^5",
+    "openapi-typescript": "^7.10.1",
+    "playwright-core": "^1.56.1",
+    "prettier": "^3.10.3",
+    "typescript": "^5.9.3",
+    "vite": "^7.3.0"
+  }
+}

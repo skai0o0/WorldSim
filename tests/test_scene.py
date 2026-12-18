@@ -1,0 +1,180 @@
+from uuid import uuid4
+
+import httpx
+import pytest
+from alembic import command
+from alembic.config import Config
+from sqlalchemy import create_engine
+
+from server.config import ROOT, Settings, database_url
+from server.main import create_app
+from server.scene.contracts import SceneCommand
+from server.scene.planner import plan
+from server.scene.seed import HUY, MAI, SAU, VY, initial_state
+from server.scene.store import SceneStore
+from server.store import Store
+
+SPOKEN = "Dạ không cô Sáu ơi, chị ấy ở lại nhà bạn chơi vài ngày."
+PRIVATE = "Em đang đi đường, lát em gọi lại cho chị nhé! Cô Sáu vừa hỏi thăm chị, nào chị về nhớ ghé ủng hộ cô nha!"
+EXAMPLE = f'"{SPOKEN}" *Sau đó tôi rút điện thoại ra nhắn cho Chị Mai.* "{PRIVATE}"'
+
+
+@pytest.fixture(scope="module")
+def url():
+    cfg = Config(str(ROOT / "alembic.ini"))
+    cfg.attributes["database_url"] = database_url(test=True)
+    command.upgrade(cfg, "head")
+    return cfg.attributes["database_url"]
+
+
+@pytest.fixture
+async def scene(url):
+    app = create_app(Settings(""), url)
+    async with (
+        app.router.lifespan_context(app),
+        httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app), base_url="http://testserver"
+        ) as client,
+    ):
+        assert (await client.post("/api/scenes")).status_code == 401
+        await client.get("/api/profiles")
+        first = (await client.post("/api/scenes")).json()
+        assert first["actor"] == VY and len(first["timeline"]) == 4
+        yield client, "/api/scenes/" + first["id"]
+
+
+def make(text, revision=0):
+    return {"id": str(uuid4()), "expected_revision": revision, "text": text}
+
+
+async def send(client, path, body):
+    response = await client.post(path + "/turns", json=body)
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+async def seen(client, path, person):
+    return (await client.get(path + "/observations/" + person)).json()
+
+
+async def test_private_and_public(scene):
+    client, path = scene
+    key = make(EXAMPLE)
+    view = await send(client, path, key)
+    assert view["elapsed"] == 24 and view["revision"] == 3
+    assert view["clock"] == "2026-07-08T16:06:24+07:00"
+    assert view["turns"][-1]["status"] == "completed"
+    assert [s["kind"] for s in view["turns"][0]["plan"]] == ["say", "phone", "send"]
+    assert [r["zone"] for r in view["residents"] if r["id"] == VY] == ["counter_staff"]
+    assert await send(client, path, key) == view
+    for listener in (SAU, HUY):
+        observations = await seen(client, path, listener)
+        assert observations[-2]["words"] == SPOKEN and observations[-2]["target"] == SAU
+        assert observations[-2]["address_term"] == "cô"
+        assert observations[-1]["target"] is None and observations[-1]["kind"] == "phone"
+        assert PRIVATE not in str(observations) and "chuyển cọc" not in str(observations)
+    assert len(await seen(client, path, MAI)) == 1
+    assert (await client.get(path)).json() == view
+    await send(client, path, make("*Tôi chờ 1 giây.*", 3))
+    alert = (await seen(client, path, MAI))[-1]
+    assert alert["kind"] == "alert" and alert["words"] is None
+    after = await send(client, path, make("*Tôi đợi 29 giây.*", 4))
+    assert after["elapsed"] == 54
+    observations = await seen(client, path, MAI)
+    assert observations[-1]["elapsed"] == 40 and observations[-1]["words"] == PRIVATE
+    assert observations[-1]["address_term"] == "chị"
+    assert SPOKEN not in str(observations) and "counter_staff" not in str(observations)
+    assert not any(e["kind"] in ("alert", "read") for e in after["timeline"])
+
+
+async def test_stop_and_replay(scene):
+    client, path = scene
+    key = make(EXAMPLE + " *Tôi lấy chìa khóa rồi đi ra ngoài.*")
+    view = await send(client, path, key)
+    turn = view["turns"][-1]
+    assert turn["reason"] == "missing_key" and turn["cursor"] == 3
+    assert turn["plan"][4]["kind"] == "move"
+    assert view["revision"] == 3 and len(turn["applied"]) == 3
+    assert (await send(client, path, key))["timeline"] == view["timeline"]
+    assert (await client.post(path + "/turns", json=make(EXAMPLE))).status_code == 409
+    assert (await client.post(path + "/turns", json={**key, "text": "changed"})).status_code == 409
+    assert (await client.post(path + "/turns", json={**key, "actor": MAI})).status_code == 422
+    client.cookies.clear()
+    await client.get("/api/profiles")
+    assert (await client.get(path)).status_code == 404
+    assert (await client.get(path + "/observations/" + MAI)).status_code == 404
+    assert (await client.post(path + "/turns", json=key)).status_code == 404
+
+
+async def test_ambiguous_and_location(scene):
+    client, path = scene
+    for value in ('"Dạ được"', "Dạ được"):
+        data = await send(client, path, make(value))
+        assert data["turns"][-1]["status"] == "clarify"
+        assert len(data["timeline"]) == 4 and data["revision"] == 0
+    result = await send(client, path, make('*Tôi nói với cô Sáu.* "Dạ được"'))
+    assert result["timeline"][-1]["target"] == SAU
+    second = await send(
+        client, path, make('*Tôi đi vào bếp.* "Cô Sáu ơi, con đây." *Tôi đợi 30 giây.*', 1)
+    )
+    assert next(r for r in second["residents"] if r["id"] == VY)["zone"] == "kitchen"
+    assert second["elapsed"] == 5 and second["turns"][-1]["reason"] == "out_of_range"
+    assert "con đây" not in str(await seen(client, path, HUY))
+    assert (await client.post("/api/scenes")).json()["revision"] == 0
+    assert (await client.get(path)).json()["revision"] == 2
+
+
+def test_interrupted_sequence(url):
+    engine = create_engine(url)
+    store = SceneStore(engine)
+    owner = str(uuid4())
+    sid = store.create(owner)["id"]
+    cmd = SceneCommand(**make(EXAMPLE))
+    assert store.reserve(owner, sid, cmd)
+    assert store.apply(owner, sid, cmd.id)
+    service = Store(engine)
+    service.startup()
+    try:
+        view = store.submit(owner, sid, cmd)
+        assert view["revision"] == 1 and view["turns"][-1]["status"] == "interrupted"
+        assert view["timeline"][-1]["words"] == SPOKEN
+        assert len(store.observations(owner, sid, MAI)) == 1
+    finally:
+        service.shutdown()
+
+
+@pytest.mark.parametrize(
+    ("value", "kinds"),
+    [
+        ('*Tôi nghĩ bụng "Để lát gọi chị."*', ["thought"]),
+        ('*Tôi nhắn Mai.* "Lát em gọi chị."', ["phone", "send"]),
+        ("**Tôi nhắn cho chị Mai.** “Chị ăn cơm chưa?”", ["phone", "send"]),
+        ('*Tôi không nhắn Mai.* "Chuyện riêng"', ["unsupported", "clarify"]),
+        ("*Tôi gọi Mai.*", ["unsupported"]),
+        ('"Cô Sáu ơi, con đi vào bếp."', ["say"]),
+        ('*Tôi nói với anh Huy.* "Chào anh."', ["say"]),
+        ("*Tôi đợi 30 giây.*", ["wait"]),
+    ],
+)
+def test_plan(value, kinds):
+    assert [s.kind for s in plan(value, initial_state())] == kinds
+
+
+async def test_extra_quote_after_private_text_cannot_leak_to_counter(scene):
+    client, path = scene
+    data = await send(client, path, make(EXAMPLE + ' "Cô Sáu có hỏi về khoản tiền không chị?"'))
+    assert data["turns"][-1]["status"] == "clarify"
+    assert data["turns"][-1]["cursor"] == 3
+    for resident in (SAU, HUY):
+        assert "khoản tiền" not in str(await seen(client, path, resident))
+
+
+async def test_move_back_and_private_thought(scene):
+    client, path = scene
+    value = '*Tôi vào bếp.* *Tôi nghĩ bụng "Giữ kín chuyện này."* *Tôi quay lại quầy.* *Tôi nói với anh Huy.* "Anh cần em phụ không?"'
+    view = await send(client, path, make(value))
+    assert view["turns"][-1]["status"] == "completed"
+    heard = await seen(client, path, SAU)
+    assert [e["kind"] for e in heard[-3:]] == ["left", "move", "speech"]
+    assert "Giữ kín" not in str(heard)
+    assert heard[-1]["target"] == HUY and heard[-1]["address_term"] == "anh"

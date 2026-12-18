@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 265" stroke="#344438" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" fill="none">
+<defs>
+  <g id="stool">
+    <path d="M3 4 0 30h4l3-20h13l3 20h4L24 4Z" fill="#ca7857"/>
+    <path d="M4 18h18m-1-8 2 8M6 9l-2 9"/>
+    <path d="M1 1q14-2 25 0v6H1Z" fill="#e9a581"/>
+  </g>
+  <g id="leaf"><path d="M0 0Q-18-2-20-17Q-3-19 0 0" fill="#a4b68e"/><path d="m-1-1-12-11" stroke-width="1"/></g>
+  <g id="plant">
+    <path d="M1-14Q-10-49-29-61M0-18Q-4-46 6-76M3-12Q10-48 32-60M5-32Q-6-51-22-50"/>
+    <use href="#leaf" transform="translate(-11 -42) rotate(-9)"/>
+    <use href="#leaf" transform="translate(-24 -57) rotate(8)"/>
+    <use href="#leaf" transform="translate(-4 -29) rotate(-31)"/>
+    <use href="#leaf" transform="translate(0 -46) rotate(27)"/>
+    <use href="#leaf" transform="translate(4 -68) rotate(59)"/>
+    <use href="#leaf" transform="translate(2 -58) rotate(115)"/>
+    <use href="#leaf" transform="translate(10 -40) rotate(75)"/>
+    <use href="#leaf" transform="translate(22 -54) rotate(130)"/>
+    <use href="#leaf" transform="translate(6 -30) rotate(152)"/>
+    <path d="M-17-23  -11 0h22l6-23" fill="#c8835c"/>
+    <path d="M-19-27q20-2 38 0l-1 6h-36Z" fill="#e4a07a"/>
+    <path d="m-10-18 3 13m1-12 1 5" stroke-width="1"/>
+  </g>
+</defs>
+<circle cx="323" cy="119" r="111" fill="#e4ebd9" stroke="none"/>
+<path d="M28 234q192-4 440 0m-391 9h61m-83-4h11m289 6h80m-2-5h55m-280 9h84m14-8h12" stroke="#84917b"/>
+<g stroke-width="1.2" stroke="#707e6a">
+  <path d="M90 47q123 60 339-25M31 63q195 58 421-36M76 33v191m-7-151 3-30h9l1 29M39 78h94m-75-4 4-9v-9m30 22 4-11"/>
+  <path d="M410 33q5-1 9 4 1-6 7-8m-64-5q5-2 8 3 2-6 9-7M282 15q5-2 9 3 1-5 8-7"/>
+</g>
+<path d="m110 91 12-51 253-3 10 55-7 141H116Z" fill="#f7efd9"/>
+<path d="m112 89 4 144h17V112h224v122h22V90" fill="#f7e8c9"/>
+<path d="M119 43q116-5 260-7v10l-262 5Z" fill="#829378"/>
+<path d="m148 49-1 42h190l-2-45Z" fill="#fff8de"/>
+<path d="M153 54h176v28H153Z" stroke="#ac6945" stroke-width="1"/>
+<text x="241" y="76" fill="#99472e" stroke="none" font-family="Georgia,serif" text-anchor="middle" font-weight="bold" font-size="22" letter-spacing="2">CƠM NHÀ</text>
+<path d="M163 68h9m136 0h10M126 59l-4 20m10-19-5 19m225-24 5 22m2-22 4 20"/>
+<path d="M132 107h225v125H132Z" fill="#a8b298"/>
+<path d="M133 114h219v17H133ZM227 131h13v100h-13Zm95 0h30v97h-30Z" fill="#586952"/>
+<path d="M246 137h70v87h-70Z" fill="#f2e5bf"/>
+<path d="M258 141v76m7-76v76m34-76v76m6-76v76" stroke="#9e9e77"/>
+<path d="M105 84h284l18 34q-148 2-322 0Z" fill="#fff9e7"/>
+<path d="M105 84h20l-15 34H85Zm41 0h20l-10 34h-24Zm40 0h20l-5 34h-23Zm40 0h20v34h-23Zm40 0h20l4 34h-23Zm41 0h20l7 34h-22Zm41 0h20l13 34h-24Zm41 0 18 34h-7l-15-34Z" fill="#92aa87"/>
+<path d="M85 118v5q10 13 25 0 11 13 22 0 11 13 24 0 11 13 22 0 11 13 23 0 11 13 22 0 11 13 23 0 11 13 21 0 11 13 23 0 11 13 22 0 11 13 22 0 11 13 23 0 11 13 24 0 11 13 26 0v-5Z" fill="#f9f3dc"/>
+<path d="M85 118v5q10 13 25 0v-5Zm47 0v5q11 13 24 0v-5Zm46 0v5q11 13 23 0v-5Zm45 0v5q11 13 23 0v-5Zm44 0v5q11 13 23 0v-5Zm45 0v5q11 13 22 0v-5Zm45 0v5q11 13 24 0v-5Z" fill="#779373"/>
+<path d="M146 137h76v91h-76Z" fill="#f5efdb"/>
+<path d="M151 142h66v40h-66Z" fill="#dce5d7"/>
+<path d="M151 162h66m-33-19v39m-26-24 6-9m-2 9 6-9m42 16-6 8m-60 16h83v7h-83Z"/>
+<path d="M158 157h19l-4 5h-11Zm32 0h19l-4 5h-11Zm-32 18h19l-4 6h-11Zm32 0h19l-4 6h-11Z" fill="#d19563"/>
+<path d="M155 201h60v20h-60Z" fill="#acbc95"/>
+<path d="M249 129v14m-7 9q6-19 15 0Z" fill="#f0b666"/>
+<path d="M375 128v12m-11 8q0-10 10-10 12 0 12 11v9q-1 10-12 10-11-1-10-10Zm10 20v8m-4-8h9" fill="#d67854"/>
+<path d="M370 143q-4 12 0 19m9-19q4 12 0 19" stroke-width="1"/>
+<path d="M136 229h220m-225 5h231" stroke-width="3"/>
+<use href="#stool" x="235" y="201"/>
+<use href="#stool" x="320" y="201"/>
+<path d="M260 191h56l5 5h-67Zm4 6-4 39h5l5-39m35 0 3 39h5l-2-39m-48 22h45" fill="#c2b491"/>
+<path d="M271 190v-13h13l-1 13Zm6-14-3-12m6 12 3-13m8 27v-9h8v9m-6-11h4v-5" fill="#eee0bd"/>
+<use href="#stool" x="160" y="208"/>
+<use href="#plant" transform="translate(114 236) scale(.91)"/>
+<use href="#plant" transform="translate(393 236) scale(.73)"/>
+<path d="M435 230q5-58 0-100l-27-32 13 2 15 20 1-54h9l-1 69 29-30 3 6-33 40 4 79" fill="#cfb087"/>
+<path d="M418 109q-32 1-22-22-16-22 9-28-4-22 22-19 9-20 29-9 20-7 27 10 23 0 21 26 20 14 0 25 0 23-22 21-6 14-23 7-14 9-24-6-12 8-17-5Z" fill="#b3c59f"/>
+<path d="M407 83q11-3 14-12 6 7 14 3m16-24q8 8 17 2m-36 48q12 5 15-8 5 6 13 4m16-17q12 2 14-8m-25 36 6-7m-9 2 3-4m-56-32 4-5M443 174l-2 35m-1-12-2 15" stroke-width="1.4"/>
+<path d="M18 229h32m408-4h15M41 198q9 5 10 14-5-26 5-31 6 15 0 31 4-11 13-15-2 13-13 18" fill="#a0b790"/>
+<path d="M42 214h21l-4 19H47Z" fill="#eed3ad"/>
+</svg>

@@ -1,0 +1,293 @@
+{
+  "schema_version": 1,
+  "status": "design_example",
+  "defaults": {
+    "chat_profile": "owner_chat",
+    "development_endpoint_ids": ["owner_inference"],
+    "auto_retry": false,
+    "cross_endpoint_fallback": false,
+    "store_reasoning": false,
+    "tools_enabled": false
+  },
+  "endpoints": [
+    {
+      "id": "openrouter",
+      "adapter": "openrouter",
+      "base_url": "https://openrouter.ai/api/v1",
+      "key_env": "OPENROUTER_API_KEY",
+      "catalog_path": "/models",
+      "chat_path": "/chat/completions",
+      "decision_catalog_path": "/models?output_modalities=decisions",
+      "decision_path": "/decisions"
+    },
+    {
+      "id": "venice",
+      "adapter": "venice",
+      "base_url": "https://api.venice.ai/api/v1",
+      "key_env": "VENICE_API_KEY",
+      "catalog_path": "/models?type=text",
+      "chat_path": "/chat/completions"
+    },
+    {
+      "id": "owner_inference",
+      "adapter": "openai_compatible",
+      "base_url": "http://127.0.0.1:8765/v1",
+      "public_base_url": "https://inference.skai0o0.id.vn/v1",
+      "base_url_env": "WORLDSIM_INFERENCE_BASE_URL",
+      "key_env": "WORLDSIM_INFERENCE_API_KEY",
+      "catalog_path": "/models",
+      "chat_path": "/chat/completions",
+      "require_verification": true
+    },
+    {
+      "id": "custom_example",
+      "adapter": "openai_compatible",
+      "base_url": null,
+      "base_url_env": "WORLDSIM_CUSTOM_BASE_URL",
+      "key_env": "WORLDSIM_CUSTOM_API_KEY",
+      "catalog_path": "/models",
+      "chat_path": "/chat/completions",
+      "require_verification": true
+    },
+    {
+      "id": "google_ai_studio",
+      "adapter": "gemini_openai",
+      "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
+      "key_env": "GEMINI_API_KEY",
+      "chat_path": "/chat/completions",
+      "optional": true
+    }
+  ],
+  "profiles": [
+    {
+      "id": "chat_gemma",
+      "task": "chat",
+      "endpoint": "openrouter",
+      "model": "google/gemma-4-26b-a4b-it",
+      "family": "gemma4",
+      "protocol": "chat",
+      "codec": "openrouter",
+      "reasoning": {
+        "mode": "default"
+      }
+    },
+    {
+      "id": "logic_qwen",
+      "task": "logic",
+      "endpoint": "openrouter",
+      "model": "qwen/qwen4-35b-a3b",
+      "family": "qwen4",
+      "protocol": "chat",
+      "codec": "openrouter",
+      "reasoning": {
+        "mode": "effort",
+        "effort": "low"
+      }
+    },
+    {
+      "id": "logic_flash",
+      "task": "logic",
+      "endpoint": "openrouter",
+      "model": "deepseek/deepseek-v4.1-flash",
+      "family": "deepseek_v4_1_flash",
+      "protocol": "chat",
+      "codec": "openrouter",
+      "reasoning": {
+        "mode": "default"
+      }
+    },
+    {
+      "id": "decision_jev",
+      "task": "decision",
+      "endpoint": "openrouter",
+      "model": "typesafe/jev-1.14",
+      "protocol": "decisions",
+      "question_types": [
+        "choice"
+      ]
+    },
+    {
+      "id": "venice_chat",
+      "task": "chat",
+      "endpoint": "venice",
+      "model_env": "WORLDSIM_VENICE_MODEL",
+      "protocol": "chat",
+      "codec": "venice",
+      "reasoning": {
+        "mode": "default"
+      }
+    },
+    {
+      "id": "owner_writer",
+      "task": "expression",
+      "endpoint": "owner_inference",
+      "model_env": "WORLDSIM_WRITER_MODEL",
+      "family": "gemma4",
+      "protocol": "chat",
+      "codec": "gemma4_template",
+      "reasoning": {
+        "mode": "off"
+      }
+    },
+    {
+      "id": "owner_logic",
+      "task": "logic",
+      "endpoint": "owner_inference",
+      "model_env": "WORLDSIM_LOGIC_MODEL",
+      "family": "qwen4",
+      "protocol": "chat",
+      "codec": "qwen4_template",
+      "reasoning": {
+        "mode": "effort",
+        "effort": "low"
+      }
+    },
+    {
+      "id": "owner_chat",
+      "task": "chat",
+      "endpoint": "owner_inference",
+      "model": "google/gemma-4-26B-A4B-it",
+      "model_env": "WORLDSIM_INFERENCE_MODEL",
+      "family": "gemma4",
+      "protocol": "chat",
+      "codec": "gemma4_template",
+      "max_tokens": 512,
+      "reasoning": {
+        "mode": "off"
+      }
+    },
+    {
+      "id": "custom_chat",
+      "task": "chat",
+      "endpoint": "custom_example",
+      "model_env": "WORLDSIM_CUSTOM_MODEL",
+      "protocol": "chat",
+      "codec": "compatible",
+      "reasoning": {
+        "mode": "default"
+      }
+    },
+    {
+      "id": "google_chat",
+      "task": "chat",
+      "endpoint": "google_ai_studio",
+      "model_env": "WORLDSIM_GEMINI_MODEL",
+      "protocol": "chat",
+      "codec": "gemini_openai",
+      "reasoning": {
+        "mode": "default"
+      }
+    }
+  ],
+  "encoding_examples": [
+    {
+      "codec": "openrouter",
+      "requested": {
+        "mode": "effort",
+        "effort": "low"
+      },
+      "body_fields": {
+        "reasoning": {
+          "effort": "low"
+        }
+      },
+      "private_fields": [
+        "reasoning",
+        "reasoning_details"
+      ]
+    },
+    {
+      "codec": "venice",
+      "requested": {
+        "mode": "off"
+      },
+      "body_fields": {
+        "reasoning": {
+          "enabled": false
+        }
+      },
+      "private_fields": [
+        "reasoning_content"
+      ]
+    },
+    {
+      "codec": "qwen4_template",
+      "requested": {
+        "mode": "effort",
+        "effort": "low"
+      },
+      "body_fields": {
+        "chat_template_kwargs": {
+          "reasoning_effort": "low",
+          "preserve_thinking": false
+        }
+      },
+      "private_fields": [
+        "reasoning_content",
+        "reasoning"
+      ]
+    },
+    {
+      "codec": "gemma4_template",
+      "requested": {
+        "mode": "off"
+      },
+      "body_fields": {
+        "chat_template_kwargs": {
+          "enable_thinking": false
+        }
+      },
+      "private_fields": [
+        "reasoning",
+        "reasoning_content"
+      ],
+      "raw_thought_boundaries": [
+        "<|channel>thought\n",
+        "<channel|>"
+      ]
+    },
+    {
+      "codec": "deepseek_native",
+      "requested": {
+        "mode": "effort",
+        "effort": "low"
+      },
+      "body_fields": {
+        "thinking": {
+          "type": "enabled"
+        },
+        "reasoning_effort": "low"
+      },
+      "private_fields": [
+        "reasoning_content"
+      ]
+    },
+    {
+      "codec": "compatible",
+      "requested": {
+        "mode": "default"
+      },
+      "body_fields": {},
+      "private_fields": [
+        "reasoning_content",
+        "reasoning",
+        "reasoning_details"
+      ]
+    },
+    {
+      "codec": "gemini_openai",
+      "requested": {
+        "mode": "effort",
+        "effort": "low"
+      },
+      "body_fields": {
+        "reasoning_effort": "low"
+      },
+      "private_fields": [
+        "reasoning_content",
+        "reasoning",
+        "reasoning_details"
+      ]
+    }
+  ]
+}

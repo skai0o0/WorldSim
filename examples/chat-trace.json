@@ -1,0 +1,183 @@
+{
+  "schema_version": 1,
+  "kind": "synthetic_walkthrough",
+  "note": "Handwritten payloads for a chat transport test. No live call, measurement or simulated world change. The system instruction stands in for a future approved intent.",
+  "conversation_id": "chat_demo",
+  "request": {
+    "client_turn_id": "submit_01",
+    "expected_revision": 0,
+    "profile_id": "owner_chat",
+    "text": "Chiều mai chị nghỉ hả? Vậy em chuyển cọc luôn nha?"
+  },
+  "turn_id": "turn_01",
+  "stages": [
+    {
+      "seq": 1,
+      "stage": "accept",
+      "status": "completed",
+      "input": {
+        "revision": 0
+      },
+      "output": {
+        "user_message_id": "msg_01",
+        "base_revision": 0,
+        "turn_status": "running"
+      }
+    },
+    {
+      "seq": 2,
+      "stage": "context",
+      "status": "completed",
+      "input": {
+        "history": [],
+        "current_message_id": "msg_01"
+      },
+      "output": {
+        "template_version": "demo_v1",
+        "message_ids": [
+          "msg_01"
+        ],
+        "omitted_count": 0
+      }
+    },
+    {
+      "seq": 3,
+      "stage": "route",
+      "status": "completed",
+      "input": {
+        "profile_id": "owner_chat",
+        "reasoning": {
+          "mode": "off"
+        }
+      },
+      "output": {
+        "endpoint": "owner_inference",
+        "path": "/chat/completions",
+        "model": "google/gemma-4-26B-A4B-it",
+        "reasoning_mode": "off",
+        "codec": "gemma4_template"
+      }
+    },
+    {
+      "seq": 4,
+      "stage": "generate",
+      "status": "completed",
+      "sample_request_body": {
+        "model": "google/gemma-4-26B-A4B-it",
+        "messages": [
+          {
+            "role": "system",
+            "content": "Write one short Vietnamese text from Mai to her younger sister Vy. Ask her to hold the deposit and ask if she can take a call now. Use chị and em. Message only."
+          },
+          {
+            "role": "user",
+            "content": "Chiều mai chị nghỉ hả? Vậy em chuyển cọc luôn nha?"
+          }
+        ],
+        "stream": true,
+        "max_tokens": 512,
+        "chat_template_kwargs": {
+          "enable_thinking": false
+        }
+      },
+      "sample_public_events": [
+        {
+          "event": "draft",
+          "offset": 0,
+          "text": "Khoan chuyển cọc nha em. "
+        },
+        {
+          "event": "draft",
+          "offset": 1,
+          "text": "Giờ chị gọi được không?"
+        }
+      ],
+      "output": {
+        "finish_reason": "stop",
+        "stream_complete": true,
+        "usage": null,
+        "cost_usd": null
+      }
+    },
+    {
+      "seq": 5,
+      "stage": "validate",
+      "status": "completed",
+      "input": {
+        "finish_reason": "stop",
+        "stream_complete": true
+      },
+      "output": {
+        "checks": [
+          "nonempty_answer",
+          "clean_channel",
+          "clean_finish",
+          "current_owner",
+          "revision_match"
+        ],
+        "passed": true
+      }
+    },
+    {
+      "seq": 6,
+      "stage": "commit",
+      "status": "completed",
+      "input": {
+        "expected_revision": 0
+      },
+      "output": {
+        "message_id": "msg_02",
+        "revision": 1,
+        "turn_status": "completed"
+      }
+    }
+  ],
+  "history_after_commit": [
+    {
+      "id": "msg_01",
+      "role": "user",
+      "text": "Chiều mai chị nghỉ hả? Vậy em chuyển cọc luôn nha?"
+    },
+    {
+      "id": "msg_02",
+      "role": "assistant",
+      "text": "Khoan chuyển cọc nha em. Giờ chị gọi được không?"
+    }
+  ],
+  "retry_same_command": {
+    "client_turn_id": "submit_01",
+    "turn_id": "turn_01",
+    "additional_model_calls": 0,
+    "revision": 1
+  },
+  "interrupted_follow_up": {
+    "turn_id": "turn_02",
+    "request": {
+      "client_turn_id": "submit_02",
+      "expected_revision": 1,
+      "profile_id": "owner_chat",
+      "text": "Em đang đứng quầy, lát em gọi chị nha."
+    },
+    "context_message_ids": [
+      "msg_01",
+      "msg_02",
+      "msg_03"
+    ],
+    "failed_stage": "generate",
+    "error_code": "upstream_disconnected",
+    "terminal_status": "interrupted",
+    "skipped_stages": [
+      "validate",
+      "commit"
+    ],
+    "discard_draft": true,
+    "assistant_message_id": null,
+    "retained_user_message_id": "msg_03",
+    "message_ids_eligible_for_next_context": [
+      "msg_01",
+      "msg_02"
+    ],
+    "revision": 1,
+    "automatic_retry": false
+  }
+}

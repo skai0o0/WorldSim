@@ -1,0 +1,17 @@
+.env
+.env.*
+!.env.example
+.endpoint_secrets.json
+*.pem
+*.key
+*.log
+*.dump
+*.pgpass
+.local/
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+*.pyc
+client/node_modules/
+client/dist/

@@ -1,0 +1,195 @@
+import asyncio
+import hashlib
+import json
+from time import perf_counter
+from uuid import uuid4
+
+import httpx
+import pytest
+from alembic import command
+from alembic.config import Config
+from sqlalchemy import create_engine
+
+from server.config import ROOT, Settings, database_url
+from server.contracts import Command
+from server.inference import StreamError, decode
+from server.main import create_app
+from server.store import Store
+
+FIXTURES = json.loads((ROOT / "examples/stream-cases.json").read_text(encoding="utf8"))["cases"]
+
+
+class ByteStream(httpx.AsyncByteStream):
+    def __init__(self, data):
+        self.data = data
+
+    async def __aiter__(self):
+        for b in self.data:
+            yield bytes([b])
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("case", FIXTURES, ids=lambda c: c["id"])
+async def test_stream(case):
+    wire = ": keep-alive\r\n\r\n" + "".join(
+        "data: " + json.dumps(row, ensure_ascii=False) + "\r\n\r\n" for row in case["input"]
+    )
+    if case["received_done"]:
+        wire += "data: [DONE]\r\n\r\n"
+    response = httpx.Response(200, stream=ByteStream(wire.encode()))
+    drafts, metrics = [], {}
+    result = decode(response, drafts.append, metrics, perf_counter())
+    expected = case["expected"]
+    if expected["can_commit"]:
+        assert await result == expected["public_text"]
+    else:
+        with pytest.raises(StreamError, match=expected["error"]):
+            await result
+    assert not any("private-test-marker" in d or "<|" in d for d in drafts)
+    assert "private-test-marker" not in str(metrics)
+
+
+@pytest.fixture(scope="module")
+def url():
+    cfg = Config(str(ROOT / "alembic.ini"))
+    cfg.attributes["database_url"] = database_url(test=True)
+    command.upgrade(cfg, "head")
+    return cfg.attributes["database_url"]
+
+
+def message(text="Chào chị", revision=0, **kwargs):
+    return dict(text=text, expected_revision=revision, client_turn_id=str(uuid4()), **kwargs)
+
+
+@pytest.fixture
+async def chat(url):
+    calls = []
+
+    async def fake(settings, messages, publish, metrics):
+        calls.append(messages)
+        publish("partial")
+        if messages[-1]["content"] == "Wait":
+            await asyncio.sleep(15)
+        if messages[-1]["content"] == "Fail":
+            raise StreamError("length")
+        return "Ừ, chị đây."
+
+    app = create_app(Settings("test-token"), url, fake)
+    async with (
+        app.router.lifespan_context(app),
+        httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app), base_url="http://testserver"
+        ) as client,
+    ):
+        await client.get("/api/profiles")
+        cid = (await client.post("/api/conversations")).json()["id"]
+        yield client, f"/api/conversations/{cid}", calls
+
+
+@pytest.mark.asyncio
+async def test_chat_history_and_replay(chat):
+    client, path, calls = chat
+    data = message()
+    submit = await client.post(path + "/turns", json=data)
+    assert submit.status_code == 202, submit.text
+    receipt = submit.json()
+    tid = receipt["turn_id"]
+    events = (await client.get(receipt["events_url"])).text
+    assert '"status":"completed"' in events
+    assert (await client.post(path + "/turns", json=data)).json() == {
+        **receipt,
+        "status": "completed",
+    }
+    assert (await client.post(path + "/turns", json={**data, "text": "Changed"})).status_code == 409
+    assert (await client.post(path + "/turns", json=message())).status_code == 409
+    again = await client.post(path + "/turns", json=message("Chị khỏe không?", 1))
+    await client.get(again.json()["events_url"])
+    assert len(calls) == 2 and len(calls[-1]) == 3
+    trace = (await client.get(f"/api/turns/{tid}/trace")).json()
+    assert len(trace["stages"]) == 6 and "test-token" not in str(trace)
+    assert all(s["status"] == "completed" for s in trace["stages"])
+    saved = (await client.get(path)).json()
+    assert saved["revision"] == 2 and len(saved["messages"]) == 4
+    assert saved["messages"][1]["content"] == "Ừ, chị đây."
+    client.cookies.clear()
+    await client.get("/api/profiles")
+    for route in (path, receipt["events_url"], f"/api/turns/{tid}/trace"):
+        assert (await client.get(route)).status_code == 404
+    assert (await client.post(f"/api/turns/{tid}/cancel")).status_code == 404
+
+
+async def test_route_is_pinned_and_invalid_overrides_are_unsent(chat):
+    client, path, calls = chat
+    profiles = (await client.get("/api/profiles")).json()
+    assert "test-token" not in str(profiles)
+    for option in (
+        {"reasoning": "max"},
+        {"profile_id": "missing"},
+        {"max_tokens": 5},
+        {"base_url": "https://example.com/v1"},
+        {"reasoning_budget": 128},
+    ):
+        assert (await client.post(path + "/turns", json=message(**option))).status_code == 422
+    assert calls == []
+    assert (await client.get(path)).json()["messages"] == []
+    data = message(reasoning="on", max_tokens=1024)
+    rec = (await client.post(path + "/turns", json=data)).json()
+    await client.get(rec["events_url"])
+    assert (
+        await client.post(path + "/turns", json={**data, "reasoning": "off"})
+    ).status_code == 409
+    other = (await client.post(path + "/turns", json=message(revision=1))).json()
+    await client.get(other["events_url"])
+    for turn, enabled, limit in ((rec, True, 1024), (other, False, 512)):
+        trace = (await client.get("/api/turns/" + turn["turn_id"] + "/trace")).json()
+        assert trace["profile"]["thinking"] == enabled
+        assert trace["stages"][2]["details"]["max_tokens"] == limit
+        assert trace["stages"][2]["details"]["request_options"] == {
+            "chat_template_kwargs": {"enable_thinking": enabled}
+        }
+    assert len(calls) == 2
+
+
+@pytest.mark.asyncio
+async def test_concurrent_cancel_and_retry(chat):
+    client, path, calls = chat
+    first, second = await asyncio.gather(
+        *(client.post(path + "/turns", json=message("Wait")) for _ in range(2))
+    )
+    assert sorted([first.status_code, second.status_code]) == [202, 409]
+    receipt = next(r.json() for r in (first, second) if r.status_code == 202)
+    tid = receipt["turn_id"]
+    for _ in range(100):
+        if calls:
+            break
+        await asyncio.sleep(0.01)
+    assert (await client.get(path)).json()["active_turn_id"] == tid
+    for _ in range(2):
+        assert (await client.post(f"/api/turns/{tid}/cancel")).json()["status"] == "cancelled"
+    failed = await client.post(path + "/turns", json=message("Fail"))
+    await client.get(failed.json()["events_url"])
+    before = (await client.get(path)).json()
+    assert before["revision"] == 0
+    assert [m["status"] for m in before["messages"]] == ["cancelled", "failed"]
+    retry = await client.post(path + "/turns", json=message(retry_of=failed.json()["turn_id"]))
+    await client.get(retry.json()["events_url"])
+    assert len(calls) == 3 and len(calls[-1]) == 1
+    assert (await client.get(path)).json()["revision"] == 1
+
+
+def test_recover_orphan(url):
+    store = Store(create_engine(url))
+    owner = hashlib.sha256(uuid4().bytes).hexdigest()
+    cid = store.create(owner)["id"]
+    tid, _, _ = store.reserve(owner, cid, Command(**message()), Settings("test").profile)
+    store.engine.dispose()
+    recovered = Store(create_engine(url))
+    recovered.startup()
+    try:
+        trace = recovered.trace(owner, tid)
+        assert trace["status"] == "interrupted"
+        assert trace["error"] == "service_restart"
+        assert len(trace["stages"]) == 6
+        assert recovered.history(owner, cid)["active_turn_id"] is None
+    finally:
+        recovered.shutdown()

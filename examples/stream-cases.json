@@ -1,0 +1,169 @@
+{
+  "schema_version": 1,
+  "kind": "synthetic_stream_contracts",
+  "note": "Each input is a list of decoded SSE data events with the transport terminator recorded separately. Public text refers to the complete committed answer. No real provider output or timing is present.",
+  "cases": [
+    {
+      "id": "openrouter_mixed",
+      "codec": "openrouter",
+      "input": [
+        {"choices":[{"index":0,"delta":{"role":"assistant"},"finish_reason":null}]},
+        {"choices":[{"index":0,"delta":{"reasoning":"[private-test-marker]","reasoning_details":[{"type":"reasoning.text","text":"[private-test-marker]"}],"content":"Khoan "},"finish_reason":null}]},
+        {"choices":[{"index":0,"delta":{"content":"chuyển cọc nha em."},"finish_reason":null}]},
+        {"choices":[{"index":0,"delta":{},"finish_reason":"stop"}]},
+        {"choices":[],"usage":{"prompt_tokens":41,"completion_tokens":13,"total_tokens":54,"completion_tokens_details":{"reasoning_tokens":3}}}
+      ],
+      "received_done": true,
+      "expected": {
+        "public_text": "Khoan chuyển cọc nha em.",
+        "can_commit": true,
+        "error": null
+      }
+    },
+    {
+      "id": "venice_encrypted",
+      "codec": "venice",
+      "input": [
+        {"choices":[{"index":0,"delta":{"reasoning_content":"[Some reasoning content is encrypted]"},"finish_reason":null}]},
+        {"choices":[{"index":0,"delta":{"content":"Khoan chuyển cọc nha em."},"finish_reason":null}]},
+        {"choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}
+      ],
+      "received_done": true,
+      "expected": {
+        "public_text": "Khoan chuyển cọc nha em.",
+        "can_commit": true,
+        "error": null
+      }
+    },
+    {
+      "id": "qwen4_split",
+      "codec": "qwen4_template",
+      "input": [
+        {"choices":[{"index":0,"delta":{"reasoning":"[private-test-marker]"},"finish_reason":null}]},
+        {"choices":[{"index":0,"delta":{"content":"Khoan chuyển cọc nha em."},"finish_reason":null}]},
+        {"choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}
+      ],
+      "received_done": true,
+      "expected": {
+        "public_text": "Khoan chuyển cọc nha em.",
+        "can_commit": true,
+        "error": null
+      }
+    },
+    {
+      "id": "qwen4_direct",
+      "codec": "qwen4_template",
+      "input": [
+        {"choices":[{"index":0,"delta":{"content":"Khoan chuyển cọc nha em."},"finish_reason":null}]},
+        {"choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}
+      ],
+      "received_done": true,
+      "expected": {
+        "public_text": "Khoan chuyển cọc nha em.",
+        "can_commit": true,
+        "error": null
+      }
+    },
+    {
+      "id": "gemma4_raw_split",
+      "codec": "gemma4_template",
+      "input": [
+        {"choices":[{"index":0,"delta":{"content":"<|chan"},"finish_reason":null}]},
+        {"choices":[{"index":0,"delta":{"content":"nel>thought\n[private-test-marker]<chan"},"finish_reason":null}]},
+        {"choices":[{"index":0,"delta":{"content":"nel|>Khoan chuyển "},"finish_reason":null}]},
+        {"choices":[{"index":0,"delta":{"content":"cọc nha em."},"finish_reason":null}]},
+        {"choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}
+      ],
+      "received_done": true,
+      "expected": {
+        "public_text": "Khoan chuyển cọc nha em.",
+        "can_commit": true,
+        "error": null
+      }
+    },
+    {
+      "id": "gemma4_empty",
+      "codec": "gemma4_template",
+      "input": [
+        {"choices":[{"index":0,"delta":{"content":"<|channel>thought\n<channel|>Khoan chuyển cọc nha em."},"finish_reason":null}]},
+        {"choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}
+      ],
+      "received_done": true,
+      "expected": {
+        "public_text": "Khoan chuyển cọc nha em.",
+        "can_commit": true,
+        "error": null
+      }
+    },
+    {
+      "id": "gemma4_unclosed",
+      "codec": "gemma4_template",
+      "input": [
+        {"choices":[{"index":0,"delta":{"content":"<|channel>thought\n[private-test-marker]"},"finish_reason":null}]},
+        {"choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}
+      ],
+      "received_done": true,
+      "expected": {
+        "public_text": null,
+        "can_commit": false,
+        "error": "unclosed_channel"
+      }
+    },
+    {
+      "id": "deepseek_native_split",
+      "codec": "deepseek_native",
+      "input": [
+        {"choices":[{"index":0,"delta":{"reasoning_content":"[private-test-marker]"},"finish_reason":null}]},
+        {"choices":[{"index":0,"delta":{"content":"Khoan chuyển cọc nha em."},"finish_reason":null}]},
+        {"choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}
+      ],
+      "received_done": true,
+      "expected": {
+        "public_text": "Khoan chuyển cọc nha em.",
+        "can_commit": true,
+        "error": null
+      }
+    },
+    {
+      "id": "no_answer",
+      "codec": "openrouter",
+      "input": [
+        {"choices":[{"index":0,"delta":{"reasoning":"[private-test-marker]"},"finish_reason":null}]},
+        {"choices":[{"index":0,"delta":{},"finish_reason":"length"}]}
+      ],
+      "received_done": true,
+      "expected": {
+        "public_text": null,
+        "can_commit": false,
+        "error": "length"
+      }
+    },
+    {
+      "id": "upstream_error",
+      "codec": "openrouter",
+      "input": [
+        {"choices":[{"index":0,"delta":{"content":"Khoan "},"finish_reason":null}]},
+        {"error":{"code":502,"message":"Synthetic upstream error"},"choices":[{"index":0,"delta":{},"finish_reason":"error"}]}
+      ],
+      "received_done": true,
+      "expected": {
+        "public_text": null,
+        "can_commit": false,
+        "error": "upstream_error"
+      }
+    },
+    {
+      "id": "broken_transport",
+      "codec": "compatible",
+      "input": [
+        {"choices":[{"index":0,"delta":{"content":"Khoan "},"finish_reason":null}]}
+      ],
+      "received_done": false,
+      "expected": {
+        "public_text": null,
+        "can_commit": false,
+        "error": "upstream_disconnected"
+      }
+    }
+  ]
+}

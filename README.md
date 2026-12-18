@@ -1,0 +1,126 @@
+# WorldSim
+
+WorldSim is an open social simulation shaped by rules that creators define. Residents have their own lives, limited knowledge and reasons to act. The experience depends on ordinary life, memory, privacy, affection, intimacy and natural Vietnamese conversation.
+
+**Current phase — M3, independent reactions.** [Enter the counter scene](http://127.0.0.1:8781/#counter) as Vy or use [regular model chat](http://127.0.0.1:8781/). In the scene, send **Lượt mẫu**, choose **Đợi 30 giây** and open **Phản ứng** to inspect each resident's choice, timing and approved words. **Thử ngắt lời** demonstrates a conditional stop. The scene uses local rules for decisions and the owner's loopback model for constrained Vietnamese expression. Chat retains its own history, model controls and turn inspector.
+
+**Development default.** Use the owner's self-hosted Gemma endpoint at `http://127.0.0.1:8765/v1` for live development requests. Hosted providers are disabled during development. A failed turn retains its input and stays out of future prompts. No fallback model is contacted.
+
+**Scope.** Spend simulation effort on what people can perceive, remember, decide and do next. Preserve established events, including secrets. Leave gaps in the past open until a concrete consequence depends on them.
+
+## Working documents
+
+| Document | Purpose |
+|---|---|
+| [Repository instructions](AGENTS.md) | Preserve the agreed simulation rules, implementation boundaries and verification steps |
+| [Development guide](docs/development.md) | Install dependencies, run the app, inspect a turn, test and stop the local services |
+| [Scene guide](docs/scene.md) | Play the local counter scene, inspect decisions and scoped evidence, and compare interruptions |
+| [Architecture and delivery](docs/architecture.md) | Follow one chat turn, its database writes, failure recovery and the demo for each milestone |
+| [Inference contracts](docs/inference.md) | Configure model routes, control thinking and handle chat streams and structured decisions |
+| [Chat configuration](examples/chat-profiles.json) | Copy selected entries into a private server configuration to add models |
+| [Endpoint profiles](examples/inference-profiles.json) | Review design examples, key references, task assignments and provider request fields |
+| [Chat trace](examples/chat-trace.json) | Inspect a sample request, response and interrupted run from the first milestone |
+| [Stream cases](examples/stream-cases.json) | Compare expected public text across reasoning formats and interrupted streams |
+| [Decision request](examples/decision-request.json) | Inspect a later choice for one resident deciding how to respond |
+| [Conversation gap review](docs/gap-review.md) | Track decisions, remaining edge cases and paper tests |
+| [Character state](docs/character-state.md) | Keep the map, character cards, model context and narration consistent at each moment |
+| [Counter scene](examples/counter-scene.md) | Start the first live conversation with Vy at the counter |
+| [Turn trace](examples/turn-trace.md) | Follow a spoken answer and private message up to each listener's decision point |
+| [Turn taking](docs/turn-taking.md) | Preserve participant intent while other residents speak, wait or interrupt |
+| [Conversation design](docs/conversation.md) | Establish speaker identity, forms of address, place, channel and who can perceive each turn |
+| [Deferred Truth](docs/history.md) | Handle a missing day without inventing a prior promise |
+| [Social simulation](docs/simulation.md) | Define creator rules, individual lives, memory and relationships |
+| [Model context](docs/context.md) | Select evidence, route requests, constrain replies and estimate cost |
+| [Shift swap](examples/shift-swap.json) | Compare internal evidence with the individual model inputs for one situation |
+| [Evaluation](docs/evaluation.md) | Review privacy, agency, continuity, language quality, performance and cost |
+
+Use English for project documentation, technical prompts, filenames, identifiers, variables, enum values and JSON keys. Prefer short descriptive names. Use lowercase English words separated by hyphens for document and fixture filenames, with the conventional README.md exception. Use snake_case for data fields and symbolic IDs. Retain proper names, literal Vietnamese speech, forms of address and localized examples in their original language. Keep names in display data so a change of name never changes identity.
+
+## 1. What should the experience prove?
+
+After spending a simulated week away from the neighborhood, someone should still recognize familiar people by their voices, discover that things have changed and gradually learn why through the evidence available to them. Two people can remember the same evening differently, live with their interpretations and find their own reasons to speak again.
+
+### An afternoon at the rice shop
+
+Mai has an online interview with a company in Đà Nẵng. She privately asks Huy to cover her shift and keep the reason to himself. Vy, her younger sister, sees the new schedule. The sisters are considering a joint rental deposit.
+
+> **Vy** · Chiều mai chị nghỉ hả? Vậy em chuyển cọc luôn nha?
+>
+> **Mai** · Ừ, chị nghỉ. Mà khoan chuyển em ơi. Tối về chị em mình nói chuyện.
+
+This exchange illustrates one possible reply. The [live scene](examples/counter-scene.md) branches before Mai replies. Mai may worry about moving, Vy may suspect a shortage of money, and Huy may keep his promise indefinitely. An evening shift might prevent the sisters from talking before the landlord calls. The creator supplies conditions, schedules, resources, evidence and rules. A quiet resolution is as valid as a confrontation.
+
+| Role | Experience | Limits |
+|---|---|---|
+| Creator | Set rules, seed communities, fast-forward, inspect causes and compare branches | Record interventions and isolate diagnostic views from roleplay |
+| Observer | Follow an authorized location, public feed or viewpoint | Changing the view must leave schedules and decisions intact |
+| Participant | Speak or attempt an action through a resident, wait, leave and return | Controls only their own intentions. Others can decline, ignore or leave |
+
+**Omniscient user view.** The user can inspect [current character state](docs/character-state.md) anywhere in the world. Each resident still acts on personal knowledge. The map, conversation and character details share one source of truth. Their layout and wording are original. Use the supplied image only to identify information the user wants available.
+
+Write Vietnamese dialogue in each speaker's own voice. Give the scene room for silence and ordinary exchanges. Let readers pick up on what the characters leave unsaid.
+
+## 2. Proposed scope
+
+- **First simulation trial** — six adults, three places, seven days, in-person speech, a staff board and private messages. Every resident has at least one goal unrelated to the participant.
+- **Internal alpha** — 24 adults, eight places with travel times and 30 simulated days. Family, friendship and work networks overlap. A second world exercises the same rules system.
+- **Reference community** — an alley in Ho Chi Minh City with a rice shop, rented rooms and staggered shifts. Establish one credible local voice before extending regional coverage.
+- **Interface** — a text-first web experience with one active roleplaying session per world during alpha.
+- **Time** — [turn-based only](docs/simulation.md#5-time-concurrency-and-scale). The entire world pauses for participant input. Actions and explicit waits advance simulated time. Closing the session adds no elapsed time on return.
+- **Later work** — 3D maps, voice, simultaneous participants, macroeconomics, custom training and public world sharing. Relationship indicators describe current state. They unlock no dialogue, consent, quests, levels or rewards.
+
+## 3. Architecture
+
+Keep complexity in the simulation, evidence selection and validation. Give each model one limited task.
+
+| Component | Responsibility |
+|---|---|
+| Creator tools | Validate and version world packages, compile rules and surface conflicts |
+| Simulation core | Manage the clock, event queue, space, resources, collisions and committed history |
+| Perception and memory | Determine what each person perceives, with sources, timing, uncertainty and conflicting memories |
+| Personal life | Maintain schedules, needs, habits, emotions, values, goals, obligations and directional relationships |
+| Action selection | Generate plausible attempts from a resident's perspective and allow deferral |
+| Conversation | The GM interprets the input, resolves recipients in context and prepares an ordered plan before responses. The core checks each step as time advances |
+| Character state | Serve the map, cards and scoped model inputs from one committed revision, including physical continuity, relationships and current activity |
+| Context compiler | Filter by viewpoint, select minimal evidence, count tokens and prepare one packet per task |
+| Model gateway | Select a route, check outputs, enforce budgets and handle failures |
+| Vietnamese expression | Render approved intent with appropriate address, rhythm, individual voice and perceptible details |
+| Inspection tools | Trace causes, compare beliefs, replay, audit disclosure and measure tokens and latency |
+
+An event produces distinct observations. People update beliefs and choose attempts. The core checks actual conditions, records outcomes and distributes fresh observations. Validate words before transmission. A false claim can change a listener's beliefs without becoming a world fact.
+
+Build one modular Python service with FastAPI, a local PostgreSQL database and a React client using Vite and TypeScript. Run inference through backend adapters. Keep time, authorization and database writes in the service. Introduce a separate worker or vector search only after measuring a bottleneck. See the [architecture and delivery plan](docs/architecture.md) for the first schema and recovery rules.
+
+### Model assignments to evaluate
+
+| Task | Candidate | Decision criterion |
+|---|---|---|
+| Schedules, movement, perception and state changes | Local simulation rules | Replayable outcomes with traceable causes |
+| Classify a signal or select among bounded choices | Start with [OpenRouter Decisions](https://openrouter.ai/docs/guides/features/decisions) and compare [Jev](https://docs.typesafe.ai/introduction), [Gemini Decisions](https://aistudio.google.com/docs/decisions-api) and [Microsoft-Decision-1.1](https://learn.microsoft.com/en-us/azure/foundry/foundry-models/how-to/use-foundry-models-microsoft-decision) | Vietnamese error rates, abstention, latency and cost per acceptable decision |
+| Interpret input, reconcile goals and suggest a short plan | [Qwen4-35B-A3B](https://huggingface.co/Qwen/Qwen4-35B-A3B) | Added value on cases that rules or bounded choices handle poorly |
+| Write dialogue and narration from approved facts | [Gemma 4 26B A4B IT](https://huggingface.co/google/gemma-4-26B-A4B-it) | Blind review by Vietnamese readers for voice, naturalness and fidelity |
+| Alternative for a difficult plan or a controlled comparison | [DeepSeek V4.1 Flash](https://openrouter.ai/deepseek/deepseek-v4.1-flash) | Quality, privacy, latency and cost on the same input as Qwen |
+
+Choose one eligible route per task. Use [provider and model profiles](docs/inference.md) to configure OpenRouter, Venice, the owner's inference server, additional compatible servers and optional Google AI Studio. The candidate list does not imply availability on every endpoint. Keep private data on an approved route.
+
+## 4. Delivery order
+
+Each milestone extends the previous working demo. Keep the chat and turn inspector usable throughout. Ship the smallest complete loop first and estimate subsequent milestones using measured results.
+
+| Stage | What a user can try | Proof to inspect |
+|---|---|---|
+| M0 · Persistent chat | Send two messages to a real model and reopen the conversation | One call per new turn, clean answer, stored history and a trace that survives reload |
+| M1 · Inference profiles | Switch provider or model and compare reasoning settings | Actual request options, stream handling, usage, failure and a separate decision test |
+| M2 · One scene | Talk as Vy at the rice shop using speech and private messages | Current state, audience, address, filtered evidence and the first blocked action |
+| M3 · Independent reactions | Wait, interrupt or let someone decline or stay quiet | Per-person options, selected action, time order, observations and checked wording |
+| M4 · Independent life | Advance a six-person neighborhood by seven simulated days | Schedules, memory, relationship changes, resource checks and deterministic replay |
+| M5 · Creator and internal alpha | Create a second setting and test the 24-person world | Versioned rules, 30-day runs, outage drills, cost and [evaluation results](docs/evaluation.md) |
+
+See [milestone checks](docs/architecture.md#6-build-order-and-acceptance) for the demonstration and pass conditions at each stage. Reuse [conversation review cases](docs/gap-review.md) when their corresponding behavior enters the product.
+
+## 5. After alpha
+
+1. Invite independent creators to build a family, workplace and community with different norms. Measure setup time, code changes and deadlocks.
+2. Try 100 and then 500 residents. Compare detailed simulation against batch processing for equivalent groups, including offscreen consequences.
+3. Consider fine-tuning, additional quantization or local classifiers after recurring failures, rights-cleared data and cost baselines are available.
+4. Before public publishing, add world package versioning, data migration, sharing permissions, moderation and deletion tools.
