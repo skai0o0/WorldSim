@@ -33,6 +33,8 @@ Repeat from a fresh branch after removing the final condition. Cô Sáu calls at
 | `"Cô Sáu ơi, con chưa biết."` | Directed speech at the counter. Huy can hear it |
 | `*Tôi nói với anh Huy.* "Anh cần em phụ không?"` | The addressee is Huy. The usual address terms are em and anh |
 | `*Tôi nhắn cho chị Mai.* "Em đang đi đường."` | Private dispatch. The statement alone never changes Vy's location |
+| `*Tôi gọi lại cho chị Mai.* "A lô, chị nghe rõ không?" *Tôi đợi 3 giây.*` | Dial once and wait for an answer. A missed call leaves the quoted line unsaid |
+| `*Tôi bật loa ngoài.*`, `*Tôi tắt loa ngoài.*`, `*Tôi cúp máy.*` | Change the output channel or end this call. Hang up before texting or turning to a customer |
 | `*Tôi nghĩ bụng "Lát nữa gọi chị."*` | A private thought. No transmitted speech or phone call |
 | `*Tôi cất điện thoại.*` | The phone leaves Vy's hand |
 | `*Tôi cất điện thoại.* *Tôi tháo tạp dề.*`, `*Tôi đeo lại tạp dề.*` | Vy needs free hands and the hook behind the counter. Earlier observations retain their own outfit. |
@@ -40,7 +42,7 @@ Repeat from a fresh branch after removing the final condition. Cô Sáu calls at
 | `*Tôi vào bếp.*`, `*Tôi quay lại quầy.*`, `*Tôi ra ngoài.*` | Change zone. The kitchen and exterior are outside counter hearing range |
 | `*Tôi đợi 30 giây.*` | Advance the branch and process due events. Each wait allows 1 to 3,600 seconds |
 
-The [planner](../server/scene/planner.py) accepts straight or curly double quotes and one or two asterisks on each side of an action. It recognizes a limited Vietnamese vocabulary. It uses explicit addressees, vocatives, the current exchange and the sibling thread. Unsupported actions and unresolved recipients stop the plan. Phone calls, arbitrary new destinations and open-ended conditions remain outside this version.
+The [planner](../server/scene/planner.py) accepts straight or curly double quotes and one or two asterisks on each side of an action. It recognizes a limited Vietnamese vocabulary. It uses explicit addressees, vocatives, the current exchange and the sibling thread. Unsupported actions and unresolved recipients stop the plan. Calls are limited to Mai. Group calls, arbitrary new destinations and open-ended conditions remain outside this version.
 
 After selecting Mai's thread, the next directly attached quote is a private message. A second quote without a new channel cue needs clarification. The guard survives a wait, private thought, retry or reload. For example, after a send, `*Tôi đợi 2 giây.* "Cô Sáu có hỏi chuyện đặt cọc không chị?"` advances the wait and leaves the question unsaid. Choose **Nhắn chị Mai** to prepare a private draft or explicitly address a listener at the counter. Putting away the phone ends that channel. A masked reply cannot change Vy's last perceived listener.
 
@@ -52,14 +54,28 @@ After selecting Mai's thread, the next directly attached quote is a private mess
 | `obscured_entry` | The same arrival occurs out of Vy's sight. Her condition never fires. Only “khoan chuyển.” reaches Huy from the new line. |
 | `blender` | Noise masks cô Sáu's words for Vy between +1 and +4. Huy may hear them. Vy does not cancel the send based on a masked call. |
 | `battery` | The phone loses power at +24, before any dispatch at that instant. Earlier utterances persist and the plan retains the unsent text. |
+| `noisy_counter` | Nearby listeners catch only “đặt cọc” from Vy's call. They have no amount, address, contact name or decision. |
+| `sleeping` | Mai sleeps through the ring. Vy sees a missed connection. Earlier texts wait for Mai's attention. |
+| `overtime` | Mai hears the ring but cannot answer. Vy sees the same missed connection. |
+| `assistance` | Mai is willing and able to offer two million đồng today. Yesterday's alleged promise remains open. |
 
-The [executor](../server/scene/engine.py) uses fixed demo timings. Speech is an instantaneous event, phone handling takes one second, composing and sending takes 23 seconds, and a zone change takes five. Each send from Vy schedules a notification after one second and a read after 16 seconds. Typing in the browser, reloading and viewing a card never move the clock. Statements remain attributed reports. The simulation makes no claim about Vy's intent to deceive.
+### Calling Mai
+
+**Gọi Mai** prepares a simulated [call](../server/scene/calls.py). Only an explicit action dials. An available Mai answers after four simulated seconds. A reply to a line of speech takes another two. Bystanders can hear Vy even on the handset. The microphone carries only Vy's voice. With the speaker on, a nearby person can hear a greeting without getting a verified caller identity. The engine checks the current audience before publishing sensitive speech. Try switching on the speaker between asking about the deposit and waiting for a reply. Check **Phản ứng**. Moving out of earshot changes the next check. Hanging up or losing power cancels pending voice replies, even on an immediate redial.
+
+In the two missed-call variants Mai becomes available at +120 seconds. A previously due text can be read at +121. Its original send time is preserved. No read receipt reaches Vy. A request such as “Chị đừng trả lời nữa.” supersedes a pending answer when Mai perceives it. A later “Chị trả lời em được rồi.” lifts the restriction without requiring a reply or changing trust.
+
+### A new offer and a reported promise
+
+Choose **Lời hứa năm triệu**. The [loan record](../server/scene/loans.py) preserves Vy's statement “Chị Mai, hôm qua chị hứa cho em mượn năm triệu mà. Chị quên rồi hả?” with yesterday's date relative to the send. An ordinary question, a negation or an attributed third-party quote does not establish that report. Mai can ask when Vy needs help. If Vy says “Em cần tiền chiều nay chị ạ.” in this branch, Mai can make a separate offer for today. The owner can inspect both under **Kế hoạch**. Neither entry creates a balance, transfer or finding of deception. Repeating the claim supplies no new proof.
+
+The [executor](../server/scene/engine.py) uses fixed demo timings. Speech is an instantaneous event, phone handling takes one second, composing and sending takes 23 seconds, and a zone change takes five. Each send from Vy schedules a notification after one second and a read attempt after 16 seconds. Typing in the browser, reloading and viewing a card never move the clock. Statements remain attributed reports. The simulation makes no claim about Vy's intent to deceive.
 
 ## Follow a reaction
 
 1. The [resident rules](../server/scene/reactions.py) take the current observer's speech or read event and their own follow-up flags. A phone alert contains no text. Cô Sáu can ask again, Huy can decline help or remain quiet, and Mai can defer. A speech-only command ends at the current instant. Advance time with a wait to see queued actions.
 2. The [scheduler](../server/scene/scheduler.py) checks eligibility again before execution. A more recent direct cue can supersede a bid. Leaving the counter cancels bids that need Vy within earshot. Equal timestamps use evidence first, then urgency, direct address, cue time and stable sequence. Counter speech reserves three seconds. Nods and private messages use separate channels. Bids older than 12 seconds expire.
-3. The [writer](../server/scene/writer.py) receives one authorized line, the speaker's physical state, local time, address pair, channel, intent and approved phrase groups. Seven verbal intents use constrained combinations of phrases. It never sees the entire command, another person's observations, or a pending message. Silent decisions and gestures make no model calls.
+3. The [writer](../server/scene/writer.py) receives one authorized line, the speaker's physical state, local time, address pair, channel, intent and approved phrase groups. Ten verbal intents use constrained combinations of phrases. It never sees the entire command, another person's observations, or a pending message. Silent decisions and gestures make no model calls.
 4. The backend buffers the full response and validates it against the selected intent. A completed draft outside the allowed wording is discarded. A separately validated local phrase preserves the intent, with `writer.source = approved_line` and a visible notice. A valid model draft uses `local_model`. An outage or budget limit records a technical failure without speech. The limit per command is four generation calls with 96 output tokens and a ten-second timeout each. Only the owner model at `127.0.0.1:8765/v1` is eligible. Chat settings never redirect scene data.
 5. The owner can inspect choices, timing, decisions and the actual writer packet in **Phản ứng**. **Góc nhìn** shows what a resident perceived. When Vy has put the phone away, a new message gives her only an alert. Taking out the phone reveals its contents.
 
@@ -77,4 +93,4 @@ The [scene store](../server/scene/store.py) uses the same PostgreSQL database as
 
 Each command has an idempotency key. The entire proposed plan is stored before execution. The turn reservation spans model calls while the database connection is released. Execution rechecks the branch revision, ownership and cursor before committing the current state, pending events, reaction changes, observations and cursor together. Failed preconditions leave the revision unchanged. A participant-requested pause after an audible interruption commits elapsed time and the heard event in a new revision while keeping the cursor on the unsent step. A retry with the same command returns the current view without repeating an effect. A service restart marks unfinished plans interrupted and preserves committed steps. New actions require a fresh command.
 
-Run `./.venv/Scripts/python.exe -m pytest tests/test_scene.py tests/test_reactions.py -q` against the isolated test database. With the app running, use `node client/tests/scene.mjs` to verify desktop and mobile behavior in Chrome.
+Run `./.venv/Scripts/python.exe -m pytest tests/test_scene.py tests/test_reactions.py tests/test_calls.py -q` against the isolated test database. With the app running, use `node client/tests/scene.mjs` and `node client/tests/calls.mjs` to verify desktop and mobile behavior in Chrome.

@@ -5,10 +5,42 @@ Private exchanges use meanings. The engine does not reconstruct verbatim dialogu
 
 
 class Social:
+    def address(self, actor, target, *, message=False):
+        """Select one directional form. Never attach the other settings to a receipt."""
+        person = self.residents[actor]
+        default = person["ties"][target]
+        terms = {"self_term": default["own"], "address_term": default["other"]}
+        if self.engine != "life_v3":
+            return terms
+        forms = self.forms.get((actor, target))
+        if not forms:
+            return terms
+        if message:
+            context = "message"
+        else:
+            site = person["place"]
+            if not site or self.residents[target]["place"] != site:
+                raise ValueError("out_of_range")
+            # Each place has a shared room. Outdoors and sleeping residents
+            # cannot count as visible company in this setting.
+            if any(
+                i not in (actor, target)
+                and r["place"] == site
+                and r["activity"] != "sleep"
+                for i, r in self.residents.items()
+            ):
+                context = "company"
+            elif site == self.people[actor].home:
+                context = "home"
+            else:
+                return terms
+        if form := forms.get(context):
+            return {"self_term": form.own, "address_term": form.other, "usage": context}
+        return terms
+
     def send(self, actor, target, intent):
         if target not in self.residents[actor]["ties"]:
             raise ValueError("missing_address")
-        bond = self.residents[actor]["ties"][target]
         details = {}
         if intent == "loan_report":
             details = {
@@ -26,8 +58,7 @@ class Social:
             actor,
             "sent",
             target=target,
-            self_term=bond["own"],
-            address_term=bond["other"],
+            **self.address(actor, target, message=True),
             **details,
         )
         world = {}

@@ -76,6 +76,7 @@ npm --prefix client run build
 node client/tests/smoke.mjs
 node client/tests/profiles.mjs
 node client/tests/scene.mjs
+node client/tests/calls.mjs
 node client/tests/worlds.mjs
 node client/tests/creator.mjs
 ```

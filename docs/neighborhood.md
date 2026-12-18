@@ -13,7 +13,20 @@ The preview is an owner-only, explicitly started branch. All residents are auton
 5. Select day two. Huy only covers the shift if he agreed, the manager approved and the shift is available. A manager present at checkout can learn that he stayed. The manager's trust can change for this reason. Mai has no independent proof of Huy's discretion.
 6. Open **Phát lại** with the checkpoint after day three. Five hashes cover that snapshot and four further daily checkpoints. The result should match the corresponding suffix of a full replay. Moving the time slider reads an earlier instant. A new run always extends the latest day.
 
-Watch for **Nhớ lần được chia cơm**. With seed 17, Mai remembers receiving a portion from Huy on day four when she offers to share on day five. With seed 2, Huy offers to Mai first on day three. The memory regression removes just his recollection of receiving food and observes a different first recipient, Vy. The observer receiving an offer gets no private reason. Branches created with `life_v1` keep the original ordering. New branches use `life_v2` and their own versioned data.
+Watch for **Nhớ lần được chia cơm**. With seed 17, Mai remembers receiving a portion from Huy on day four when she offers to share on day five. With seed 2, Huy offers to Mai first on day three. The memory regression removes just his recollection of receiving food and observes a different first recipient, Vy. The observer receiving an offer gets no private reason. Branches created with `life_v1` keep the original ordering. `life_v2` retains the memory rule. New branches use `life_v3` with optional gate and address settings. Omitting both preserves the original template hashes.
+
+## One late opening
+
+1. Start a new **Hẻm Bông Giấy** or fork it. Expand **Mở cửa trễ** and select **Đặt giờ mở cửa trễ**. Choose **Quán cơm**, day one, 08:16 and **Nhắc tên người đã thấy**. Run one day.
+2. Check 07:59 and 08:01. Huy and chị Lan learn of the lock only on arrival at 08:00. They stay outside in street clothes. At 08:16 they enter, change and can consult the board. Waiting reduces worked minutes. A completed shift still pays the fixed daily wage.
+3. At 09:01 Vy hears about the delay from Huy. At 12:01 select Mai. She has two reports, one from Vy and one from Huy. Both identify Huy as the original witness. Check the source count and **Ký ức gần đây**. Mai never gets chị Lan's observation.
+4. Fork with **Không nhắc tên khi kể lại**. Vy's report now has an unknown origin for Mai. It cannot confirm Huy's account independently. **Giữ riêng** leaves only the witnesses informed.
+
+The [access rule](../server/life/access.py) applies at one workplace on one day, with opening between 08:01 and 09:00. An earlier coworker can quietly tell a later arrival if both are on duty, the speaker has a directional bond and trust exceeds friction. Each listener gets at most three reports, each with at most one retelling. A summary uses that resident's retained observations from the current day. Reports create no new witness, trust increase or disclosure to another person.
+
+### Address by setting
+
+Under **Quan hệ và xưng hô**, select a direction and expand **Theo hoàn cảnh**. The default applies unless that speaker has a matching override. Private messages use the message setting. In a shared room, other awake people present select the company setting. At the speaker's home with only the pair awake, the home setting can apply. The reverse direction stays independent. Try “em / chị Mai” from Vy to Mai in company and inspect Mai's receipt at 12:01. Unused alternatives never enter that receipt. The preview records meanings and terms for reports, private messages and addressed meal offers. It does not reconstruct exact sentences.
 
 ## Build a setting from scratch
 

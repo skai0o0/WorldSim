@@ -4,6 +4,20 @@
 
 **Scope.** This is the local M4 and M5 engineering trial. The week, month, creator editor, private counter and replay paths ran on this workstation. Reader scores, an independent creator session and a comparative routing cost remain open. These results do not establish readiness for public release.
 
+## Follow-up on calls and workplace access
+
+The local follow-up used schema `0005_sessions`, engine `life_v3`, the original seed packages and the same loopback Gemma service. To repeat the new checks run `node client/tests/calls.mjs` and `node client/tests/worlds.mjs` after rebuilding. Use fictional local sessions.
+
+| Check | Observed |
+|---|---|
+| Python and storage | 153 tests passed with the isolated PostgreSQL database. The default 20-seed run again produced 137,036 events and reproduced all 600 daily checkpoints. The privacy run included 4,000 invariant comparisons, 2,000 positive controls and 1,000 counter pairs. |
+| Seven Chrome scripts | Worlds, creator, reader form, scene, calls, chat and profiles passed. Two chat turns took 1,027 and 654 ms. The original scene produced ten approved model lines including a masked interruption. Synthetic reader and creator exports were discarded. |
+| New conversation paths | The final call script recorded seven writing attempts. Six used model wording. The fresh two-million offer used a validated phrase after a completed invalid draft. The first development run needed this fallback for both loan lines. No model call was made for a sensitive reply blocked on speakerphone. Neither the unverified five-million report nor the new offer moved money. |
+| Attention and noise | The caller's timeline matched for sleep and overtime. The recipient read the waiting message only after becoming available. In the noisy variant, Huy heard only “đặt cọc”. |
+| Workplace | The first two workers waited outside until 08:16. Mai received two accounts naming one original witness. An unnamed relay left the origin unknown. The editor and browser check also exercised the public form of address and replay after a fork. |
+
+The creator preview records a limited exchange of attributed meanings. The counter supports a single simulated phone contact. The current reader forms cover the original seven intents. They supply no independent ratings for the three newer intents. The measurements below retain their original engine, samples and scope.
+
 ## Environment and reproduction
 
 The run used Windows, an Intel Core i5-13400F host with an NVIDIA GeForce RTX 4070 SUPER, Python 3.12.14, Node 24.19.0, local PostgreSQL, migration `0004_life`, engine `life_v2`, protocol 1 and the React production build. The single enabled inference route was the owner's `http://127.0.0.1:8765/v1`, requested `google/gemma-4-26B-A4B-it`, reported `gemma-4-26b-a4b-hauhaucs-balanced`. Model-server hardware utilization and energy were not instrumented.

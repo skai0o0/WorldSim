@@ -54,7 +54,16 @@ class Card(BaseModel):
     ties: dict[str, Tie]
 
 
+class GateNews(BaseModel):
+    site: str
+    reports: int
+    named_origins: list[str]
+    repeated: int
+    unattributed: int
+
+
 class Personal(BaseModel):
+    gate_news: GateNews | None = None
     energy: int
     hunger: int
     cash: int

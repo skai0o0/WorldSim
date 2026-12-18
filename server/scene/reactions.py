@@ -3,6 +3,7 @@
 import re
 
 from .contracts import Reaction
+from .loans import past_report, relative_day
 from .planner import normalize
 from .seed import HUY, MAI, SAU, VY
 
@@ -15,16 +16,53 @@ DELAYS = {
     "nod": 3,
     "remind": 8,
     "accept_callback": 8,
+    "check_audio": 2,
+    "ask_when": 8,
+    "offer_today": 8,
 }
-PRIVATE = {"remind", "accept_callback"}
+PRIVATE = {"remind", "accept_callback", "check_audio", "ask_when", "offer_today"}
 
 
 def choose(actor, cue, memory):
     """Return the action, its short rule label, and the other available choices."""
     body = normalize(cue.words)
     if actor == MAI:
-        if re.search(r"\b(?:đừng|khỏi|không cần) (?:nhắn|trả lời)", body):
+        if re.search(r"\b(?:đừng|khỏi|không cần) (?:nhắn|trả lời|gọi)", body):
+            memory["space"] = True
             return "defer", "space_requested", ["acknowledge"]
+        if re.fullmatch(
+            r"(?:chị(?: mai)?(?: ơi)?[, ]+)?(?:nhắn|gọi|trả lời)(?: lại)?(?: cho)? em (?:được rồi|đi|nhé|nha)",
+            body,
+        ):
+            memory.pop("space", None)
+            return "defer", "space_lifted", ["acknowledge"]
+        if memory.get("space"):
+            return "defer", "space_requested", ["wait"]
+        if past_report(cue.words):
+            memory["loan_report"] = True
+            if memory.get("ask_when") or memory.get("offer_today"):
+                return "defer", "already_asked", ["wait"]
+            return "ask_when", "reported_promise", ["defer"]
+        if memory.get("loan_report") and re.fullmatch(
+            r"(?:chị(?: mai)?(?: ơi)?[, ]+)?(?:hôm nay )?em cần (?:tiền )?(?:ngay |trong |vào )?(?:hôm nay|chiều nay|bây giờ)(?: chị ạ| chị| ạ)?",
+            body,
+        ):
+            if (
+                memory.get("available_to_lend") == 2_000_000
+                and not memory.get("offer_today")
+                and relative_day(cue.elapsed + DELAYS["offer_today"]) == 0
+                and relative_day(
+                    cue.sent_at if cue.sent_at is not None else cue.elapsed
+                )
+                == 0
+            ):
+                return "offer_today", "available_today", ["defer"]
+            return "defer", "no_new_offer", ["wait"]
+        if cue.kind == "call_speech" and re.fullmatch(
+            r"(?:a ?lô|alo|chị(?: mai)? ơi)(?:[, ]+(?:chị )?nghe (?:rõ |thấy |em )?(?:không|không chị|hông))?",
+            body,
+        ):
+            return "check_audio", "audio_check", ["wait"]
         if "cọc" in body:
             if re.search(r"\b(?:khoan|chưa|không|tạm ngưng|đợi|chờ)\b", body):
                 memory["holding"] = True
@@ -84,7 +122,7 @@ def choose(actor, cue, memory):
 def consider(state, viewers, cue, history, *, handoff=False):
     if cue.actor == VY and cue.kind == "speech":
         candidates = (SAU, HUY)
-    elif cue.actor == VY and cue.kind == "read":
+    elif cue.actor == VY and cue.kind in {"read", "call_speech"}:
         candidates = (MAI,)
     elif handoff:
         candidates = (HUY,)
@@ -96,6 +134,8 @@ def consider(state, viewers, cue, history, *, handoff=False):
         memory = state.setdefault("follow_up", {}).setdefault(actor, {})
         choice, reason, other = choose(actor, cue, memory)
         delay = DELAYS.get(choice)
+        if cue.kind == "call_speech" and delay:
+            delay = 2
         state["next_reaction"] = rid = state.get("next_reaction", 0) + 1
         reaction = Reaction(
             id=rid,

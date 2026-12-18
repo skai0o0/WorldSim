@@ -4,17 +4,19 @@ import heapq
 from collections import defaultdict
 from datetime import timedelta
 
+from .access import Access
 from .social import Social
 from .state import ENGINE, SUPPORTED, digest, reduce_event
 
 
-class Day(Social):
+class Day(Social, Access):
     def __init__(self, package, state, engine=ENGINE):
         if engine not in SUPPORTED:
             raise ValueError("unknown_engine")
         self.engine = engine
         self.package = package
         self.people = {p.id: p for p in package.people}
+        self.forms = {(b.actor, b.target): b.forms for b in package.bonds if b.forms}
         self.sites = {s.id: s for s in package.places}
         self.state = state
         self.residents = state["people"]
@@ -24,6 +26,11 @@ class Day(Social):
         self.queue = []
         self.minute = 0
         self.shifts = {}
+        self.delayed = {}
+        gate = package.gate
+        self.gate = (
+            gate if engine == "life_v3" and gate and gate.day == self.day else None
+        )
         self.exchange = package.exchange
         self.orders = {}
 
@@ -169,6 +176,20 @@ class Day(Social):
         if r["destination"] != destination or r["place"] is not None:
             raise ValueError("invalid_arrival")
         work = destination == p.work
+        if work and self.gate and destination == self.gate.site:
+            if self.minute < self.gate.opens:
+                self.wait_outside(actor, destination)
+                return
+            if actor in self.delayed:
+                self.record(
+                    "gate_open",
+                    actor,
+                    seen={
+                        actor: self.observe(actor, "gate_open", actor, site=destination)
+                    },
+                )
+            elif self.gate.relay != "off":
+                self.schedule(self.minute + 1, 4, actor, self.hear_about_gate)
         outfit = p.outfit + " · " + p.uniform if work else p.outfit
         self.record(
             "clock_in" if work else "return_home",
@@ -203,7 +224,7 @@ class Day(Social):
             or self.minute != shift.finish
         ):
             raise ValueError("invalid_attendance")
-        minutes = shift.finish - shift.start - r["worked"]
+        minutes = shift.finish - shift.start - r["worked"] - self.delayed.get(actor, 0)
         changes = {
             actor: {
                 "cash": r["cash"] + p.wage,
@@ -367,6 +388,12 @@ class Day(Social):
                 )
                 continue
             # Both people choose. Hunger is private to the recipient.
+            offer = self.observe(actor, "offer", helper, "sight")
+            if (helper, actor) in self.forms:
+                terms = self.address(helper, actor)
+                if "usage" in terms:
+                    offer.update(terms, channel="quiet")
+                    cue.update(terms)
             self.record(
                 "offer",
                 helper,
@@ -375,7 +402,7 @@ class Day(Social):
                 options=["share", "withhold"],
                 seen={
                     helper: cue,
-                    actor: self.observe(actor, "offer", helper, "sight"),
+                    actor: offer,
                 },
             )
             if recipient["hunger"] < 55 or recipient["ties"][helper]["friction"] > 20:

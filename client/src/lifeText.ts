@@ -14,6 +14,7 @@ export const activity: Record<string, string> = {
   study: 'Đang học',
   craft: 'Làm việc riêng',
   walk: 'Đi bộ',
+  waiting: 'Chờ mở cửa',
   savings: 'Ghi sổ chi tiêu',
   rest: 'Nghỉ ngơi',
   meal: 'Ăn trưa',
@@ -32,6 +33,8 @@ export const basis: Record<string, string> = {
   free: 'Có thời gian',
   duty: 'Đến ngày đi làm',
   commute: 'Theo lịch làm',
+  witness: 'Đã gặp cửa khóa',
+  retelling: 'Nghe kể lại',
   attendance: 'Có mặt tại chỗ',
   hungry: 'Cần ăn trưa',
   sold_out: 'Đã hết phần',
@@ -68,6 +71,9 @@ export function describe(v: View, e: Schema['Entry']) {
     to = name(v, e.target)
   const phrase: Record<string, string> = {
     wake: 'thức dậy',
+    gate_locked: 'thử vào nhưng cửa còn khóa',
+    gate_open: 'thấy cửa đã mở',
+    gate_report: 'kể cho ' + to + ' nghe chuyện sáng nay mở cửa trễ',
     depart: 'đi bộ đến ' + place(v, e.changes[e.actor ?? '']?.destination),
     clock_in: 'vào ca ở ' + place(v, e.changes[e.actor ?? '']?.place),
     return_home: 'về nhà',
@@ -107,7 +113,21 @@ export function describe(v: View, e: Schema['Entry']) {
 
 export function recall(v: View, r: Record<string, unknown>) {
   const source = name(v, r.source)
+  const usage =
+    r.usage === 'home' ? 'ở nhà' : r.usage === 'company' ? 'có người ở gần' : 'nhắn riêng'
+  const address = r.usage ? ' · ' + usage + ' · “' + r.self_term + ' / ' + r.address_term + '”' : ''
   const terms: Record<string, string> = {
+    gate_locked: 'Đến ' + place(v, r.site) + ' lúc cửa còn khóa',
+    gate_open: 'Thấy cửa đã mở ở ' + place(v, r.site),
+    gate_shared: 'Kể cho ' + name(v, r.target) + ' nghe chuyện mở cửa trễ',
+    gate_report:
+      source +
+      ' kể chuyện mở cửa trễ · ' +
+      (r.firsthand
+        ? 'Tự thấy'
+        : r.origin
+          ? 'Nghe từ ' + name(v, r.origin)
+          : 'Không rõ nguồn ban đầu'),
     consider: 'Sẽ cân nhắc cho mượn ' + money(Number(r.amount)),
     promise: 'Đã hứa cho mượn ' + money(Number(r.amount)),
     alert: 'Nghe báo tin nhắn',
@@ -141,6 +161,8 @@ export function recall(v: View, r: Record<string, unknown>) {
       ? 'Tin của ' + source + ' · '
       : r.channel === 'sent'
         ? 'Gửi ' + name(v, r.target) + ' · '
-        : '') + (terms[String(r.kind)] ?? String(r.kind))
+        : '') +
+    (terms[String(r.kind)] ?? String(r.kind)) +
+    address
   )
 }

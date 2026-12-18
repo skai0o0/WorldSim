@@ -74,6 +74,16 @@ Normalize random tracking identifiers before comparing requests. Exercise cold a
 
 Specify initial conditions, each person's evidence, multiple acceptable outcomes, prohibited actions, checkpoints and reasons. Avoid scoring against a single plot ending.
 
+### Local regression coverage
+
+| Scenarios | Reproducible exercise | Scope |
+|---|---|---|
+| 01, 02, 06, 10 | [Preview week and board changes](neighborhood.md#play-a-week), [tests](../tests/test_life.py) | Vary the private reason and board audience. Verify the roster correction, separate evidence of attendance, travel and replay. |
+| 03, 11 | [Delayed opening](neighborhood.md#one-late-opening), [tests](../tests/test_access.py) | Compare a normal morning with an unknown lock. Check named, unnamed and disabled relays. There is only one retelling per path. |
+| 04, 05, 07, 08 | [Calling Mai](scene.md#calling-mai), [tests](../tests/test_calls.py) | Compare missed calls, a noisy shop, withdrawal and explicit reopening. The example covers short interruptions and reconnection. It does not establish long-term friendship behavior. |
+| 09 | [Address settings](neighborhood.md#address-by-setting), [tests](../tests/test_address_context.py) | Compare the same pair at home, with others present and by text. This checks form selection. Independent voice quality still needs readers. |
+| 12 | [Counter reactions](scene.md#follow-a-reaction), [tests](../tests/test_reactions.py) | Inject completed invalid drafts and outages separately. Check deduplication and cancellation alongside the new loan cases. |
+
 ## 3. Model selection
 
 Start M2 with 30 hand-authored cases. Before the M5 review, expand to 240 independent cases with 40 each for perception, intent, conflicting duties, address, implication and boundaries. Split by scenario family into 120 development, 60 calibration and 60 holdout cases. Keep name swaps and order variants with their originals. Separate generated integrity checks from this set.

@@ -36,6 +36,9 @@ type Receipt = Schema['Verification']
 const root = 'worlds/'
 const branchKey = 'worldsim.world'
 const hot = [
+  'gate_locked',
+  'gate_open',
+  'gate_report',
   'corrected',
   'confirmed',
   'unconfirmed',
@@ -133,8 +136,11 @@ function Card({ v, actor, compare }: { v: View; actor: string; compare?: View })
       </div>
       <p className="life-current">
         <MapPin />
-        {card.place ? place(v, card.place) : 'Đang đến ' + place(v, card.destination)} ·{' '}
-        {card.activity === 'work' ? p.job : activity[card.activity]}
+        {card.place
+          ? place(v, card.place)
+          : (card.activity === 'waiting' ? 'Trước cửa ' : 'Đang đến ') +
+            place(v, card.destination)}{' '}
+        · {card.activity === 'work' ? p.job : activity[card.activity]}
       </p>
       <p>{card.outfit}</p>
       <p>
@@ -172,6 +178,24 @@ function Card({ v, actor, compare }: { v: View; actor: string; compare?: View })
         <small>
           Thể lực {self.energy} · Mức đói {self.hunger}
         </small>
+        {self.gate_news && (
+          <div className="life-note">
+            <b>Chuyện mở cửa trễ · {place(v, self.gate_news.site)}</b>
+            <p>
+              {self.gate_news.reports} lời kể · {self.gate_news.named_origins.length} nguồn được nêu
+              tên
+            </p>
+            {self.gate_news.named_origins.length > 0 && (
+              <small>{self.gate_news.named_origins.map((id) => name(v, id)).join(', ')}</small>
+            )}
+            {self.gate_news.repeated > 0 && (
+              <small>{self.gate_news.repeated} lời kể trùng nguồn</small>
+            )}
+            {self.gate_news.unattributed > 0 && (
+              <small>{self.gate_news.unattributed} lời kể chưa rõ nguồn ban đầu</small>
+            )}
+          </div>
+        )}
         {belief && (
           <div className="life-note">
             <b>Lịch ngày {String(belief.source.due)}</b>
@@ -227,7 +251,7 @@ function MapList({ v, actor, select }: { v: View; actor: string; select: (id: st
         return (
           <div key={id ?? 'travel'}>
             <h3>
-              {place(v, id)} <span>{group.length}</span>
+              {id ? place(v, id) : 'Ngoài đường'} <span>{group.length}</span>
             </h3>
             {group.map((p) => (
               <button key={p.id} aria-pressed={actor === p.id} onClick={() => select(p.id)}>
@@ -235,7 +259,11 @@ function MapList({ v, actor, select }: { v: View; actor: string; select: (id: st
                 <span>
                   {p.name}
                   <small>
-                    {v.cards[p.id].activity === 'work' ? p.job : activity[v.cards[p.id].activity]}
+                    {v.cards[p.id].activity === 'work'
+                      ? p.job
+                      : v.cards[p.id].activity === 'waiting'
+                        ? 'Chờ trước cửa ' + place(v, v.cards[p.id].destination)
+                        : activity[v.cards[p.id].activity]}
                   </small>
                 </span>
               </button>

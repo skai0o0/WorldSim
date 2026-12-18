@@ -3,10 +3,11 @@
 import hashlib
 import json
 
+from .access import gate_news
 from .package import Package
 
-ENGINE = "life_v2"
-SUPPORTED = {"life_v1", ENGINE}
+ENGINE = "life_v3"
+SUPPORTED = {"life_v1", "life_v2", ENGINE}
 
 
 def digest(value):
@@ -115,7 +116,9 @@ def packet(package, state, actor, minute):
     """No branch IDs, world sequence numbers, hidden causes or future work."""
     profile = next(p for p in package.people if p.id == actor)
     person = state["people"][actor]
+    news = gate_news(person, state["day"])
     return {
+        **({"gate_news": news} if news else {}),
         "day": state["day"],
         "minute": minute,
         "actor": actor,
@@ -170,6 +173,7 @@ def describe(person):
     posture, gaze, hands = {
         "sleep": ("Nằm", "Nhắm mắt", "Để tay bên người"),
         "walk": ("Đang đi bộ", "Nhìn đường", "Để trống"),
+        "waiting": ("Đứng", "Nhìn cửa", "Để trống"),
         "work": ("Đứng", "Chỗ làm", "Đang làm việc"),
         "meal": ("Ngồi", "Phần ăn", "Cầm đũa"),
         "study": ("Ngồi", "Trang sách", "Cầm bút"),

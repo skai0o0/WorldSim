@@ -52,6 +52,14 @@ def tokens(value):
 
 def action(source):
     text = re.sub(r"^(?:(?:tôi|mình|vy) )?", "", normalize(source))
+    if re.fullmatch(r"gọi(?: điện)?(?: lại)?(?: cho)? (?:chị mai|mai|chị)", text):
+        return Step(kind="dial", source=source, target=MAI, seconds=4)
+    if re.fullmatch(r"(?:bật|mở) loa ngoài", text):
+        return Step(kind="speaker_on", source=source)
+    if text == "tắt loa ngoài":
+        return Step(kind="speaker_off", source=source)
+    if text in {"cúp máy", "gác máy", "ngắt cuộc gọi", "kết thúc cuộc gọi"}:
+        return Step(kind="hang_up", source=source)
     if re.fullmatch(r"(?:tháo|cởi|gỡ) (?:chiếc |cái )?tạp dề(?: ra)?", text):
         return Step(kind="remove_apron", source=source, seconds=3)
     if re.fullmatch(
@@ -155,6 +163,7 @@ def plan(value, state):
     next_target = None
     last = state["last_listener"]
     private = state.get("private_thread", False)
+    calling = state.get("call_mode", "off") != "off"
     conditions = []
     stop_on_entry = False
     for kind, source in tokens(value):
@@ -207,6 +216,10 @@ def plan(value, state):
                     last = None
                 if step.kind == "put_away":
                     private = False
+                if step.kind in {"dial", "hang_up"}:
+                    calling = step.kind == "dial"
+                    private = False
+                    last = None
                 if step.kind == "set_address":
                     last = step.target
                     private = False
@@ -227,12 +240,25 @@ def plan(value, state):
             continue
         if next_target:
             target, basis = next_target.target, next_target.basis
+        elif calling:
+            if re.search(r"\b(?:anh huy|anh|cô sáu|cô) ơi\b", normalize(source)):
+                target, basis = None, "channel_uncertain"
+            else:
+                target, basis = MAI, "voice_call"
         elif private:
             # Waiting, thinking and a turn boundary do not resolve the channel.
             target, basis = None, "channel_uncertain"
         else:
             target, basis = recipient(source, last)
-        if target == MAI:
+        if target == MAI and basis == "voice_call":
+            step = Step(
+                kind="call_speech",
+                source=source,
+                body=source,
+                target=target,
+                basis=basis,
+            )
+        elif target == MAI:
             private = True
             last = None
             step = Step(

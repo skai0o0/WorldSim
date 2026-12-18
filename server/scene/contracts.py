@@ -6,7 +6,17 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 Person = Literal["resident_01", "resident_02", "resident_03", "customer_01"]
 Zone = Literal["counter_staff", "counter_customer", "kitchen", "outside", "remote"]
-Variant = Literal["standard", "entry", "obscured_entry", "blender", "battery"]
+Variant = Literal[
+    "standard",
+    "entry",
+    "obscured_entry",
+    "blender",
+    "battery",
+    "noisy_counter",
+    "sleeping",
+    "overtime",
+    "assistance",
+]
 
 
 class SceneCommand(BaseModel):
@@ -28,6 +38,11 @@ class Step(BaseModel):
         "say",
         "phone",
         "send",
+        "dial",
+        "call_speech",
+        "speaker_on",
+        "speaker_off",
+        "hang_up",
         "wait",
         "move",
         "take_key",
@@ -52,7 +67,9 @@ class Step(BaseModel):
 class Evidence(BaseModel):
     kind: str
     elapsed: int
-    actor: Person
+    actor: Person | None = None
+    device_owner: Person | None = None
+    sent_at: int | None = None
     target: Person | None = None
     words: str | None = None
     self_term: str | None = None
@@ -121,6 +138,16 @@ class Branch(BaseModel):
     revision: int
 
 
+class LoanEvent(BaseModel):
+    kind: Literal["reported_promise", "present_offer"]
+    actor: Person
+    target: Person
+    amount: int
+    elapsed: int
+    channel: Literal["sent", "call_speech"]
+    about_day: int
+
+
 class Scene(Branch):
     variant: Variant
     clock: datetime
@@ -132,3 +159,5 @@ class Scene(Branch):
     timeline: list[Evidence]
     turns: list[Turn]
     reactions: list[Reaction]
+    call_mode: Literal["off", "handset", "speaker"]
+    loan_events: list[LoanEvent]

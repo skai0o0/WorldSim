@@ -1,7 +1,9 @@
 """Process the due portion of the local scene's queue. No wall-clock reads."""
 
 from ..inference import StreamError
+from . import calls
 from .contracts import Evidence, Reaction
+from .loans import record_loan
 from .reactions import PRIVATE, consider, order, queue_reaction
 from .seed import COUNTER, HUY, MAI, SAU, VY, words
 from .writer import approved_line, packet, validate_line
@@ -16,7 +18,7 @@ def at_counter(state):
 
 
 def show_inbox(state, events):
-    if state["phone"] and state.get("powered", True):
+    if state["phone"] and state.get("powered", True) and not calls.connected(state):
         for body in state.pop("inbox", []):
             state["private_thread"] = True
             events.append(([VY], words("message", state["elapsed"], MAI, VY, body)))
@@ -31,6 +33,22 @@ def perform(state, item, events, history, writer):
     history.append(reaction)
     reaction.resolved_at = now
     room = at_counter(state)
+    voice = reaction.cue.kind == "call_speech"
+    if voice:
+        if not calls.connected(state):
+            reaction.status, reaction.outcome = "cancelled", "disconnected"
+            return
+        if (
+            choice != "check_audio"
+            and state["call_mode"] == "speaker"
+            and calls.nearby(state)
+        ):
+            # Publication check only. No information about Vy's audience enters Mai's packet.
+            reaction.status, reaction.outcome = "cancelled", "speaker_privacy"
+            return
+    elif actor == MAI and calls.connected(state):
+        reaction.status, reaction.outcome = "cancelled", "on_call"
+        return
     if choice not in PRIVATE and (actor not in room or listener not in room):
         reaction.status, reaction.outcome = "cancelled", "out_of_range"
         return
@@ -84,12 +102,21 @@ def perform(state, item, events, history, writer):
     reaction.words = body
     reaction.status = "done"
     state["follow_up"][actor][choice] = True
+    if voice:
+        reaction.outcome = "call_speech"
+        cue = calls.audio(state, events, actor, body)
+        if choice == "offer_today":
+            record_loan(state, cue, offered=True)
+        return
     if choice in PRIVATE:
         reaction.outcome = "sent"
         person.update(
             activity="Vừa nhắn cho Vy", gaze="Màn hình", hands="Cầm điện thoại"
         )
-        events.append(([MAI], words("sent", now, MAI, VY, body)))
+        sent = words("sent", now, MAI, VY, body)
+        if choice == "offer_today":
+            record_loan(state, sent, offered=True)
+        events.append(([MAI], sent))
         state["pending"].append({"kind": "inbound", "at": now + 1, "body": body})
         return
     reaction.outcome = "speech"
@@ -122,11 +149,16 @@ def advance(state, step, events, history, writer):
         state["elapsed"] = now = item["at"]
         if item["kind"] == "power_loss":
             state["powered"] = False
+            if calls.connected(state):
+                calls.end_call(state, events, history, lost=True)
             if state["phone"]:
                 events.append(
                     ([VY], Evidence(kind="power_loss", actor=VY, elapsed=now))
                 )
-            if step.kind == "send":
+                state["residents"][VY].update(
+                    activity="Điện thoại đã tắt", gaze="Màn hình tắt"
+                )
+            if step.kind in {"send", "dial"}:
                 return "power_loss"
         elif item["kind"] == "entry":
             state["residents"][HUY].update(
@@ -143,14 +175,42 @@ def advance(state, step, events, history, writer):
             )
             if step.stop_if_seen == HUY and VY in room:
                 return "speech_paused"
+        elif item["kind"] == "available":
+            state.pop("unavailable", None)
+            mai.update(
+                activity="Xem điện thoại",
+                hands="Cầm điện thoại",
+                gaze="Màn hình",
+                posture="Ngồi",
+            )
+            for missed in state.pop("missed", []):
+                events.append(
+                    (
+                        [MAI],
+                        Evidence(
+                            kind="missed",
+                            actor=VY,
+                            target=MAI,
+                            elapsed=now,
+                            duration=now - missed,
+                        ),
+                    )
+                )
+            calls.release_inbox(state)
         elif item["kind"] == "alert":
+            if state.get("unavailable") or calls.connected(state):
+                continue
             mai["activity"] = "Có thông báo trên điện thoại"
             events.append(([MAI], Evidence(kind="alert", actor=MAI, elapsed=now)))
         elif item["kind"] == "read":
+            if state.get("unavailable") or calls.connected(state):
+                state.setdefault("deferred_reads", []).append(item)
+                continue
             mai.update(
                 activity="Xem điện thoại", hands="Cầm điện thoại", gaze="Màn hình"
             )
             cue = words("read", now, VY, MAI, item["body"])
+            cue.sent_at = item.get("sent_at")
             events.append(([MAI], cue))
             consider(state, [MAI], cue, history)
         elif item["kind"] == "inbound":

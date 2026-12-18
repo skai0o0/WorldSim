@@ -4,6 +4,11 @@ type Reaction = components['schemas']['Reaction']
 type Person = Reaction['actor']
 
 const choices: Record<string, string> = {
+  pick_up: 'Bắt máy',
+  miss: 'Không bắt máy',
+  check_audio: 'Báo nghe rõ',
+  ask_when: 'Hỏi lúc nào Vy cần tiền',
+  offer_today: 'Đề nghị cho mượn hai triệu hôm nay',
   handoff: 'Gửi cà mèn cho Huy',
   call_back: 'Gọi Vy lại',
   ask_again: 'Hỏi lại cách gửi cà mèn',
@@ -20,6 +25,14 @@ const choices: Record<string, string> = {
 }
 
 const reasons: Record<string, string> = {
+  occupied: 'Mai đang bận việc.',
+  available: 'Mai có thể nghe điện thoại.',
+  audio_check: 'Vy vừa hỏi Mai có nghe rõ không.',
+  space_lifted: 'Vy cho biết có thể liên lạc lại.',
+  already_asked: 'Mai đã phản hồi về chuyện này.',
+  reported_promise: 'Mai nghe lời kể của Vy và muốn hỏi rõ nhu cầu hiện tại.',
+  available_today: 'Mai có thể giúp một phần hôm nay.',
+  no_new_offer: 'Mai chưa đưa ra đề nghị mới.',
   not_addressed: 'Câu này dành cho người khác.',
   privacy: 'Đang có khách ở quầy, Huy muốn giữ kín chuyện riêng.',
   working: 'Huy đang xếp hộp cơm và có thể tự làm tiếp.',
@@ -38,7 +51,10 @@ const reasons: Record<string, string> = {
 }
 
 const outcomes: Record<string, string> = {
-  masked:'Tiếng máy xay át lời cô Sáu. Vy không nghe thấy.',
+  disconnected: 'Cuộc gọi đã kết thúc trước khi kịp trả lời.',
+  speaker_privacy: 'Chặn lời riêng vì có người khác trong tầm loa ngoài.',
+  on_call: 'Đang nghe điện thoại nên chưa nhắn lại.',
+  masked: 'Tiếng máy xay át lời cô Sáu. Vy không nghe thấy.',
   expired: 'Đã quá lúc thích hợp để đáp.',
   out_of_range: 'Người nghe đã rời quầy.',
   newer_cue: 'Đã có lời mới từ cùng người nói.',
@@ -84,9 +100,13 @@ export default function Reactions({
             <span>{status[r.status]}</span>
           </div>
           <div className="reaction-cue">
-            {r.cue.kind === 'read' ? 'Đọc tin của ' : 'Nghe '}
-            {names[r.cue.actor]}
-            <p>“{r.cue.words}”</p>
+            {r.cue.kind === 'ring'
+              ? 'Cuộc gọi từ '
+              : r.cue.kind === 'read'
+                ? 'Đọc tin của '
+                : 'Nghe '}
+            {r.cue.actor && names[r.cue.actor]}
+            {r.cue.words && <p>“{r.cue.words}”</p>}
           </div>
           <strong>{choices[r.choice]}</strong>
           <p>{reasons[r.reason]}</p>

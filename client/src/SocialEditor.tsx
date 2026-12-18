@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { at } from './lifeText'
 import type { EditorProps, Package } from './worldDraft'
 
 export function Options({
@@ -37,6 +38,57 @@ function Person({
         <Options items={draft.people} label="Cư dân" />
       </select>
     </label>
+  )
+}
+
+type Bond = Package['bonds'][number]
+
+function AddressForms({ bond, update }: { bond: Bond; update: (patch: Partial<Bond>) => void }) {
+  const [setting, setSetting] = useState('home')
+  const form = bond.forms?.[setting]
+  function setForm(value?: Pick<Bond, 'own' | 'other'>) {
+    const forms = { ...bond.forms }
+    if (value) forms[setting] = value
+    else delete forms[setting]
+    update({ forms })
+  }
+  return (
+    <details>
+      <summary>Theo hoàn cảnh · {Object.keys(bond.forms ?? {}).length}</summary>
+      <label>
+        Hoàn cảnh
+        <select value={setting} onChange={(e) => setSetting(e.target.value)}>
+          <option value="home">Ở nhà, chỉ có hai người</option>
+          <option value="company">Có người khác ở gần</option>
+          <option value="message">Nhắn riêng</option>
+        </select>
+      </label>
+      {form ? (
+        <>
+          <label>
+            Xưng trong hoàn cảnh này
+            <input
+              value={form.own}
+              maxLength={80}
+              onChange={(e) => setForm({ ...form, own: e.target.value })}
+            />
+          </label>
+          <label>
+            Gọi trong hoàn cảnh này
+            <input
+              value={form.other}
+              maxLength={80}
+              onChange={(e) => setForm({ ...form, other: e.target.value })}
+            />
+          </label>
+          <button onClick={() => setForm()}>Dùng lại cách nói chung</button>
+        </>
+      ) : (
+        <button onClick={() => setForm({ own: bond.own, other: bond.other })}>
+          Đặt riêng cho hoàn cảnh này
+        </button>
+      )}
+    </details>
   )
 }
 
@@ -119,6 +171,7 @@ export function Addresses({ draft, change }: EditorProps) {
                       onChange={(e) => update({ other: e.target.value })}
                     />
                   </label>
+                  <AddressForms key={target.id} bond={bond} update={update} />
                   <button
                     onClick={() => change({ ...draft, bonds: bonds.filter((r) => r !== bond) })}
                   >
@@ -172,7 +225,8 @@ export function Addresses({ draft, change }: EditorProps) {
 }
 
 export function Rules({ draft, change }: EditorProps) {
-  const { people, places, exchange: x, report: r, prior_message: m, boards } = draft
+  const { people, places, exchange: x, report: r, prior_message: m, boards, gate } = draft
+  const workplaces = places.filter((s) => people.some((p) => p.work === s.id))
   const manager = people.find((p) => p.manager) ?? people[2]
   const team = people
     .filter((p) => p !== manager)
@@ -186,6 +240,78 @@ export function Rules({ draft, change }: EditorProps) {
   )!
   return (
     <>
+      <details>
+        <summary>Mở cửa trễ</summary>
+        <p>Người tới sớm phải chờ ngoài cửa. Họ có thể kể lại cho người vào ca sau.</p>
+        {gate ? (
+          <div className="life-fields">
+            <label>
+              Nơi mở cửa trễ
+              <select
+                value={gate.site}
+                onChange={(e) => change({ ...draft, gate: { ...gate, site: e.target.value } })}
+              >
+                {!workplaces.some((p) => p.id === gate.site) && (
+                  <option value={gate.site}>Chọn lại nơi làm</option>
+                )}
+                <Options items={workplaces} label="Nơi làm" />
+              </select>
+            </label>
+            <label>
+              Ngày mở cửa trễ
+              <input
+                type="number"
+                min={1}
+                max={30}
+                value={gate.day}
+                onChange={(e) => change({ ...draft, gate: { ...gate, day: +e.target.value } })}
+              />
+            </label>
+            <label>
+              Mở lúc (08:01 – 09:00)
+              <input
+                type="time"
+                min="08:01"
+                max="09:00"
+                value={at(gate.opens)}
+                onChange={(e) => {
+                  if (e.target.value)
+                    change({ ...draft, gate: { ...gate, opens: e.target.valueAsNumber / 60000 } })
+                }}
+              />
+            </label>
+            <label>
+              Cách kể lại
+              <select
+                value={gate.relay}
+                onChange={(e) =>
+                  change({
+                    ...draft,
+                    gate: { ...gate, relay: e.target.value as typeof gate.relay },
+                  })
+                }
+              >
+                <option value="off">Giữ riêng</option>
+                <option value="named">Nhắc tên người đã thấy</option>
+                <option value="unnamed">Không nhắc tên khi kể lại</option>
+              </select>
+            </label>
+            <button onClick={() => change({ ...draft, gate: null })}>Bỏ giờ mở cửa trễ</button>
+          </div>
+        ) : (
+          <button
+            disabled={!workplaces.length}
+            onClick={() =>
+              change({
+                ...draft,
+                gate: { site: workplaces[0].id, day: 1, opens: 496, relay: 'named' },
+              })
+            }
+          >
+            Đặt giờ mở cửa trễ
+          </button>
+        )}
+      </details>
       <details>
         <summary>Đổi ca và quyền xem bảng</summary>
         {x ? (

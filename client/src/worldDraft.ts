@@ -49,7 +49,11 @@ export function newId(prefix: 'resident' | 'place') {
 }
 
 export function placeInUse(d: Package, id: string) {
-  return d.people.some((p) => p.work === id || p.home === id) || d.boards.some((b) => b.site === id)
+  return (
+    d.gate?.site === id ||
+    d.people.some((p) => p.work === id || p.home === id) ||
+    d.boards.some((b) => b.site === id)
+  )
 }
 
 export function personInUse(d: Package, id: string) {
@@ -78,6 +82,7 @@ const messages: Record<string, string> = {
   invalid_commute: 'Nơi ở và nơi làm phải khác nhau và có trong danh sách.',
   duplicate_id: 'Mã người hoặc địa điểm bị trùng.',
   invalid_hours: 'Mỗi ca cần kéo dài ít nhất hai tiếng.',
+  invalid_gate_site: 'Chọn địa điểm có người làm việc để đặt giờ mở cửa.',
   no_shift_to_cover: 'Ngày đổi ca trùng với ngày nghỉ của người nhờ đổi.',
   invalid_exchange: 'Cần ba người khác nhau để nhờ đổi, nhận và duyệt ca.',
   invalid_manager_or_team: 'Người duyệt phải là quản lý và làm cùng nơi với hai người đổi ca.',
@@ -99,6 +104,9 @@ const fields: Record<string, string> = {
   people: 'Cư dân',
   places: 'Địa điểm',
   bonds: 'Quan hệ',
+  forms: 'Cách xưng hô',
+  company: 'Có người khác ở gần',
+  message: 'Nhắn riêng',
   boards: 'Bảng ca',
   name: 'Tên',
   start_date: 'Ngày đầu',
@@ -116,7 +124,10 @@ const fields: Record<string, string> = {
   wage: 'Tiền công',
   cash: 'Tiền ban đầu',
   exchange: 'Đổi ca',
-  day: 'Ngày đổi ca',
+  day: 'Ngày áp dụng',
+  gate: 'Giờ mở cửa',
+  opens: 'Giờ mở cửa từ 08:01 đến 09:00',
+  relay: 'Cách kể lại',
   reason: 'Lý do',
   own: 'Xưng',
   other: 'Gọi',

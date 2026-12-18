@@ -300,6 +300,13 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** Address */
+        Address: {
+            /** Own */
+            own: string;
+            /** Other */
+            other: string;
+        };
         /** Advance */
         Advance: {
             /**
@@ -348,6 +355,10 @@ export interface components {
         };
         /** Bond */
         Bond: {
+            /** Own */
+            own: string;
+            /** Other */
+            other: string;
             /** Actor */
             actor: string;
             /** Target */
@@ -357,10 +368,10 @@ export interface components {
              * @enum {string}
              */
             kind: "family" | "friend" | "colleague" | "neighbor";
-            /** Own */
-            own: string;
-            /** Other */
-            other: string;
+            /** Forms */
+            forms?: {
+                [key: string]: components["schemas"]["Address"];
+            };
         };
         /** Branch */
         Branch: {
@@ -498,11 +509,12 @@ export interface components {
             kind: string;
             /** Elapsed */
             elapsed: number;
-            /**
-             * Actor
-             * @enum {string}
-             */
-            actor: "resident_01" | "resident_02" | "resident_03" | "customer_01";
+            /** Actor */
+            actor?: ("resident_01" | "resident_02" | "resident_03" | "customer_01") | null;
+            /** Device Owner */
+            device_owner?: ("resident_01" | "resident_02" | "resident_03" | "customer_01") | null;
+            /** Sent At */
+            sent_at?: number | null;
             /** Target */
             target?: ("resident_01" | "resident_02" | "resident_03" | "customer_01") | null;
             /** Words */
@@ -530,6 +542,33 @@ export interface components {
             day: number;
             /** Reason */
             reason: string;
+        };
+        /** GateDelay */
+        GateDelay: {
+            /** Site */
+            site: string;
+            /** Day */
+            day: number;
+            /** Opens */
+            opens: number;
+            /**
+             * Relay
+             * @enum {string}
+             */
+            relay: "off" | "named" | "unnamed";
+        };
+        /** GateNews */
+        GateNews: {
+            /** Site */
+            site: string;
+            /** Reports */
+            reports: number;
+            /** Named Origins */
+            named_origins: string[];
+            /** Repeated */
+            repeated: number;
+            /** Unattributed */
+            unattributed: number;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -595,6 +634,35 @@ export interface components {
             /** Manager */
             manager: boolean;
         };
+        /** LoanEvent */
+        LoanEvent: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "reported_promise" | "present_offer";
+            /**
+             * Actor
+             * @enum {string}
+             */
+            actor: "resident_01" | "resident_02" | "resident_03" | "customer_01";
+            /**
+             * Target
+             * @enum {string}
+             */
+            target: "resident_01" | "resident_02" | "resident_03" | "customer_01";
+            /** Amount */
+            amount: number;
+            /** Elapsed */
+            elapsed: number;
+            /**
+             * Channel
+             * @enum {string}
+             */
+            channel: "sent" | "call_speech";
+            /** About Day */
+            about_day: number;
+        };
         /** Message */
         Message: {
             /**
@@ -650,9 +718,11 @@ export interface components {
             exchange?: components["schemas"]["Exchange"] | null;
             report?: components["schemas"]["Report"] | null;
             prior_message?: components["schemas"]["PriorMessage"] | null;
+            gate?: components["schemas"]["GateDelay"] | null;
         };
         /** Personal */
         Personal: {
+            gate_news?: components["schemas"]["GateNews"] | null;
             /** Energy */
             energy: number;
             /** Hunger */
@@ -873,7 +943,7 @@ export interface components {
              * Variant
              * @enum {string}
              */
-            variant: "standard" | "entry" | "obscured_entry" | "blender" | "battery";
+            variant: "standard" | "entry" | "obscured_entry" | "blender" | "battery" | "noisy_counter" | "sleeping" | "overtime" | "assistance";
             /**
              * Clock
              * Format: date-time
@@ -898,6 +968,13 @@ export interface components {
             turns: components["schemas"]["Turn"][];
             /** Reactions */
             reactions: components["schemas"]["Reaction"][];
+            /**
+             * Call Mode
+             * @enum {string}
+             */
+            call_mode: "off" | "handset" | "speaker";
+            /** Loan Events */
+            loan_events: components["schemas"]["LoanEvent"][];
         };
         /** SceneCommand */
         SceneCommand: {
@@ -943,7 +1020,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "say" | "phone" | "send" | "wait" | "move" | "take_key" | "put_away" | "set_address" | "remove_apron" | "wear_apron" | "thought" | "clarify" | "unsupported";
+            kind: "say" | "phone" | "send" | "dial" | "call_speech" | "speaker_on" | "speaker_off" | "hang_up" | "wait" | "move" | "take_key" | "put_away" | "set_address" | "remove_apron" | "wear_apron" | "thought" | "clarify" | "unsupported";
             /** Source */
             source: string;
             /** Target */
@@ -1166,7 +1243,7 @@ export interface operations {
     create_scene_api_scenes_post: {
         parameters: {
             query?: {
-                variant?: "standard" | "entry" | "obscured_entry" | "blender" | "battery";
+                variant?: "standard" | "entry" | "obscured_entry" | "blender" | "battery" | "noisy_counter" | "sleeping" | "overtime" | "assistance";
             };
             header?: never;
             path?: never;

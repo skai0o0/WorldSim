@@ -145,6 +145,8 @@ class SceneStore:
                 "clock": START + timedelta(seconds=state["elapsed"]),
                 "elapsed": state["elapsed"],
                 "setting": state["setting"],
+                "call_mode": state.get("call_mode", "off"),
+                "loan_events": state.get("loan_events", []),
                 "tension": state["tension"],
                 "residents": [state["residents"][pid] for pid in (VY, SAU, HUY, MAI)],
                 "turns": list(by_id.values()),

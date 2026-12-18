@@ -24,6 +24,15 @@ INSTRUCTION = (
 
 # Every combination has the same meaning. The actor, channel and terms are fixed by the core.
 LINES = {
+    "check_audio": (MAI, [["Ừ", "A lô"], ["chị nghe đây", "chị nghe rõ rồi"]]),
+    "ask_when": (MAI, [["Em cần tiền", "Em cần dùng"], ["lúc nào", "khi nào vậy"]]),
+    "offer_today": (
+        MAI,
+        [
+            ["Hôm nay", "Riêng hôm nay"],
+            ["chị cho em mượn hai triệu trước", "chị cho em vay hai triệu trước"],
+        ],
+    ),
     "handoff": (
         SAU,
         [
@@ -83,7 +92,7 @@ LINES = {
 
 def approved_line(choice):
     first, *rest = [group[0] for group in LINES[choice][1]]
-    if choice == "ask_again":
+    if choice in {"ask_again", "ask_when"}:
         return " ".join([first, *rest]) + "?"
     return first + ", " + " ".join(rest) + "."
 
@@ -109,7 +118,11 @@ def packet(person, choice, cue, at):
         "to": "Vy",
         "self_term": own,
         "address_term": other,
-        "channel": "direct_message" if actor == MAI else "speech",
+        "channel": "voice_call"
+        if cue.kind == "call_speech"
+        else "direct_message"
+        if actor == MAI
+        else "speech",
         "time": (START + timedelta(seconds=at)).isoformat(),
         "state": {
             key: person[key]

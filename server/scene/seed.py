@@ -101,6 +101,20 @@ def initial_state(variant="standard"):
         state["pending"].append({"kind": "entry", "at": 1})
     elif variant == "battery":
         state["pending"].append({"kind": "power_loss", "at": 24})
+    elif variant in ("sleeping", "overtime"):
+        # The invitation in the opening predates the current interruption.
+        asleep = variant == "sleeping"
+        state["residents"][MAI].update(
+            activity="Đang ngủ" if asleep else "Làm thêm giờ",
+            posture="Nằm" if asleep else "Đứng",
+            gaze="Nhắm mắt" if asleep else "Chỗ làm",
+            hands="Tay trống" if asleep else "Đang bận",
+        )
+        state["unavailable"] = variant
+        state["pending"].append({"kind": "available", "at": 120})
+    elif variant == "assistance":
+        # A personal resource and a willingness to help today, never history.
+        state["follow_up"] = {MAI: {"available_to_lend": 2_000_000}}
     return state
 
 

@@ -42,12 +42,18 @@ class LifeProfile(Record):
     manager: bool = Field(strict=True)
 
 
-class Bond(Record):
+class Address(Record):
+    own: Label
+    other: Label
+
+
+class Bond(Address):
     actor: Key
     target: Key
     kind: Literal["family", "friend", "colleague", "neighbor"]
-    own: Label
-    other: Label
+    forms: dict[Literal["home", "company", "message"], Address] = Field(
+        default_factory=dict, exclude_if=lambda forms: not forms
+    )
 
 
 class Exchange(Record):
@@ -81,6 +87,13 @@ class BoardRule(Record):
     priority: int = Field(ge=0, le=100, strict=True)
 
 
+class GateDelay(Record):
+    site: Key
+    day: int = Field(ge=1, le=30, strict=True)
+    opens: int = Field(ge=481, le=540, strict=True)
+    relay: Literal["off", "named", "unnamed"]
+
+
 class Package(Record):
     name: Label
     start_date: date
@@ -93,6 +106,7 @@ class Package(Record):
     exchange: Exchange | None = None
     report: Report | None = None
     prior_message: PriorMessage | None = None
+    gate: GateDelay | None = None
 
     @model_validator(mode="after")
     def references(self) -> Self:
@@ -107,6 +121,8 @@ class Package(Record):
                 raise ValueError(f"invalid_commute {p.id}")
             if p.finish - p.start < 120:
                 raise ValueError(f"invalid_hours {p.id}")
+        if self.gate and self.gate.site not in {p.work for p in self.people}:
+            raise ValueError("invalid_gate_site")
         for r in self.boards:
             if r.site not in sites:
                 raise ValueError(f"unknown_site {r.site}")

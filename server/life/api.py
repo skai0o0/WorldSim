@@ -9,6 +9,7 @@ from psycopg.types.json import Jsonb
 
 from ..sessions import require
 from ..store import one, run
+from .access import gate_news
 from .contracts import Run, Verification, World, WorldView
 from .engine import Day
 from .package import Advance, CreateWorld, Package
@@ -207,6 +208,9 @@ def life_router(engine, owner):
     def create_world(request: Request, command: CreateWorld) -> World:
         user = owner(request)
         data = command.package.model_dump(mode="json")
+        if data["gate"] is None:
+            # Keep package hashes and command retries compatible with existing worlds.
+            del data["gate"]
         version = digest(data)
         with engine.begin() as conn:
             require(conn, user, writing=True)
@@ -272,7 +276,10 @@ def life_router(engine, owner):
             events=events,
             runs=runs,
             cards={i: {**r, **describe(r)} for i, r in state["people"].items()},
-            personal=state["people"],
+            personal={
+                i: {**r, "gate_news": gate_news(r, state["day"])}
+                for i, r in state["people"].items()
+            },
             meals=state["meals"],
             exchange=state["exchange"],
             report=assess_report(state),

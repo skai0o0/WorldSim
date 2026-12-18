@@ -2,7 +2,9 @@
 
 import re
 
+from . import calls
 from .contracts import Evidence
+from .loans import record_loan
 from .reactions import consider
 from .scheduler import advance, at_counter, show_inbox
 from .seed import COUNTER, HUY, MAI, SAU, VY, words
@@ -42,13 +44,31 @@ def execute(state, step, writer=None):
         raise Blocked("unsupported_action")
     if step.kind == "say" and step.target not in room:
         raise Blocked("out_of_range")
-    if step.kind == "send" and not state["phone"]:
+    if calls.connected(state) and step.kind in {
+        "dial",
+        "put_away",
+        "phone",
+        "send",
+        "say",
+        "set_address",
+    }:
+        raise Blocked("call_active")
+    if step.kind in {
+        "speaker_on",
+        "speaker_off",
+        "call_speech",
+        "hang_up",
+    } and not calls.connected(state):
+        raise Blocked("no_call")
+    if step.kind in {"send", "dial", "call_speech"} and not state["phone"]:
         raise Blocked("phone_unavailable")
-    if step.kind == "send" and not state.get("powered", True):
+    if step.kind in {"send", "dial", "call_speech"} and not state.get("powered", True):
         raise Blocked("power_loss")
     if step.kind == "move" and step.zone == here:
         raise Blocked("already_there")
     events, history = [], []
+    if step.kind == "dial":
+        calls.dial(state, events)
     if step.kind == "move" and here in COUNTER:
         events.append(
             (
@@ -64,12 +84,24 @@ def execute(state, step, writer=None):
         elif pause == "speech_paused":
             vy.update(activity="Ngừng nói", gaze="Phía Huy")
         else:
-            vy.update(activity="Dừng gõ tin nhắn", gaze="Màn hình tắt")
+            vy.update(activity="Điện thoại đã tắt", gaze="Màn hình tắt")
         return events, history, pause
     at = state["elapsed"]
     if here in COUNTER:
         room = at_counter(state)
-    if step.kind == "say":
+    if step.kind == "dial":
+        return events, history, calls.answer(state, events, history)
+    if step.kind == "call_speech":
+        cue = calls.audio(state, events, VY, step.body)
+        record_loan(state, cue)
+        consider(state, [MAI], cue, history)
+    elif step.kind in {"speaker_on", "speaker_off"}:
+        state["call_mode"] = "speaker" if step.kind == "speaker_on" else "handset"
+        events.append(([VY], Evidence(kind=step.kind, actor=VY, elapsed=at)))
+    elif step.kind == "hang_up":
+        calls.end_call(state, events, history)
+        show_inbox(state, events)
+    elif step.kind == "say":
         # The words are a report. They cannot move a character or settle a fact.
         state["private_thread"] = False
         state["last_listener"] = step.target
@@ -126,11 +158,13 @@ def execute(state, step, writer=None):
         )
     elif step.kind == "send":
         state["private_thread"] = True
-        events.append(([VY], words("sent", at, VY, MAI, step.body)))
+        sent = words("sent", at, VY, MAI, step.body)
+        record_loan(state, sent)
+        events.append(([VY], sent))
         state["pending"].extend(
             [
                 {"at": at + 1, "kind": "alert"},
-                {"at": at + 16, "kind": "read", "body": step.body},
+                {"at": at + 16, "kind": "read", "body": step.body, "sent_at": at},
             ]
         )
         vy.update(activity="Vừa gửi tin nhắn", gaze="Màn hình")
@@ -189,4 +223,10 @@ def execute(state, step, writer=None):
         events.append(([VY], Evidence(kind="thought", actor=VY, elapsed=at)))
     else:
         raise Blocked("unsupported_action")
+    if calls.connected(state):
+        vy["activity"] = (
+            "Đang gọi qua loa ngoài"
+            if state["call_mode"] == "speaker"
+            else "Đang nghe điện thoại"
+        )
     return events, history, None

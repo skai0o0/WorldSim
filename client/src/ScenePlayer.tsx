@@ -8,6 +8,7 @@ import {
   EnvelopeSimple,
   HourglassSimple,
   MapPin,
+  Phone,
   Plus,
   X,
   UsersThree,
@@ -42,6 +43,11 @@ const steps: Record<string, string> = {
   say: 'Nói',
   phone: 'Dùng điện thoại',
   send: 'Gửi tin',
+  dial: 'Gọi điện',
+  call_speech: 'Nói qua điện thoại',
+  speaker_on: 'Bật loa ngoài',
+  speaker_off: 'Tắt loa ngoài',
+  hang_up: 'Cúp máy',
   wait: 'Đợi',
   move: 'Di chuyển',
   take_key: 'Lấy chìa khóa',
@@ -55,7 +61,10 @@ const steps: Record<string, string> = {
 }
 const problems: Record<string, string> = {
   speech_paused: 'Vy thấy Huy bước ra nên dừng nói. Phần còn lại chưa ai nghe.',
-  power_loss: 'Điện thoại hết pin. Tin chưa gửi.',
+  power_loss: 'Điện thoại hết pin. Bước này chưa hoàn tất.',
+  no_answer: 'Không có người bắt máy. Phần sau chưa được thực hiện.',
+  call_active: 'Vy vẫn đang gọi điện. Hãy cúp máy trước khi chuyển sang trò chuyện khác.',
+  no_call: 'Điện thoại đang không kết nối cuộc gọi nào.',
   typing_paused: 'Cô Sáu gọi Vy. Vy dừng gõ theo lời bạn dặn. Tin chưa gửi.',
   ambiguous_target: 'Vy đang trả lời ai? Chọn người nhận để soạn lại câu này.',
   missing_key: 'Không thấy chìa khóa. Vy vẫn ở chỗ cũ.',
@@ -73,6 +82,17 @@ const interruption =
   '"Cô Sáu ơi, con đi đây."\n*Tôi nhắn cho chị Mai.* "Lát em gọi lại cho chị nhé!"\n*Nếu cô Sáu gọi thì tôi dừng gõ.*'
 const entry =
   '"Cô Sáu ơi, chị Mai dặn… khoan chuyển."\n*Nếu thấy anh Huy bước ra thì tôi ngừng nói.*'
+const call = '*Tôi gọi lại cho chị Mai.* "A lô, chị nghe rõ không?" *Tôi đợi 3 giây.*'
+const busyCall = '*Tôi nhắn chị Mai.* "Lát em gọi lại cho chị."\n*Tôi đợi 30 giây.*\n' + call
+const exercises: Partial<Record<Scene['variant'], string>> = {
+  blender: interruption,
+  noisy_counter:
+    '*Tôi gọi cho chị Mai.* "Chị ơi, em chuyển tiền đặt cọc năm triệu ở số 23 nhé?" *Tôi đợi 3 giây.*',
+  sleeping: busyCall,
+  overtime: busyCall,
+  assistance:
+    '*Tôi nhắn chị Mai.* "Chị Mai, hôm qua chị hứa cho em mượn năm triệu mà. Chị quên rồi hả?"\n*Tôi đợi 30 giây.*\n*Tôi nhắn chị Mai.* "Em cần tiền chiều nay chị ạ."\n*Tôi đợi 30 giây.*',
+}
 const sample =
   '"Dạ không cô Sáu ơi, chị ấy ở lại nhà bạn chơi vài ngày."\n*Sau đó tôi rút điện thoại ra nhắn cho Chị Mai.*\n"Em đang đi đường, lát em gọi lại cho chị nhé! Cô Sáu vừa hỏi thăm chị, nào chị về nhớ ghé ủng hộ cô nha!"'
 const clock = (scene: Scene, elapsed: number) =>
@@ -86,6 +106,15 @@ const stamp = (n: number) => '+' + n + 's'
 function describe(e: Evidence) {
   const actions: Record<string, string> = {
     phone: 'Vy dùng điện thoại.',
+    dial: 'Vy gọi cho Mai.',
+    ring: 'Điện thoại của Mai đổ chuông. Vy đang gọi.',
+    missed: 'Mai thấy cuộc gọi nhỡ của Vy cách đây ' + e.duration + ' giây.',
+    connected: 'Mai bắt máy.',
+    no_answer: 'Cuộc gọi không được trả lời.',
+    speaker_on: 'Vy bật loa ngoài.',
+    speaker_off: 'Vy tắt loa ngoài.',
+    hang_up: 'Vy cúp máy.',
+    connection_lost: 'Cuộc gọi bị ngắt.',
     put_away: 'Vy cất điện thoại.',
     set_address: 'Vy chọn xưng “' + e.self_term + '” với ' + target(e.target) + ' ở quầy.',
     remove_apron: 'Vy treo tạp dề lên móc sau quầy.',
@@ -240,17 +269,23 @@ function Perspective({ scene }: { scene: Scene }) {
       {failed && <p role="alert">Không tải được góc nhìn.</p>}
       {data?.map((item, i) => {
         const kind =
-          item.kind === 'speech'
-            ? item.actor === viewer
-              ? 'Đã nói'
-              : 'Nghe thấy'
-            : item.kind === 'read'
-              ? 'Đã đọc'
-              : item.words
-                ? item.actor === viewer
-                  ? 'Đã gửi'
-                  : 'Tin nhắn'
-                : 'Quan sát'
+          item.kind === 'speaker_audio'
+            ? 'Nghe qua loa ngoài'
+            : item.kind === 'overheard'
+              ? 'Nghe ở quầy'
+              : item.kind === 'call_speech'
+                ? 'Trong cuộc gọi'
+                : item.kind === 'speech'
+                  ? item.actor === viewer
+                    ? 'Đã nói'
+                    : 'Nghe thấy'
+                  : item.kind === 'read'
+                    ? 'Đã đọc'
+                    : item.words
+                      ? item.actor === viewer
+                        ? 'Đã gửi'
+                        : 'Tin nhắn'
+                      : 'Quan sát'
         return (
           <section className="observation" key={i}>
             <small>
@@ -260,7 +295,11 @@ function Perspective({ scene }: { scene: Scene }) {
               {item.words ? (
                 <>
                   <b>
-                    {target(item.actor)} → {target(item.target)}
+                    {item.kind === 'speaker_audio'
+                      ? 'Giọng nói từ điện thoại của ' + target(item.device_owner)
+                      : item.target
+                        ? target(item.actor) + ' → ' + target(item.target)
+                        : target(item.actor)}
                   </b>
                   <br />
                   {item.words}
@@ -270,6 +309,7 @@ function Perspective({ scene }: { scene: Scene }) {
               )}
             </p>
             {item.outfit && <small>{item.outfit}</small>}
+            {item.sent_at != null && <small>Gửi lúc {clock(scene, item.sent_at)}</small>}
             {item.self_term && item.address_term && (
               <small>
                 Xưng “{item.self_term}” · gọi “{item.address_term}”
@@ -287,6 +327,25 @@ function Plans({ scene }: { scene: Scene }) {
     return <p className="muted">Nhập lời nói hoặc hành động để xem thứ tự thực hiện.</p>
   return (
     <>
+      {scene.loan_events.length > 0 && (
+        <section className="loan-review">
+          <b>Lời kể và đề nghị giúp</b>
+          {scene.loan_events.map((event, i) => (
+            <p key={i}>
+              {clock(scene, event.elapsed)} · {target(event.actor)}{' '}
+              {event.kind === 'reported_promise'
+                ? 'kể lại lời hứa hôm trước'
+                : 'đề nghị cho mượn hôm nay'}
+              {' · '}
+              {event.amount.toLocaleString('vi-VN')} đ
+              {event.kind === 'reported_promise' ? ' · Chưa xác minh' : ''}
+            </p>
+          ))}
+          <small>
+            Chưa ghi nợ hay chuyển tiền. Đề nghị hôm nay không xác nhận lời hứa trước đó.
+          </small>
+        </section>
+      )}
       {[...scene.turns].reverse().map((turn, index) => (
         <details key={turn.id} className="plan" open={index === 0}>
           <summary>
@@ -347,17 +406,23 @@ function Feed({ scene }: { scene: Scene }) {
             </p>
           )
         const own = item.actor === scene.actor
-        const privateLine = item.kind !== 'speech'
+        const voice = item.kind === 'call_speech'
+        const privateLine = item.kind !== 'speech' && !voice
         return (
           <div
             key={i}
             className={'entry ' + (own ? 'mine ' : '') + (privateLine ? 'private-line' : '')}
           >
-            {!own && <Avatar person={item.actor} />}
+            {!own && item.actor && <Avatar person={item.actor} />}
             <div>
               <div className="byline">
                 <b>{target(item.actor)}</b>
-                {privateLine ? (
+                {voice ? (
+                  <span>
+                    <Phone size={14} />
+                    Qua điện thoại
+                  </span>
+                ) : privateLine ? (
                   <span>
                     <EnvelopeSimple size={14} />{' '}
                     {own ? 'Tin riêng cho ' + target(item.target) : 'Tin nhắn riêng'}
@@ -378,10 +443,12 @@ function Feed({ scene }: { scene: Scene }) {
 
 function StopNotice({
   turn,
+  onCall,
   fill,
   inspect,
 }: {
   turn: Turn
+  onCall: boolean
   fill: (s: string) => void
   inspect: () => void
 }) {
@@ -398,10 +465,22 @@ function StopNotice({
             <button
               key={name}
               onClick={() =>
-                fill('*Tôi ' + (i === 2 ? 'nhắn cho ' : 'nói với ') + name + '.* "' + body + '"')
+                fill(
+                  (onCall ? '*Tôi cúp máy.* ' : '') +
+                    '*Tôi ' +
+                    (i === 2 ? 'nhắn cho ' : 'nói với ') +
+                    name +
+                    '.* "' +
+                    body +
+                    '"',
+                )
               }
             >
-              {i === 2 ? 'Nhắn ' : 'Nói với '}
+              {onCall
+                ? 'Cúp máy rồi ' + (i === 2 ? 'nhắn ' : 'nói với ')
+                : i === 2
+                  ? 'Nhắn '
+                  : 'Nói với '}
               {name}
             </button>
           ))}
@@ -466,6 +545,23 @@ export default function ScenePlayer({ exit }: { exit: () => void }) {
         setBusy(false)
       })
   }, [])
+  useEffect(() => {
+    const el = scroll.current
+    if (!el) return
+    let following = true
+    const track = () => {
+      following = el.scrollHeight - el.scrollTop - el.clientHeight <= 24
+    }
+    const observer = new ResizeObserver(() => {
+      if (following) el.scrollTop = el.scrollHeight
+    })
+    el.addEventListener('scroll', track)
+    observer.observe(el)
+    return () => {
+      el.removeEventListener('scroll', track)
+      observer.disconnect()
+    }
+  }, [scene?.id])
   useEffect(() => {
     const el = scroll.current
     if (el) el.scrollTop = el.scrollHeight
@@ -587,7 +683,7 @@ export default function ScenePlayer({ exit }: { exit: () => void }) {
                 if (variant)
                   void load(
                     undefined,
-                    variant === 'battery' ? sample : variant === 'blender' ? interruption : entry,
+                    variant === 'battery' ? sample : (exercises[variant] ?? entry),
                     variant,
                   )
               }}
@@ -599,6 +695,10 @@ export default function ScenePlayer({ exit }: { exit: () => void }) {
               <option value="obscured_entry">Khuất tầm nhìn</option>
               <option value="blender">Tiếng máy xay</option>
               <option value="battery">Máy hết pin</option>
+              <option value="noisy_counter">Chỉ nghe loáng thoáng</option>
+              <option value="sleeping">Mai đang ngủ</option>
+              <option value="overtime">Mai đang tăng ca</option>
+              <option value="assistance">Lời hứa năm triệu</option>
             </select>
             <span role="status">{waiting ? 'Đang xử lý…' : 'Đến lượt Vy'}</span>
           </div>
@@ -622,6 +722,7 @@ export default function ScenePlayer({ exit }: { exit: () => void }) {
             {current?.reason && (
               <StopNotice
                 turn={current}
+                onCall={scene.call_mode !== 'off'}
                 fill={fill}
                 inspect={() => {
                   setTab('Kế hoạch')
@@ -640,24 +741,64 @@ export default function ScenePlayer({ exit }: { exit: () => void }) {
               </div>
             )}
             <div className="scene-shortcuts">
-              <button disabled={waiting || !!retry} onClick={() => fill(sample)}>
-                Lượt mẫu
-              </button>
-              <button
-                disabled={waiting || !!retry}
-                onClick={() => (freshExample ? load(undefined, interruption) : fill(interruption))}
-              >
-                {freshExample ? 'Thử ngắt lời · phiên mới' : 'Thử ngắt lời'}
-              </button>
-              <button disabled={waiting || !!retry} onClick={() => fill('*Tôi đi vào bếp.*')}>
-                Vào bếp
-              </button>
-              <button
-                disabled={waiting || !!retry}
-                onClick={() => fill('*Tôi lấy chìa khóa rồi đi ra ngoài.*')}
-              >
-                Lấy chìa khóa
-              </button>
+              {scene.call_mode !== 'off' ? (
+                <>
+                  <strong className="voice-status">
+                    <Phone size={15} />
+                    Mai · {scene.call_mode === 'speaker' ? 'Loa ngoài' : 'Loa trong'}
+                  </strong>
+                  <button
+                    disabled={waiting || !!retry || !!text.trim()}
+                    onClick={() =>
+                      submit(
+                        scene.call_mode === 'speaker'
+                          ? '*Tôi tắt loa ngoài.*'
+                          : '*Tôi bật loa ngoài.*',
+                      )
+                    }
+                  >
+                    {scene.call_mode === 'speaker' ? 'Tắt loa ngoài' : 'Bật loa ngoài'}
+                  </button>
+                  <button
+                    disabled={waiting || !!retry || !!text.trim()}
+                    onClick={() => submit('*Tôi cúp máy.*')}
+                  >
+                    Cúp máy
+                  </button>
+                  <button disabled={waiting || !!retry} onClick={() => fill('*Tôi đi vào bếp.*')}>
+                    Vào bếp
+                  </button>
+                </>
+              ) : (
+                <>
+                  <button disabled={waiting || !!retry} onClick={() => fill(sample)}>
+                    Lượt mẫu
+                  </button>
+                  <button
+                    disabled={waiting || !!retry}
+                    onClick={() =>
+                      freshExample ? load(undefined, interruption) : fill(interruption)
+                    }
+                  >
+                    {freshExample ? 'Thử ngắt lời · phiên mới' : 'Thử ngắt lời'}
+                  </button>
+                  <button disabled={waiting || !!retry} onClick={() => fill('*Tôi đi vào bếp.*')}>
+                    Vào bếp
+                  </button>
+                  <button
+                    disabled={waiting || !!retry}
+                    onClick={() => fill('*Tôi lấy chìa khóa rồi đi ra ngoài.*')}
+                  >
+                    Lấy chìa khóa
+                  </button>
+                  <button
+                    disabled={waiting || !!retry}
+                    onClick={() => fill('*Tôi gọi lại cho chị Mai.*')}
+                  >
+                    Gọi Mai
+                  </button>
+                </>
+              )}
               <button
                 disabled={waiting || !!retry || !!text.trim()}
                 onClick={() => submit('*Tôi đợi 30 giây.*')}
@@ -675,7 +816,13 @@ export default function ScenePlayer({ exit }: { exit: () => void }) {
               <textarea
                 ref={input}
                 aria-label="Lượt của Vy"
-                placeholder={'"Lời nói" hoặc *Hành động*'}
+                placeholder={
+                  scene.call_mode === 'off'
+                    ? '"Lời nói" hoặc *Hành động*'
+                    : vy.zone === 'counter_staff'
+                      ? 'Người ở quầy có thể nghe lời Vy nói'
+                      : '"Nói với Mai" hoặc *Hành động*'
+                }
                 value={text}
                 maxLength={3000}
                 rows={text.length > 90 ? 4 : 1}
