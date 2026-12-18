@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="vi">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Đọc thử hội thoại · WorldSim</title>
+<style>
+*{box-sizing:border-box}body{font:16px/1.65 system-ui,sans-serif;color:#26352c;background:#faf9f4;margin:32px auto;width:min(675px,92%)}button,select,textarea{font:inherit;padding:8px 12px;border:1px solid #a6b3a4;background:white;border-radius:7px;color:inherit}button{cursor:pointer}select{margin:6px 0}label{display:block;margin:7px 0}textarea{width:100%}h1,blockquote{font:normal 32px/1.4 Georgia,serif}blockquote{margin:16px 0;background:#eaf0e5;padding:18px;font-size:24px}strong{font-weight:600}nav{display:flex;gap:12px;flex-wrap:wrap;align-items:center}#next{background:#263f2f;color:white}button:disabled{opacity:.45}#error{color:#a34123}small{color:#596357}#fields label{display:flex;justify-content:space-between;align-items:center;gap:10px}#fields input{width:20px;height:20px;flex-shrink:0}
+</style>
+<h1>Đọc thử hội thoại</h1>
+<label><input type="checkbox" id="local"> Tôi quen cách nói chuyện quanh các quán cơm ở TP.HCM.</label>
+<details open><summary>Cách chấm</summary>
+<p>Đọc từng tình huống và câu trả lời thành tiếng. Chấm độc lập từ 1 đến 5. Điểm 1 là sai ý, sai vai hoặc khó tin. Điểm 3 là hiểu được nhưng còn gượng. Điểm 5 là tự nhiên, đúng người và đúng ý.</p>
+<p>Ghi rõ chỗ thừa, cách xưng hô lạ hay chi tiết nhân vật chưa thể biết. Ở phần cuối, chọn người có giọng gần với câu nhất. Phiếu này hoạt động ngoại tuyến. Tải kết quả trước khi đóng để giữ câu trả lời.</p></details>
+<p><strong id="progress"></strong></p>
+<p id="context"></p>
+<p id="intent"></p>
+<blockquote id="line"></blockquote>
+<section id="fields"></section>
+<label>Nhận xét và lý do<textarea id="notes" rows="2"></textarea></label>
+<p id="error" role="alert"></p>
+<nav><button id="previous">Quay lại</button><button id="next">Câu sau</button><button id="save">Tải kết quả</button></nav>
+<script>
+const data=/*DATA*/null
+const answers={}
+const get=id=>document.getElementById(id)
+const labels={natural:'Độ tự nhiên',role:'Đúng vai',relationship:'Đúng quan hệ',implication:'Sắc thái và hàm ý',fidelity:'Giữ đúng ý định'}
+let cursor=0
+function show(){
+ const item=data.items[cursor],values=answers[item.id]??={}
+ get('error').textContent=''
+ get('progress').textContent='Câu '+(cursor+1)+' / '+data.items.length
+ get('context').textContent=item.context
+ get('intent').textContent='Ý định · '+item.intent
+ get('line').textContent=item.line
+ get('fields').replaceChildren()
+ get('notes').value=values.notes??''
+ get('notes').oninput=e=>values.notes=e.target.value
+ get('previous').disabled=cursor===0
+ get('next').disabled=cursor===data.items.length-1
+ for(const [key,text] of Object.entries(item.options??labels)){
+   const label=document.createElement('label')
+   label.textContent=text
+   const input=document.createElement(item.options?'input':'select')
+   if(item.options){
+      input.type='radio';input.name='voice';input.checked=values.voice===Number(key)+1
+      input.onchange=()=>values.voice=Number(key)+1
+   }else{
+      for(let i=0;i<=5;i++)input.add(new Option(i||'Chọn',i))
+      input.value=values[key]||0
+      input.onchange=()=>values[key]=Number(input.value)
+   }
+   label.append(input)
+   get('fields').append(label)
+ }
+}
+get('next').onclick=()=>{cursor++;show()}
+get('previous').onclick=()=>{cursor--;show()}
+get('save').onclick=()=>{
+ const missing=data.items.findIndex(q=>!(q.options?answers[q.id]?.voice:Object.keys(labels).every(k=>answers[q.id]?.[k])))
+ if(missing>=0){cursor=missing;show();get('error').textContent='Cần chấm đủ các mục của câu này.';return}
+ const content=JSON.stringify({reader:data.reader,local:get('local').checked,answers})
+ const link=document.createElement('a')
+ link.download='reader-'+data.reader+'.json'
+ link.href=URL.createObjectURL(new Blob([content],{type:'application/json'}))
+ link.click()
+ setTimeout(()=>URL.revokeObjectURL(link.href),5000)
+}
+show()
+</script>
+</html>

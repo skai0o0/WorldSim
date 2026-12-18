@@ -1,0 +1,61 @@
+intent	cue
+handoff	Dạ không cô, chị con ở bên nhà bạn chưa về.
+handoff	Cô Sáu ơi, con nghĩ mai chị ấy không có ở quầy đâu.
+handoff	Dạ, cô gửi Huy cũng được, ảnh ở đây mà.
+handoff	Dạ không, sáng mai chị con có việc rồi cô.
+handoff	Chị ấy đi vắng cô ơi, chiều mai anh Huy bán.
+handoff	Cô để anh Huy cầm giùm đi, chị con không ở đây.
+handoff	Dạ không cô ơi, bữa nay chị ấy còn ở lại bên kia.
+handoff	Dạ cô, sáng mai chị ấy không có ca đâu.
+handoff	Chị con ở lại nhà bạn tới cuối tuần lận cô Sáu.
+ask_again	Cô ơi, con chưa biết sáng mai chị ấy có ghé không.
+ask_again	Dạ cái đó con chưa rõ cô Sáu ơi.
+ask_again	Con chưa chắc đâu cô, để con hỏi chị.
+ask_again	Cô Sáu ơi, con cũng không biết nữa.
+ask_again	Con chưa biết. Cô tính đem cái cà mèn qua hả?
+ask_again	Dạ con chưa rõ, chị con chưa dặn gì hết.
+ask_again	Sáng mai hả cô? Con không biết, để con coi lịch.
+ask_again	Con chưa chắc cô ơi, bữa nay con mới vô ca.
+ask_again	Dạ cô, con chưa biết chị có về kịp không.
+call_back	Cô Sáu ơi, con xin phép đi trước nghen.
+call_back	Con về đây cô, trễ rồi.
+call_back	Con chào cô, để bữa khác mình nói chuyện.
+call_back	Dạ con đi đây cô, người ta đang đợi.
+call_back	Con phải đi rồi cô Sáu, trễ chuyến mất.
+call_back	Dạ, con xin phép chạy qua chợ chút.
+call_back	Con đi đây, cô về cẩn thận nghen.
+call_back	Cô Sáu ơi, con về đây, chiều mai con lại ghé.
+call_back	Dạ con phải đi đón người nhà rồi cô.
+decline_help	Anh Huy, em giúp anh một tay nha?
+decline_help	Đưa đây em phụ anh xếp mấy hộp này.
+decline_help	Còn nhiều quá, anh cần em phụ không?
+decline_help	Để em làm giùm cho, anh nghỉ tí đi.
+decline_help	Anh ơi, hay em qua phụ cho nhanh?
+decline_help	Anh Huy, em xếp giùm chồng bên kia hen?
+decline_help	Bên em hết khách rồi, em qua giúp anh nha.
+decline_help	Anh còn xếp tới chừng nào? Em phụ cho lẹ.
+decline_help	Em làm giùm mấy cái nắp này cho anh được không?
+confirm_shift	Anh Huy ơi, ca chiều mai của chị Mai là anh nhận hả?
+confirm_shift	Anh ơi, ngày mai anh đứng quầy thiệt hả?
+confirm_shift	Hồi nãy em nghe anh nói anh đứng thay chị em?
+confirm_shift	Anh đổi ca với chị Mai hồi nào vậy?
+confirm_shift	Anh Huy, chiều mai anh đứng thay phải không?
+confirm_shift	Mai ai vào ca chiều vậy anh?
+confirm_shift	Em tưởng mai anh nghỉ, anh đứng quầy nữa hả?
+confirm_shift	Anh ơi, lịch mới ghi ca chiều mai tên anh hả?
+remind	Chị, bên đó hối tiền cọc nữa rồi.
+remind	Giờ em chuyển cọc luôn được không chị?
+remind	Chị ơi, em vừa xin được số tài khoản bên nhận cọc.
+remind	Chiều mai chị về không? Em tính chuyển tiền cọc á.
+remind	Chủ nhà hỏi mình tính sao vụ cọc đó chị.
+remind	Em mở ứng dụng rồi, mình cọc luôn ha?
+remind	Chị rảnh không, nói em nghe chuyện tiền cọc đi.
+remind	Giờ người ta kêu em chuyển tiền, chị thấy sao?
+accept_callback	Em chưa chuyển cọc. Lát em gọi chị nghen.
+accept_callback	Dạ em đợi chị, tiền cọc em để đó. Tí em gọi lại.
+accept_callback	Chưa chuyển cọc đâu chị, chút nữa em gọi nha.
+accept_callback	Em khoan chuyển cọc rồi. Khi nào vắng khách em gọi sau.
+accept_callback	Chị yên tâm, em chưa chuyển cọc. Tối em gọi được không?
+accept_callback	Chuyện cọc em chờ thêm. Lát em gọi cho chị nói rõ.
+accept_callback	Em không chuyển cọc bây giờ đâu. Xíu em gọi chị.
+accept_callback	Em chưa đưa cọc. Hết giờ bán em gọi lại sau nhé chị.

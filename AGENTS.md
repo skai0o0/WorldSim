@@ -39,6 +39,8 @@ See [conversation](docs/conversation.md), [turn taking](docs/turn-taking.md), [c
 - Preserve configurable OpenAI-compatible routes for the owner, additional servers, OpenRouter, Venice and optional Google AI Studio. Keep OpenRouter Decisions separate from chat. Validate model capabilities and provider-specific reasoning controls for Qwen4, Gemma 4 and DeepSeek V4.1 Flash. Keep requested and reported IDs distinct. See [inference contracts](docs/inference.md).
 - Keep secrets in the backend environment or hidden prompt. Never commit keys, private profiles, real conversations, database files, local logs or screenshots. Keep them out of browser bundles, fixtures, traces and public examples. Use fictional data for live checks.
 - [M3](docs/scene.md) uses local rules, a simulated queue and constrained Gemma wording. A completed invalid draft may use a separately validated phrase for the same intent with visible provenance. Outages produce no line. These scene-specific choices can evolve. Keep the invariants above.
+- Keep the [neighborhood preview](docs/neighborhood.md) separate from participant-controlled branches. Run it only on explicit bounded commands. Preserve each package, engine version and journal. Replay stored outcomes without model calls. A creator edit starts a separate branch.
+- Validate browser ownership against the registered session, including after inference. An invalidated session cannot commit pending work. Use fresh test identities for revocation drills.
 
 ## Verification and handoff
 
@@ -53,3 +55,4 @@ npm --prefix client run build
 - Use the isolated `worldsim_test` database. With the app and loopback inference running, use `node client/tests/scene.mjs`, `node client/tests/smoke.mjs` and `node client/tests/profiles.mjs` for affected flows. Report live tests and synthetic checks separately.
 - For simulation changes, replay the [counter example](examples/turn-trace.md). Vary hidden text and verify uninformed packets stay identical. Check a blocked step, a duplicate command, a conditional interruption and a reload. In the M3 fixture, pause at +24 seconds and then +54 after an explicit wait. Keep a missing read receipt private.
 - Before publishing, review the staged file list and diff for secrets and local artifacts. Report the observed result, remaining limits and any assumptions. Keep the [delivery order](README.md#4-delivery-order) current.
+- For creator changes run `node client/tests/worlds.mjs` and `node client/tests/creator.mjs`. Follow the [alpha protocol](docs/alpha-protocol.md). Keep reader keys and returned forms local. Browser automation cannot supply independent human judgments. Missing billing stays unknown.

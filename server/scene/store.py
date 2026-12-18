@@ -6,6 +6,7 @@ from uuid import uuid4
 from fastapi import HTTPException
 from psycopg.types.json import Jsonb
 
+from ..sessions import require
 from ..store import one, run
 from .contracts import Step
 from .engine import Blocked, execute
@@ -29,7 +30,8 @@ def distribute(conn, sid, revision, events):
 
 
 def branch(conn, owner, sid, lock=False):
-    return one(
+    require(conn, owner, writing=lock)
+    scene = one(
         conn,
         """SELECT id,actor,revision,state,created_at FROM scenes
         WHERE id=:sid AND owner=:owner AND actor='resident_02'"""
@@ -37,6 +39,23 @@ def branch(conn, owner, sid, lock=False):
         sid=sid,
         owner=owner,
     )
+    state = scene["state"]
+    if "private_thread" not in state:
+        # Older counter saves lack channel continuity. Use only the participant's
+        # visible events, never another resident's inbox or unsent text.
+        last = run(
+            conn,
+            """SELECT evidence->>'kind' FROM scene_observations
+               WHERE scene_id=:sid AND viewer=:viewer AND revision>0
+               AND (evidence->>'kind'='message' OR
+                 (evidence->>'actor'=:viewer AND evidence->>'kind' IN
+                   ('sent','phone','speech','put_away','set_address')))
+               ORDER BY revision DESC,ordinal DESC LIMIT 1""",
+            sid=sid,
+            viewer=VY,
+        ).scalar()
+        state["private_thread"] = last in {"sent", "phone", "message"}
+    return scene
 
 
 def evidence(conn, sid, viewer):
@@ -57,9 +76,10 @@ class SceneStore:
     def __init__(self, engine):
         self.engine = engine
 
-    def create(self, owner):
+    def create(self, owner, variant="standard"):
         sid = uuid4()
         with self.engine.begin() as conn:
+            require(conn, owner, writing=True)
             run(
                 conn,
                 """INSERT INTO scenes(id,owner,actor,state)
@@ -67,13 +87,14 @@ class SceneStore:
                 id=sid,
                 owner=owner,
                 actor=VY,
-                state=Jsonb(initial_state()),
+                state=Jsonb(initial_state(variant)),
             )
-            distribute(conn, sid, 0, opening())
+            distribute(conn, sid, 0, opening(variant))
         return self.view(owner, sid)
 
     def branches(self, owner):
         with self.engine.begin() as conn:
+            require(conn, owner)
             return (
                 run(
                     conn,
@@ -120,6 +141,7 @@ class SceneStore:
                     reactions[change["id"]] = change
             return {
                 **result,
+                "variant": state.get("variant", "standard"),
                 "clock": START + timedelta(seconds=state["elapsed"]),
                 "elapsed": state["elapsed"],
                 "setting": state["setting"],

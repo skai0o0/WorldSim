@@ -1,0 +1,86 @@
+# Local alpha results
+
+[Protocol](alpha-protocol.md) · [Targets](evaluation.md#4-proposed-alpha-targets) · [Try the previews](neighborhood.md)
+
+**Scope.** This is the local M4 and M5 engineering trial. The week, month, creator editor, private counter and replay paths ran on this workstation. Reader scores, an independent creator session and a comparative routing cost remain open. These results do not establish readiness for public release.
+
+## Environment and reproduction
+
+The run used Windows, an Intel Core i5-13400F host with an NVIDIA GeForce RTX 4070 SUPER, Python 3.12.14, Node 24.19.0, local PostgreSQL, migration `0004_life`, engine `life_v2`, protocol 1 and the React production build. The single enabled inference route was the owner's `http://127.0.0.1:8765/v1`, requested `google/gemma-4-26B-A4B-it`, reported `gemma-4-26b-a4b-hauhaucs-balanced`. Model-server hardware utilization and energy were not instrumented.
+
+From the repository root run the following with the development services available. The long model trials run sequentially. The key comes from the backend environment or a hidden prompt. Each invocation writes only the local trial data under the ignored `.local` directory. The ASGI trial and integration tests use `worldsim_test`. Run them separately.
+
+```powershell
+./.venv/Scripts/ruff.exe check server scripts migrations tests
+./.venv/Scripts/python.exe -m pytest -qs
+npm --prefix client run types
+npm --prefix client run build
+node client/tests/worlds.mjs
+node client/tests/scene.mjs
+node client/tests/smoke.mjs
+node client/tests/profiles.mjs
+node client/tests/creator.mjs
+node client/tests/pause.mjs
+./.venv/Scripts/python.exe -m scripts.live_trial --mode baseline
+./.venv/Scripts/python.exe -m scripts.live_trial --mode assessment
+./.venv/Scripts/python.exe -m scripts.live_trial --mode language
+```
+
+The follow-up suite passed 118 Python tests, Ruff, generated schema compilation and the client build. Seven Chrome scripts passed, including the six above and `node client/tests/readers.mjs` with the prepared reader forms. The reader and creator scripts used test data and discarded their downloads. [Trial instructions](alpha-protocol.md#external-evidence) cover actual collection. Run `./.venv/Scripts/python.exe -m scripts.alpha_review` to recompute the earlier model measurements without additional calls.
+
+The five-minute Chrome check left the scene at +24 seconds, closed the tab, reopened it and matched the full saved scene twice. A single explicit wait reached +54 with one send. The check ran before migration `0005_sessions`. The upgrade retained all existing owner digests and the counts of conversations, scenes and worlds. The other six browser scripts passed again after migration. The scene check included an ambiguous second private quote after reload and a pause. It was withheld until the participant could clarify the channel. A regression also recovered the channel for an earlier save using only Vy's visible history. Isolated database tests revoked a session during inference in both chat and a counter turn. Neither published the pending line. The earlier measurements below retain their original samples.
+
+## Independent life and replay
+
+| Trial | Observed result |
+|---|---|
+| Alley, seed 17, six adults, three places | Seven days, 436 events. The stored checkpoint after day three reproduced all later hashes. Two Chrome runs recorded 20 and 46 ms of backend work. |
+| Board comparison | Vy first read Mai's name and then Huy's at 12:16. In the managers-only copy she saw no roster. The private reason stayed outside her packet. |
+| Deferred history | A report, tentative message, wrong author or mismatched amount could not establish the reported promise. Only matching unconditional terms supported it. All variants moved zero money for the historical claim. |
+| Second setting | The browser created and renamed a rehearsal setting, then ran two days in 7 and 9 ms. This was an automated editor exercise. |
+| Original setting through controls | An automated participant created a print shop with three people and three places. The server rejected an underage profile and missing reciprocal terms. A six-million report with a five-million earlier message stayed unresolved. Export and import into a new branch reproduced all 82 events by count and all three checkpoint hashes over two days. The trial form recorded the team role. |
+| Market, seed 17, 24 adults, eight places | 30 days, 6,859 events. All 31 checkpoints matched. Two Chrome runs recorded 202 and 346 ms of backend work. No new inference during replay. |
+| Market, seeds 0–19 | 600 days, 14,400 resident-days, 137,036 events. All 20 final states differed. All 600 daily replays matched. Local day execution p95 was 0.978 and 1.951 ms on consecutive trials, excluding storage and replay. |
+| Evidence | 240 belief updates, 80 shift commitment updates and 2,672 directional relationship updates had matching personal observations. Each day's cash and meal totals agreed with receipts. |
+| Memory | With seed 2, Huy offered to Mai before Vy on day three. Removing his memory of a shared meal changed the first recipient to Vy. The original seven-day result was also reproduced under the earlier engine. |
+| Privacy | 1,000 hidden-reason pairs produced 4,000 equal uninformed packets, 2,000 changed informed packets and consistent Vy decisions. Another 1,000 private-message pairs preserved public counter cues, decisions and writer packets. |
+| Durability | Stale revisions, foreign sessions, malformed rules, altered retries and duplicate submissions were checked. An injected day-two interruption rolled back the full command. A damaged journal in the test database failed verification. |
+
+Backend run times include daily snapshot and journal writes before transaction completion. They exclude the browser, final transaction commit and subsequent projection fetch. The automated long run uses the same daily engine and reducer in memory. There is no resident prompt cache or vector retrieval system in this version.
+
+The default market package digest starts with `1840c60db8dc`. The 30-day state digest starts with `c76238046f96`. The default alley package starts with `99bb0260a890`, and the seven-day state starts with `2e87bd8b513c`. These values apply to the stated engine and unchanged templates.
+
+## Live model measurements
+
+| Workload | Number | First response | Median | p95 | Total reported tokens |
+|---|---:|---|---:|---:|---:|
+| Validated counter command | 200 | 199 direct model lines, one checked local phrase | 662 ms | 788 ms | 52,181 |
+| Original JSON instruction | 500 | 8 valid, 492 structural errors | 574 ms | 1,029 ms | 41,306 |
+| Narrowed Boolean assessment | 500 | 500 valid, 500 correct | 548 ms | 659 ms | 48,346 |
+| Independent language situations | 240 | 240 valid, 229 correct | 564 ms | 787 ms | 23,924 |
+
+The scene limit was 96 output tokens with thinking off. Four intents had 29 commands each, three had 28. The only fallback was a shift confirmation. Maximum command latency was 1,165 ms. The latency sample used the standard counter path before adding opt-in interruption fixtures. The final Chrome check exercised the standard path again, the four variants, two real chat turns, model settings and reload.
+
+The first structured run missed the 98% goal. All ten follow-up probes revealed Markdown fences in the baseline. One revised instruction specified exactly two legal records. The same strict single-record requirement rejected extra text, duplicate keys and non-Boolean values. The new 500-case run cleared the 98% target for this narrow task. It used 64 output tokens and thinking off. It neither validates arbitrary model-generated plans nor enables a model to authorize effects.
+
+The 240 [situations](../examples/evaluation) contain 120 positive and 120 negative labels. Accuracy was 115/120 on development, 56/60 on calibration and 58/60 on holdout. All eleven mismatches were semantic. The final two holdout misses involved a reported term of address and a place-access condition. Keep source and access checks in the core.
+
+| Group | Correct | Mismatches within group |
+|---|---:|---|
+| Perception | 36/40 | 08, 09, 23, 26 |
+| Intent | 39/40 | 24 |
+| Conflicting duties | 40/40 | None |
+| Address | 37/40 | 15, 24, 34 |
+| Implication | 38/40 | 11, 13 |
+| Boundaries | 39/40 | 39 |
+
+The approximate 95% Wilson interval is 88.6–99.1% for the 58/60 holdout score and 99.2–100% for 500/500 structural validity. Reused templates and one workstation limit generalization. The scenario labels have not been independently adjudicated. The Windows event loop logged one connection cleanup warning during the language run. All 240 requests returned complete records. No remote inference route was called.
+
+## Failure drills and outstanding evidence
+
+- Counter inspection confirmed +24 and +54 seconds, one dispatch, a blocked key, a conditional pause, a hidden arrival, a masked interruption and a dead phone. Synthetic tests separately covered transport errors, invalid model wording, timeouts, cancellation, stale bids, interrupted work and partial streams. Transport failure produced no substitute line. A completed invalid line could only be replaced with a separately checked phrase of the same intent.
+- Each unattended 24-person day used zero model calls and USD 0 in variable inference charges. The target below USD 0.02 holds for that rule-based workload. The live model endpoint supplied token counts but no price or billing fields. No monetary figure can be assigned to its chat calls from these data. Electricity, equipment and operator time remain unpriced.
+- The 60-scene reader set contains 59 accepted model lines and one validated local phrase. The 24 additional voice passages have three possible profiles each. Three offline forms were generated and their export paths tested. No independent reader scores have been entered. The 80% naturalness and role target and 95% intent target remain unverified.
+- The second setting used the same engine and required no special backend path. Independent creator usability and time to complete are unmeasured. An independent trial should record which fields or validation messages required help.
+- Hosted protocols and OpenRouter Decisions were checked only with fixtures. No controlled all-Qwen baseline, alternate live model or decision-provider prices were available on the enabled local route. The fivefold savings and three-point quality comparison are unverified.
+- The bounded preview handles a single exchange and a single prior loan report. Broader rumor propagation, arbitrary phone calls, open-ended scene planning and multi-party conversations over the full month are outside these measurements.

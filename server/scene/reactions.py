@@ -137,6 +137,8 @@ def queue_reaction(state, reaction):
 
 def order(item):
     # Evidence before bids, then urgency, direct address and seniority.
+    if item["kind"] == "power_loss":
+        return (item["at"], -1)
     if item["kind"] != "reaction":
         return (item["at"], 0)
     r = item["reaction"]

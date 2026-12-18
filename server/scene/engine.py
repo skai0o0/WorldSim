@@ -1,9 +1,13 @@
 """Execute one previously planned act and return observations to distribute."""
 
+import re
+
 from .contracts import Evidence
 from .reactions import consider
-from .scheduler import advance, show_inbox
-from .seed import COUNTER, MAI, VY, words
+from .scheduler import advance, at_counter, show_inbox
+from .seed import COUNTER, HUY, MAI, SAU, VY, words
+
+SELF_TERMS = {SAU: ("con", "cháu"), HUY: ("em", "tôi")}
 
 
 class Blocked(Exception):
@@ -25,10 +29,23 @@ def execute(state, step, writer=None):
         raise Blocked("unsupported_action")
     if step.kind == "take_key":
         raise Blocked("missing_key")
+    if step.kind in ("remove_apron", "wear_apron"):
+        if here != "counter_staff":
+            raise Blocked("no_hook")
+        if state["phone"]:
+            raise Blocked("hands_busy")
+        if (step.kind == "wear_apron") != state.get("apron_on_hook", False):
+            raise Blocked("apron_state")
+    if step.kind == "set_address" and (
+        here not in COUNTER or step.body not in SELF_TERMS.get(step.target, ())
+    ):
+        raise Blocked("unsupported_action")
     if step.kind == "say" and step.target not in room:
         raise Blocked("out_of_range")
     if step.kind == "send" and not state["phone"]:
         raise Blocked("phone_unavailable")
+    if step.kind == "send" and not state.get("powered", True):
+        raise Blocked("power_loss")
     if step.kind == "move" and step.zone == here:
         raise Blocked("already_there")
     events, history = [], []
@@ -41,18 +58,74 @@ def execute(state, step, writer=None):
         )
         # Vy leaves earshot before completing the walk.
         vy["zone"] = step.zone
-    if advance(state, step, events, history, writer):
-        vy.update(activity="Dừng gõ tin nhắn", gaze="Phía cô Sáu")
-        return events, history, "typing_paused"
+    if pause := advance(state, step, events, history, writer):
+        if pause == "typing_paused":
+            vy.update(activity="Dừng gõ tin nhắn", gaze="Phía cô Sáu")
+        elif pause == "speech_paused":
+            vy.update(activity="Ngừng nói", gaze="Phía Huy")
+        else:
+            vy.update(activity="Dừng gõ tin nhắn", gaze="Màn hình tắt")
+        return events, history, pause
     at = state["elapsed"]
+    if here in COUNTER:
+        room = at_counter(state)
     if step.kind == "say":
         # The words are a report. They cannot move a character or settle a fact.
+        state["private_thread"] = False
         state["last_listener"] = step.target
         vy.update(gaze=people[step.target]["name"], activity="Trực quầy")
         cue = words("speech", at, VY, step.target, step.body, here)
+        cue.outfit = vy["outfit"]
+        # A private preference never supplies a word the listener did not hear.
+        # Record an overt use only in a direct first-person opening.
+        match = re.match(
+            r"^(?:dạ[ ,]+)?(?:(?:cô sáu|anh huy)(?: ơi)?[ ,]+)?(con|cháu|tôi|em)\b",
+            step.body,
+            re.IGNORECASE,
+        )
+        if match and match[1].casefold() in SELF_TERMS.get(step.target, ()):
+            cue.self_term = match[1].casefold()
+        else:
+            cue.self_term = None
         events.append((room, cue))
         consider(state, room, cue, history)
+    elif step.kind == "set_address":
+        state["private_thread"] = False
+        vy.setdefault("speech_terms", {})[step.target] = step.body
+        state["last_listener"] = step.target
+        events.append(
+            (
+                [VY],
+                Evidence(
+                    kind="set_address",
+                    elapsed=at,
+                    actor=VY,
+                    target=step.target,
+                    self_term=step.body,
+                    zone=here,
+                ),
+            )
+        )
+    elif step.kind in ("remove_apron", "wear_apron"):
+        state["apron_on_hook"] = step.kind == "remove_apron"
+        vy.update(
+            outfit="Áo thun kem"
+            if state["apron_on_hook"]
+            else "Áo thun kem, tạp dề xanh rêu",
+            gaze="Móc treo sau quầy",
+            hands="Tay trống",
+            activity="Đứng tại quầy",
+        )
+        events.append(
+            (
+                room,
+                Evidence(
+                    kind=step.kind, actor=VY, elapsed=at, zone=here, outfit=vy["outfit"]
+                ),
+            )
+        )
     elif step.kind == "send":
+        state["private_thread"] = True
         events.append(([VY], words("sent", at, VY, MAI, step.body)))
         state["pending"].extend(
             [
@@ -64,9 +137,18 @@ def execute(state, step, writer=None):
         state["last_listener"] = None
     elif step.kind in {"phone", "put_away"}:
         state["phone"] = step.kind == "phone"
+        if step.target == MAI:
+            state["private_thread"] = True
+            state["last_listener"] = None
+        elif not state["phone"]:
+            state["private_thread"] = False
         if state["phone"]:
             vy.update(
-                hands="Cầm điện thoại", activity="Dùng điện thoại", gaze="Màn hình"
+                hands="Cầm điện thoại",
+                activity="Dùng điện thoại"
+                if state.get("powered", True)
+                else "Cầm điện thoại đã tắt",
+                gaze="Màn hình",
             )
         else:
             vy.update(hands="Tay trống", activity="Đứng tại chỗ", gaze="Phía trước")
@@ -92,7 +174,16 @@ def execute(state, step, writer=None):
             else [p for p, r in people.items() if r["zone"] in COUNTER]
         )
         events.append(
-            (viewers, Evidence(kind="move", actor=VY, elapsed=at, zone=step.zone))
+            (
+                viewers,
+                Evidence(
+                    kind="move",
+                    actor=VY,
+                    elapsed=at,
+                    zone=step.zone,
+                    outfit=vy["outfit"],
+                ),
+            )
         )
     elif step.kind == "thought":
         events.append(([VY], Evidence(kind="thought", actor=VY, elapsed=at)))

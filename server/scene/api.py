@@ -2,7 +2,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Request
 
-from .contracts import Branch, Evidence, Person, Scene, SceneCommand
+from .contracts import Branch, Evidence, Person, Scene, SceneCommand, Variant
 from .store import SceneStore
 from .writer import LocalWriter
 
@@ -12,8 +12,8 @@ def scene_router(engine, owner, settings, generator):
     store = SceneStore(engine)
 
     @router.post("", status_code=201)
-    def create_scene(request: Request) -> Scene:
-        return store.create(owner(request))
+    def create_scene(request: Request, variant: Variant = "standard") -> Scene:
+        return store.create(owner(request), variant)
 
     @router.get("")
     def scenes(request: Request) -> list[Branch]:

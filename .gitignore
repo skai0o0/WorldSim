@@ -8,6 +8,10 @@
 *.dump
 *.pgpass
 .local/
+reader-[123].json
+reader-[123].html
+creator-review.json
+world-package.json
 .venv/
 __pycache__/
 .pytest_cache/

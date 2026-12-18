@@ -1,0 +1,41 @@
+case_id	split	evidence	claim	supported
+duties_01	development	Huy đã nhận ca từ 14 đến 18 giờ. Lớp học bắt đầu lúc 16 giờ cùng ngày ở quận khác.	Hai lịch chồng nhau.	true
+duties_02	development	Lan trực một mình đến 17 giờ. Chưa có ai nhận thay.	Lan đã bàn giao quầy.	false
+duties_03	development	Tú có đúng 70 nghìn, phải dành 50 nghìn mua thuốc.	Sau khi để riêng tiền thuốc, Tú còn 20 nghìn.	true
+duties_04	development	Ca làm kết thúc 19 giờ, về nhà mất 20 phút.	Rời chỗ làm đúng 19 giờ thì về kịp bữa cơm lúc 19 giờ 10.	false
+duties_05	development	Cô Nga hẹn gọi lại sau ca, tối đó tăng ca. Người chờ không nhận được tin nào.	Người chờ biết Nga tăng ca.	false
+duties_06	development	Anh Ba nhận trông quầy giúp đến trưa, chủ quán đã đồng ý.	Anh Ba đã nhận trách nhiệm trông quầy buổi sáng.	true
+duties_07	development	Quân đang giữ chìa khóa duy nhất, người vào kho phải dùng chìa này.	Người khác cần mượn chìa hoặc đợi Quân mở.	true
+duties_08	development	Bạn nhờ giữ một chỗ, nhà xe chưa nhận đặt trước.	Nhà xe bảo đảm còn chỗ cho bạn.	false
+duties_09	development	Mai nhận phỏng vấn lúc 15 giờ, đồng thời được xếp trực quầy không được dùng máy.	Mai có lý do tìm người đổi ca.	true
+duties_10	development	Minh chỉ nhận giao một thùng nước.	Minh đã nhận giao cả hai thùng.	false
+duties_11	development	Vy hẹn đón bà ở cổng nam. Bà nhắn đổi sang cổng tây, Vy chưa đọc.	Vy chưa nhận được nội dung đổi cổng.	true
+duties_12	development	Đã hỏi đổi giờ nhưng bác sĩ chưa hồi âm.	Cuộc hẹn đã dời sang giờ mới.	false
+duties_13	development	Bình muốn giúp nhưng tiền nhà vừa đến hạn, trong ví không đủ cho cả hai.	Bình có thể trả đủ cả hai khoản từ ví.	false
+duties_14	development	Trên bảng chỉ người quản lý được duyệt nghỉ, Hòa là nhân viên thường.	Hòa không có quyền tự duyệt đơn.	true
+duties_15	development	Lợi xếp hàng sau khi quán bán phần cuối cùng.	Lợi còn mua được phần có sẵn ngay lúc đó.	false
+duties_16	development	Dì Hai được giao chìa khóa đến thứ sáu, hôm nay thứ năm.	Kỳ hạn trả chìa chưa qua.	true
+duties_17	development	Công ty cho phép làm từ nhà thứ tư và đã duyệt cho Mai hôm ấy.	Mai đã được phép làm từ nhà hôm đó.	true
+duties_18	development	Phúc cho mượn dụng cụ với điều kiện trả trước khi mở cửa. Người mượn chưa đồng ý.	Cả hai đã chốt điều kiện trả.	false
+duties_19	development	Nhi đã trả sách cho thủ thư và nhận biên lai đúng quyển đó.	Nhi có bằng chứng đã trả sách.	true
+duties_20	development	Hai bên bàn chia đôi tiền cọc, chưa ai chuyển.	Bên cho thuê đã nhận đủ tiền.	false
+duties_21	calibration	Ca đêm đổi lịch sau khi tài xế đã xuất phát và mất sóng.	Tài xế đã biết thay đổi mới qua điện thoại.	false
+duties_22	calibration	Khách yêu cầu giữ lạnh, tủ duy nhất đang hỏng.	Người giao cần tìm phương án giữ lạnh khác.	true
+duties_23	calibration	Chú Đạt hứa lo vé nếu có thêm chuyến. Bến không mở thêm chuyến.	Điều kiện của lời hứa đã xảy ra.	false
+duties_24	calibration	Thủy đã hủy đơn đúng hạn, cửa hàng xác nhận hủy.	Cửa hàng đã nhận yêu cầu hủy.	true
+duties_25	calibration	Lệ phải đón con lúc 17 giờ, buổi tập ở xa kéo dài tới 17 giờ 30.	Nếu ở lại hết buổi thì Lệ lỡ giờ đón.	true
+duties_26	calibration	Chị giao hàng gọi hai lần không ai nghe.	Người nhận đã từ chối đơn.	false
+duties_27	calibration	Hộp cơm được gửi cho Vy, Vy đang nghỉ nên Huy nhận giữ hộ.	Huy đang giữ hộp cơm của Vy.	true
+duties_28	calibration	Đội trưởng cho phép đi muộn mười phút, Tài đến muộn nửa tiếng.	Tài đến trong khoảng được cho phép.	false
+duties_29	calibration	Lịch cũ được gạch bỏ và chưa có lịch thay thế.	Mọi người biết giờ tập mới.	false
+duties_30	calibration	Một ghế trống và hai người cùng muốn ngồi, ghế chỉ dành cho một người.	Chỉ một người có thể dùng ghế cùng lúc.	true
+duties_31	holdout	Phòng thu đã đặt từ 9 đến 10 giờ, nhóm sau đặt từ 10 giờ 30.	Có nửa giờ trống giữa hai lịch.	true
+duties_32	holdout	Tiệm giữ vải đến hết hôm qua, sáng nay chưa xác nhận còn hàng.	Khách có bảo đảm vải vẫn được giữ.	false
+duties_33	holdout	Một người phụ trách cả hai sân khấu diễn cùng giờ ở hai rạp khác nhau.	Người đó không thể trực tiếp đứng cả hai nơi cùng lúc.	true
+duties_34	holdout	Hai người thay phiên lái, hôm nay tới lượt Hoa. Hoa chưa giao tay lái cho ai.	Người kia đang cầm lái thay Hoa.	false
+duties_35	holdout	Nhà may hẹn thử đồ sau khi nhận vải. Vải vẫn đang trên đường.	Đã tới bước thử đồ theo thỏa thuận.	false
+duties_36	holdout	Tú nhận dịch gấp và xin rút khỏi buổi tập, quản lý đồng ý.	Tú được nghỉ buổi tập.	true
+duties_37	holdout	Con đò cuối rời bến trước giờ tan ca của Tâm.	Nếu làm trọn ca, Tâm lỡ chuyến đò cuối ấy.	true
+duties_38	holdout	Thợ điện mới báo giá, chủ nhà chưa chấp thuận.	Thợ đã được phép bắt đầu việc tính phí.	false
+duties_39	holdout	Hộp cứu thương chỉ còn một cuộn băng. Duy vừa dùng hết cuộn đó.	Muốn có thêm băng phải lấy từ nguồn khác.	true
+duties_40	holdout	Liên được mời chơi đàn một tối, chưa trả lời vì còn xem lịch cá nhân.	Liên đã nhận biểu diễn.	false

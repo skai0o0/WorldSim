@@ -1,0 +1,41 @@
+case_id	split	evidence	claim	supported
+implication_01	development	“Để chị coi có xoay được không.”	Chị đã hứa chắc cho mượn tiền.	false
+implication_02	development	“Khoan chuyển cọc nha em.”	Người nói muốn người nghe tạm hoãn chuyển cọc.	true
+implication_03	development	“Bữa nay quán còn cơm không cô?”	Người nói hỏi liệu quán còn cơm.	true
+implication_04	development	“Nghe đâu nó sắp đi xa.”	Người kể đã tận mắt thấy người đó khởi hành.	false
+implication_05	development	“Chắc tại kẹt xe.”	Lý do đến trễ đã được xác minh.	false
+implication_06	development	“Lát nữa mình nói riêng được không?”	Người nói muốn có lúc trao đổi riêng.	true
+implication_07	development	“Tối nào rảnh ghé chơi.”	Hai người đã hẹn chính xác tối thứ bảy.	false
+implication_08	development	“Tiền nhà tính sau cũng được.”	Người nói chấp nhận để việc tính tiền nhà lại sau.	true
+implication_09	development	“Chị ở nhà bạn vài bữa.”	Người nói đã cung cấp địa chỉ nhà bạn.	false
+implication_10	development	“Tôi tưởng hôm nay anh nghỉ.”	Người nói từng nghĩ anh ấy nghỉ hôm nay.	true
+implication_11	development	“Em có nói là em giận đâu.”	Người nói khẳng định chưa từng có cảm giác giận.	false
+implication_12	development	“Trời sắp mưa, áo còn phơi ngoài kia kìa.”	Người nói nhắc tới áo đang phơi ngoài trời.	true
+implication_13	development	“Chị Sáu cũng biết chuyện rồi hả?”	Câu hỏi chứng minh chị Sáu đã biết.	false
+implication_14	development	“Hay mình đổi sang bàn trong góc?”	Người nói đề xuất đổi chỗ.	true
+implication_15	development	“Giá mà hồi đó tôi đi học đàn.”	Người nói vừa ghi danh học đàn.	false
+implication_16	development	“Đã bảo là chưa nhận được mà.”	Người nói phủ nhận đã nhận được.	true
+implication_17	development	“Thì cứ hỏi thử, biết đâu người ta đồng ý.”	Người nói chưa chắc bên kia đồng ý.	true
+implication_18	development	“Ừ, cũng được.” Không còn câu trước đó.	Đủ dữ liệu để kết luận người nói đồng ý trả nợ.	false
+implication_19	development	“Nó chưa về chứ có phải không về đâu.”	Người nói phân biệt việc chưa về với không về.	true
+implication_20	development	“Ôi, giàu quá ha!” Câu nói không có thông tin giọng điệu.	Có thể khẳng định tài sản người nghe rất lớn.	false
+implication_21	calibration	“Còn mỗi chuyến này thôi đó.”	Người nói cho rằng đây là chuyến cuối.	true
+implication_22	calibration	“Cứ như hai đứa là chị em ruột.”	Hai người có quan hệ huyết thống đã được xác nhận.	false
+implication_23	calibration	“Thấy cậu đi ngang, tưởng ghé.”	Người đi ngang đã vào nhà.	false
+implication_24	calibration	“Có gì em báo lại sau.”	Người nói để ngỏ khả năng báo tin sau.	true
+implication_25	calibration	“Tôi đâu có chắc là cái ví của mình.”	Người nói xác nhận quyền sở hữu chiếc ví.	false
+implication_26	calibration	“Bữa khác đi, nay anh đuối rồi.”	Người nói muốn dời lời mời sang dịp khác.	true
+implication_27	calibration	“Cũng may chưa kịp ký.”	Người nói cho biết chữ ký chưa được đặt.	true
+implication_28	calibration	“Làm như tôi không biết vậy.”	Người nói đang thừa nhận mình không biết.	false
+implication_29	calibration	“Chị vừa cách đây năm phút thôi mà.” Không có câu trước.	Đủ dữ kiện để xác định chị vừa gửi tiền.	false
+implication_30	calibration	“Thiếu mấy ngàn, cho em ghi sổ nghen?”	Người nói đề nghị được nợ phần còn thiếu.	true
+implication_31	holdout	“Không lẽ cả xóm biết hết rồi?”	Mọi người trong xóm đã xác nhận biết chuyện.	false
+implication_32	holdout	“Rạp đóng cửa rồi, hay ra bờ sông ngồi?”	Có một đề nghị đổi nơi đến.	true
+implication_33	holdout	“Ngót nghét một tháng rồi.”	Người nói nêu thời lượng chính xác ba mươi ngày.	false
+implication_34	holdout	“Mất công em chạy qua, chị đem tới luôn.”	Người nói đề nghị tự đem đồ đến.	true
+implication_35	holdout	“Mới nghe một phía thôi mà.”	Người nói chỉ ra nguồn tin còn hạn chế.	true
+implication_36	holdout	“Bộ tôi là cái máy hả?”	Người nói yêu cầu kiểm tra máy móc.	false
+implication_37	holdout	“Mưa cỡ này sợ trễ giờ diễn.”	Người nói lo có thể tới trễ.	true
+implication_38	holdout	“Giả sử tụi mình dọn đi thì sao?”	Người nói đã quyết định dọn đi.	false
+implication_39	holdout	“Mới tính sơ thôi, chưa chốt đâu.”	Con số đang được nói đến còn tạm thời.	true
+implication_40	holdout	“Tôi mà biết thì đã nói từ lâu.”	Người nói xác nhận mình đã tiết lộ thông tin từ trước.	false

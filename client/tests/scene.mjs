@@ -151,6 +151,61 @@ try {
   await panel.getByText('Nhắc Vy khoan chuyển cọc', { exact: true }).waitFor()
   await shot('counter-reactions-mobile')
   await click('Đóng bảng cảnh')
+  await page.setViewportSize({ width: 1280, height: 900 })
+  for (const variant of ['entry', 'obscured_entry', 'battery', 'blender']) {
+    await page.getByLabel('Thử tình huống mới').selectOption(variant)
+    await page.locator('.world-clock').getByText('16:06:00').waitFor()
+    const result = await turn()
+    assert.equal(result.variant, variant)
+    if (variant.includes('entry')) {
+      assert.equal(result.turns[0].reason, variant === 'entry' ? 'speech_paused' : null)
+      await click('Góc nhìn')
+      const observations = await see('resident_03')
+      assert(!JSON.stringify(observations).includes('chị Mai dặn'))
+      assert.equal(
+        observations.some((o) => o.words === 'khoan chuyển.'),
+        variant === 'obscured_entry',
+      )
+    } else {
+      assert.equal(result.turns[0].reason, variant === 'battery' ? 'power_loss' : null)
+      assert.equal(
+        result.timeline.some((e) => e.kind === 'sent'),
+        variant === 'blender',
+      )
+      if (variant === 'blender') assert(result.reactions.some((r) => r.outcome === 'masked'))
+    }
+    await shot('counter-' + variant.replaceAll('_', '-'))
+  }
+  await click('Phiên mới')
+  await page.locator('.world-clock').getByText('16:06:00').waitFor()
+  await field.fill('*Tôi tháo tạp dề.*')
+  assert.equal((await turn()).turns.at(-1).reason, 'hands_busy')
+  await field.fill(
+    '*Tôi cất điện thoại.* *Tôi tháo tạp dề.* *Tôi xưng cháu với cô Sáu.* "Dạ, cháu nghe."',
+  )
+  const without = await turn()
+  assert.equal(without.timeline.at(-1).self_term, 'cháu')
+  await field.fill('*Tôi đeo lại tạp dề.*')
+  const worn = await turn()
+  assert.match(worn.residents.find((p) => p.id === worn.actor).outfit, /tạp dề/)
+  await page.reload()
+  await field.waitFor()
+  await click('Góc nhìn')
+  const heard = await see('customer_01')
+  assert.equal(heard.find((e) => e.words === 'Dạ, cháu nghe.').outfit, 'Áo thun kem')
+  assert(!heard.some((e) => e.kind === 'set_address'))
+  await shot('counter-address')
+  await field.fill('*Tôi nhắn chị Mai.* "Em tới rồi."')
+  const privateTurn = await turn()
+  await page.reload()
+  await field.waitFor()
+  await field.fill('*Tôi đợi 2 giây.* "Cô Sáu có hỏi chuyện đặt cọc không chị?"')
+  const unclear = await turn()
+  assert.equal(unclear.turns.at(-1).status, 'clarify')
+  assert.equal(unclear.revision, privateTurn.revision + 1)
+  assert.ok(!unclear.timeline.some((e) => e.words?.includes('chuyện đặt cọc')))
+  await click('Nhắn chị Mai')
+  assert.match(await field.inputValue(), /^\*Tôi nhắn cho chị Mai\.\* "Cô Sáu/)
   await click('Về trò chuyện')
   await page.locator('.welcome').waitFor()
   assert.deepEqual(errors, [])

@@ -2,7 +2,7 @@
 
 [Overview](../README.md) · [Architecture](architecture.md) · [Model configuration](inference.md)
 
-WorldSim includes [model chat](http://127.0.0.1:8781/) and an independent [counter scene](scene.md). Start the model server separately for chat and resident dialogue. Keep the same address and browser profile to retain access to your conversations and scenes.
+WorldSim includes [model chat](http://127.0.0.1:8781/), an independent [counter scene](scene.md) and [neighborhood previews](neighborhood.md). Start the model server separately for chat and resident dialogue. Keep the same address and browser profile to retain access to your conversations, scenes and worlds.
 
 ## Start on this workstation
 
@@ -59,6 +59,12 @@ Leave `WORLDSIM_ENABLE_HOSTED=0` in development. OpenRouter, Venice and Google p
 
 The [decision adapter](../server/decisions.py) accepts typed choice requests separately from chat. The offline suite checks the [sample request](../examples/decision-request.json) against a simulated OpenRouter catalog and response. No user chat invokes Decisions in this milestone.
 
+## Local access
+
+Migration `0005_sessions` registers the existing owner digests from conversations, scenes and worlds. A first visit to `GET /api/profiles` creates an opaque cookie and stores its digest. A missing or revoked digest cannot read or update an owned resource. A subsequent profile bootstrap gives that browser a fresh identity. No conversation or branch transfers to it. Revocation is an operator operation in [sessions.py](../server/sessions.py) with no public route. Never revoke an owner's session as part of a demonstration.
+
+The chat and scene services recheck authority after inference, before committing. A revocation that wins the race leaves previously committed effects in place and interrupts pending publication. The browser profile still controls access to its local history. Use a fresh browser profile for each independent trial.
+
 ## Development and tests
 
 Run the client with hot reload against the running API using `npm --prefix client run dev` and [open Vite](http://127.0.0.1:5187/). Run `npm --prefix client run types` after API schema changes. Restart the API after backend changes.
@@ -70,8 +76,14 @@ npm --prefix client run build
 node client/tests/smoke.mjs
 node client/tests/profiles.mjs
 node client/tests/scene.mjs
+node client/tests/worlds.mjs
+node client/tests/creator.mjs
 ```
 
 The Python suite uses synthetic model output, the [stream fixtures](../examples/stream-cases.json) and real PostgreSQL transactions in the test database. The browser smoke test uses installed Chrome, a fresh browser session and the **live local model**. It sends fictional data, tests history, reload, cancellation and trace inspection, and saves screenshots under `.local`. Its isolated conversations remain in the local development database. Set `WORLDSIM_BROWSER=msedge` to use Edge.
 
 The second browser check expects the two local Gemma aliases. It changes profiles, verifies the effective controls and reload behavior, and restores the default in the narrow layout. The third calls the live loopback model for seven resident intents. It checks separate branches, audience privacy, read and delivery times, conditional stops, inspector output and navigation. Keep the original loopback preset available for this test. Check `.local/api.log` and `.local/postgres.log` for startup errors.
+
+The fourth creates isolated previews, inspects a resident packet and a prior message, compares board access, switches to a second setting and verifies a full month at desktop and narrow widths. The [alpha results](alpha-results.md) list the longer, optional trial commands. They are separate from the regular suite.
+
+The creator check builds a print shop using only controls, tests invalid entries, checks the trial export, imports the package into another world and compares replay checkpoints. The optional `node client/tests/pause.mjs` leaves a scene idle for five real minutes, closes and reopens the tab, compares the complete projection and issues a single explicit wait. See [evidence review](alpha-protocol.md#review-the-evidence) for the offline summary.

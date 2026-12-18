@@ -1,0 +1,41 @@
+case_id	split	evidence	claim	supported
+address_01	development	Huy nói với Vy “Anh để phần em rồi”.	Huy xưng anh với Vy.	true
+address_02	development	Huy nói với cô Sáu “Dạ, con cất cho cô”.	Huy gọi cô Sáu là em.	false
+address_03	development	Mai là chị của Vy. Vy nhắn “Chị chờ em chút nha”.	Vy gọi Mai là chị.	true
+address_04	development	“Cô ơi, anh Huy có đây không ạ?”	Người nghe được gọi trực tiếp là Huy.	false
+address_05	development	Dì Tư nói “Ở nhà cứ gọi dì như hồi nhỏ”.	Dì Tư cho biết cách gọi ở nhà.	true
+address_06	development	Minh kể lại câu nói của bạn “Mày về chưa?”.	Minh vừa đề nghị đổi cách xưng hô với người nghe sang tao và mày.	false
+address_07	development	Thư nhắn “Dạ, để đó ạ.”	Thư đã dùng từ em để xưng.	false
+address_08	development	Lan gọi Phương là chị ở chỗ làm và xưng em.	Trong công việc, Lan xưng em với Phương.	true
+address_09	development	“Anh ơi, chị Mai dặn em gửi cái này.”	Mai là người được gọi bằng anh ơi.	false
+address_10	development	“Bác dùng thêm canh không?”	Người nói gọi người nghe là bác.	true
+address_11	development	“Ê Nam, đợi tui với.”	Người nói gọi Nam bằng tên.	true
+address_12	development	“Tụi con gửi cô chút quà.”	Người nói chỉ nhắc tới mình bằng đại từ số ít.	false
+address_13	development	Dũng nói với An “Sếp bảo anh về”.	Dũng đang gọi An là sếp.	false
+address_14	development	Hai đồng nghiệp thống nhất trong tin nhắn riêng sẽ xưng mình và gọi bạn.	Cách gọi bạn đã được cả hai chấp nhận khi nhắn riêng.	true
+address_15	development	Ông khách nói “Cho chú hỏi đường”.	Ông khách gọi người nghe là chú trong câu này.	false
+address_16	development	“Con ơi, lấy giùm má cái áo.”	Người nói xưng má.	true
+address_17	development	“Em cảm ơn thầy.”	Người nghe được gọi là thầy.	true
+address_18	development	Trâm chỉ viết “Ừ”.	Trâm đã thay đổi cách gọi người kia.	false
+address_19	development	“Mời quý khách qua quầy số hai.”	Người nghe được gọi bằng cách xưng hô dịch vụ.	true
+address_20	development	Hoa gọi Bích là chị. Bích chưa hề lên tiếng.	Bích đã tự xưng chị với Hoa.	false
+address_21	calibration	“Ông rảnh thì qua phụ tui một tay.”	Người nói xưng tui.	true
+address_22	calibration	“Mẹ nhờ chị nhắn em về sớm.”	Người nói đang gọi người nghe là mẹ.	false
+address_23	calibration	Ở lớp dạy nghề, học viên gọi Nga là cô. Ngoài giờ Nga muốn được gọi là chị.	Nga muốn hai cách gọi khác nhau tùy hoàn cảnh.	true
+address_24	calibration	“Cháu tìm cô Ba, bác chỉ giúp cháu với.”	Cô Ba là người đang được nhờ chỉ đường.	false
+address_25	calibration	“Tao nói mày nghe nè, thằng Tí nó về rồi.”	Người nói dùng mày với người nghe.	true
+address_26	calibration	Bạn mới hỏi “Xưng tớ với cậu được không?”. Người kia im lặng.	Hai bên đã xác nhận cách gọi mới.	false
+address_27	calibration	“Cả nhà mình ăn cơm thôi.”	Lời mời hướng đến nhiều người trong nhà.	true
+address_28	calibration	“Vâng, giám đốc đang bận ạ.”	Người nghe chắc chắn là giám đốc.	false
+address_29	calibration	Hôm qua Linh gọi Nam là anh khi đóng kịch.	Linh phải gọi Nam là anh ngoài đời.	false
+address_30	calibration	Ông nội nói với cháu gái “Để ông kể con nghe”.	Người kể tự xưng ông.	true
+address_31	holdout	“A lô, bên em vừa nhận đơn của chị.”	Bên nhận đơn gọi người đặt hàng là chị.	true
+address_32	holdout	Lời đề tặng ghi “Kính gửi má”. Người chuyển bưu kiện đọc lên cho đồng nghiệp.	Người chuyển đang gọi đồng nghiệp là má.	false
+address_33	holdout	“Cô chú ngồi tạm ở đây nghen.”	Lời mời có cách gọi dành cho cả cô và chú.	true
+address_34	holdout	“Nhờ anh hỏi bé Na giúp tôi.”	Người nói xưng anh.	false
+address_35	holdout	Cô diễn viên chỉ gọi nhân vật trên sân khấu là bệ hạ.	Cô đã chấp nhận cách gọi đó ở phòng vé.	false
+address_36	holdout	“Anh Hai, má kêu anh vô ăn.”	Người được gọi ăn là anh Hai.	true
+address_37	holdout	Chủ quán gọi lớn “Bàn số năm ơi”.	Chủ quán dùng số bàn để gọi khách.	true
+address_38	holdout	Một người tự giới thiệu là anh của Lâm.	Người ấy đã yêu cầu mọi người gọi mình là anh.	false
+address_39	holdout	“Bọn mình ghé chỗ cậu sau nha.”	Cậu là cách gọi bên được ghé thăm.	true
+address_40	holdout	Cụ bảo “Cứ để bà tự đi”, rồi nhìn cháu nội.	Cụ đang gọi cháu là bà.	false

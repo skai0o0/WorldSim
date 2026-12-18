@@ -17,7 +17,7 @@ TERMS = {
 }
 
 
-def initial_state():
+def initial_state(variant="standard"):
     residents = [
         {
             "id": VY,
@@ -83,15 +83,25 @@ def initial_state():
     ]
     for person in residents[1:]:
         person["self_term"], person["address_term"] = TERMS[person["id"], VY]
-    return {
+    state = {
+        "variant": variant,
         "residents": {r["id"]: r for r in residents},
         "elapsed": 0,
         "phone": True,
+        "private_thread": False,
         "pending": [],
         "setting": "Quán cơm · Giờ bán hàng",
         "tension": 1,
         "last_listener": None,
     }
+    if variant in ("entry", "obscured_entry"):
+        state["residents"][HUY].update(
+            zone="kitchen", activity="Lấy hộp trong bếp", gaze="Chồng hộp"
+        )
+        state["pending"].append({"kind": "entry", "at": 1})
+    elif variant == "battery":
+        state["pending"].append({"kind": "power_loss", "at": 24})
+    return state
 
 
 def words(kind, at, actor, target, body, zone=None):
@@ -108,7 +118,7 @@ def words(kind, at, actor, target, body, zone=None):
     )
 
 
-def opening():
+def opening(variant="standard"):
     room = [VY, HUY, SAU]
     yield (
         room,
@@ -149,3 +159,5 @@ def opening():
             "counter_customer",
         ),
     )
+    if variant in ("entry", "obscured_entry"):
+        yield room, Evidence(kind="left", actor=HUY, elapsed=0, zone="counter_staff")

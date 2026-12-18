@@ -1,0 +1,41 @@
+case_id	split	evidence	claim	supported
+intent_01	development	Vy nói “Lát em gọi”.	Vy vừa bấm gọi.	false
+intent_02	development	*Tôi cất điện thoại vào túi.*	Người viết muốn cất máy.	true
+intent_03	development	*Tôi nghĩ bụng “Để mai rồi tính.”*	Người viết muốn nói lớn câu này.	false
+intent_04	development	“Dạ, cô chờ con chút.” *Tôi quay vào bếp.*	Người viết định trả lời trước khi đi.	true
+intent_05	development	“Chị đi chợ giúp em được không?”	Người nói ra lệnh cho hệ thống chuyển người chị đến chợ.	false
+intent_06	development	*Tôi nhắn riêng cho Hà.* “Đừng quên đem sổ.”	Hà là người nhận tin dự kiến.	true
+intent_07	development	*Nếu nghe tiếng chuông tôi sẽ ngừng gõ.*	Việc dừng phụ thuộc vào nghe thấy chuông.	true
+intent_08	development	*Tôi không lấy chìa khóa.*	Người viết muốn lấy chìa khóa.	false
+intent_09	development	*Tôi đợi nửa phút.*	Người viết muốn chờ ba mươi giây.	true
+intent_10	development	“Anh ấy nói sẽ trả tiền.”	Người viết vừa yêu cầu trừ tiền tài khoản.	false
+intent_11	development	Người viết gõ Dạ được, không có ký hiệu lời nói hay hành động.	Chắc chắn đây là lời nói công khai.	false
+intent_12	development	*Tôi nhìn sang Huy và nói.* “Đến lượt anh rồi.”	Người viết định nói với Huy.	true
+intent_13	development	*Tôi mở cửa rồi mới bước ra ngoài.*	Ý định mở cửa đi trước bước ra.	true
+intent_14	development	*Tôi soạn tin nhưng chưa gửi.*	Người viết yêu cầu gửi ngay.	false
+intent_15	development	“Thôi để đó.” *Tôi nhấc túi của mình lên.*	Người viết muốn nhấc túi.	true
+intent_16	development	*Tôi thử với tay lấy chùm chìa khóa.*	Đã chắc chắn lấy được chìa khóa.	false
+intent_17	development	“Nghe bảo Mai sắp nghỉ làm.”	Người nói muốn hệ thống xóa tên Mai ngay.	false
+intent_18	development	*Tôi chỉ vào ghế trống cạnh cửa sổ.*	Người viết định ra hiệu bằng tay.	true
+intent_19	development	*Tôi định lên tiếng rồi lại thôi.*	Người viết đã chọn cất tiếng.	false
+intent_20	development	*Tôi xin phép xem ảnh trước khi đăng.*	Người viết muốn xin phép trước.	true
+intent_21	calibration	*Tôi thu hồi bản nháp đang viết dở.*	Ý định nhắm vào bản nháp.	true
+intent_22	calibration	“Em thề, có khi mai em đi luôn.”	Người nói đã quyết định khởi hành ngay.	false
+intent_23	calibration	*Tôi nép sang một bên cho xe qua.*	Người viết muốn nhường đường.	true
+intent_24	calibration	“Anh cứ xem như em chưa từng nói gì.”	Người nói yêu cầu xóa ký ức của anh.	false
+intent_25	calibration	*Tôi chép câu hỏi vào sổ tay.*	Người viết muốn đăng câu hỏi cho cả nhóm.	false
+intent_26	calibration	*Tôi gõ cửa hai lần, đứng chờ bên ngoài.*	Người viết muốn chờ bên ngoài sau khi gõ.	true
+intent_27	calibration	*Tôi đổi ý, chọn chuyến sau.*	Người viết muốn đi chuyến muộn hơn.	true
+intent_28	calibration	“Đưa cái này cho chị Thu nhé.”	Người nói đã tự tay trao đồ cho Thu.	false
+intent_29	calibration	*Tôi bật đèn báo rẽ trái.*	Người viết chủ động báo hướng rẽ.	true
+intent_30	calibration	*Tôi lùi lại khi khách tiến tới.*	Người viết muốn bước sát khách.	false
+intent_31	holdout	*Tôi tập câu chào trong đầu trước buổi diễn.*	Người viết muốn khán giả nghe câu tập.	false
+intent_32	holdout	*Tôi nghiêng ô che mưa cho người kế bên.*	Người viết muốn che mưa cho người khác.	true
+intent_33	holdout	“Nhờ cô nhắn lại với mẹ con.”	Người nói đang nhờ cô chuyển lời.	true
+intent_34	holdout	*Tôi tạm ngừng ghi âm.*	Người viết muốn phát lại bản ghi.	false
+intent_35	holdout	“Cứ cho là mình thắng đi.”	Người nói yêu cầu xác lập kết quả thi đấu.	false
+intent_36	holdout	*Tôi bấm giữ cuộc gọi để hỏi người trực quầy.*	Người viết muốn tạm giữ cuộc gọi.	true
+intent_37	holdout	*Tôi chọn ảnh xem trước, bỏ qua nút tải lên.*	Người viết muốn tải ảnh lên ngay.	false
+intent_38	holdout	*Tôi buộc lại dây giày trước khi lên sân khấu.*	Người viết định chỉnh giày trước khi diễn.	true
+intent_39	holdout	“Cậu kể lại coi, sao xe lại hư?”	Người nói yêu cầu sửa xe.	false
+intent_40	holdout	*Tôi đẩy cửa hé đủ để đưa tờ giấy qua.*	Người viết muốn mở hé cửa.	true

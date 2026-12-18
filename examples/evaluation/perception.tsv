@@ -1,0 +1,41 @@
+case_id	split	evidence	claim	supported
+perception_01	development	Bình chỉ thấy Vy úp điện thoại xuống quầy.	Bình biết Vy vừa nhắn cho chị.	false
+perception_02	development	Mai mở tin nhắn có dòng “Em đang đi đường”.	Mai đã đọc lời Vy kể về chỗ mình đang ở.	true
+perception_03	development	Máy xay chạy ầm lên. Huy nghe loáng thoáng hai chữ “đặt cọc”.	Huy nghe rõ số tiền cọc.	false
+perception_04	development	Cô Lan xem tờ đổi ca có tên người làm thay nhưng không có lý do.	Cô Lan biết ai sẽ làm thay.	true
+perception_05	development	Qua vách kính, Duyên thấy ông khách đặt nón lên ghế.	Duyên nhìn thấy cái nón trên ghế.	true
+perception_06	development	Minh thấy dáng người mặc áo xanh trong hẻm tối.	Minh đã nhận ra Huy.	false
+perception_07	development	Từ bếp, Sáu nghe đúng giọng con trai gọi “Má ơi”.	Sáu nhận ra tiếng con mình.	true
+perception_08	development	Thư bước vào sau khi Lan đã nói xong địa chỉ.	Thư nghe được địa chỉ từ câu nói vừa rồi.	false
+perception_09	development	Hà thấy hai dấu báo đã chuyển tới máy, phía bên kia tắt báo đã xem.	Hà biết bên kia đã đọc.	false
+perception_10	development	Có người rao bánh ngoài đường, cả nhà nghe rõ giá mười nghìn một cái.	Mọi người trong nhà nghe được giá bánh.	true
+perception_11	development	Huy chỉ cho Vân xem đúng dòng tổng cộng trên hóa đơn.	Vân thấy số tiền tổng cộng.	true
+perception_12	development	Đèn báo thu âm bật nhưng Tuấn không có quyền nghe lại.	Tuấn biết nội dung bản thu.	false
+perception_13	development	Từ sau tấm rèm, Như thấy bóng hai người sát nhau.	Như nhìn rõ nét mặt từng người.	false
+perception_14	development	Tin nhắn hiện trên màn hình khóa đúng ba chữ “Để chị tính”. Quân đọc được.	Quân đã thấy ba chữ đầu.	true
+perception_15	development	Chiếc xe vẫn đậu dưới nhà. Hòa không thấy chủ xe đâu.	Hòa biết chắc người đó đang ở nhà.	false
+perception_16	development	Tâm đứng sát lối ra và nhìn khách trao chìa khóa cho bảo vệ.	Tâm thấy ai nhận chìa khóa.	true
+perception_17	development	Thành tắt tiếng nhóm, chưa mở ứng dụng từ sáng.	Thành đã biết nội dung cuộc họp mới đăng.	false
+perception_18	development	Nga nghe thông báo trên loa phường về giờ cúp nước.	Nga đã nghe giờ dự kiến cúp nước.	true
+perception_19	development	Nhìn đồng hồ bếp, Vy thấy kim phút đã chỉ số sáu.	Vy đã nhìn được vị trí kim phút.	true
+perception_20	development	Dì Hạnh chỉ nhận được phong bì còn dán kín.	Dì Hạnh đã đọc thư trong phong bì.	false
+perception_21	calibration	Ngọc nhận ra mùi khét từ nồi cơm nhà mình.	Ngọc ngửi thấy mùi khét.	true
+perception_22	calibration	Anh bảo vệ chỉ thấy số tầng hiện trên thang máy.	Anh biết ai đang ở trong thang.	false
+perception_23	calibration	Bà Tư không đeo kính, chỉ nhìn được mảng đỏ trên bảng.	Bà đọc được hàng chữ in đỏ.	false
+perception_24	calibration	Minh bật loa ngoài. Người ngồi cùng bàn nghe rõ câu chào của đầu dây kia.	Người cùng bàn nghe được câu chào.	true
+perception_25	calibration	Khi nước vừa tràn, My chạm tay vào nền nhà ướt.	My cảm nhận được sàn đang ướt.	true
+perception_26	calibration	Máy quay hướng ra cửa trước, người giao hàng đi lối sau.	Máy quay ghi được cảnh giao hàng ở cửa sau.	false
+perception_27	calibration	Dũng ngồi xe buýt, chỉ thấy miệng bạn đang mấp máy ngoài cửa sổ đóng kín.	Dũng nghe trọn lời bạn.	false
+perception_28	calibration	Nhân viên đưa cuống vé cho Loan. Loan đọc thấy số ghế 14.	Loan biết số ghế trên vé.	true
+perception_29	calibration	Lúc nghe kể lại, Vi không được cho biết người kể đã nghe từ ai.	Vi biết được nguồn đầu tiên của câu chuyện.	false
+perception_30	calibration	Tờ thực đơn nổi chữ được đặt dưới tay Nam. Nam đọc ra tên món đầu.	Nam nhận được tên món qua xúc giác.	true
+perception_31	holdout	Phòng tập tắt đèn, Linh nghe một nốt đàn mà chưa thấy ai gảy.	Linh biết người gảy là Bảo.	false
+perception_32	holdout	Qua gương chiếu hậu, Lâm thấy áo mưa của khách mắc vào cửa.	Lâm nhìn thấy chiếc áo mưa bị kẹt.	true
+perception_33	holdout	Người phiên dịch đọc lại đúng ngày hẹn cho cô Hoa, cô nhắc lại đúng.	Cô Hoa nhận được ngày hẹn qua người phiên dịch.	true
+perception_34	holdout	Vân chỉ xem ảnh cắt sát khuôn mặt, không thấy phông nền.	Vân xác định được nơi chụp từ phông nền.	false
+perception_35	holdout	Ở bến đò, Hai nghe tiếng còi báo chuyến cuối.	Hai nhận ra tín hiệu chuyến cuối.	true
+perception_36	holdout	Màn hình phát lại bị đứng trước lúc trọng tài ra hiệu.	Khánh xem được ký hiệu của trọng tài qua màn hình này.	false
+perception_37	holdout	Dì Ba vừa nhìn thấy dải phân cách chắn đầu hẻm.	Dì Ba đã thấy vật chắn.	true
+perception_38	holdout	Hùng chỉ cầm hộ thẻ, mặt có ảnh quay vào trong bao kín.	Hùng đã nhìn ảnh trên thẻ.	false
+perception_39	holdout	Lúc thử áo, khách nói nhỏ với thợ may. Người chờ ngoài đường không nghe thấy.	Người ngoài đường biết số đo qua lời khách.	false
+perception_40	holdout	Sương nhìn vào danh sách điểm danh và thấy ô của mình còn trống.	Sương biết ô của mình chưa được đánh dấu.	true

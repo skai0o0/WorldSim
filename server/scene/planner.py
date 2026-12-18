@@ -52,6 +52,24 @@ def tokens(value):
 
 def action(source):
     text = re.sub(r"^(?:(?:tôi|mình|vy) )?", "", normalize(source))
+    if re.fullmatch(r"(?:tháo|cởi|gỡ) (?:chiếc |cái )?tạp dề(?: ra)?", text):
+        return Step(kind="remove_apron", source=source, seconds=3)
+    if re.fullmatch(
+        r"(?:mặc|đeo|buộc) (?:lại )?(?:chiếc |cái )?tạp dề(?: vào| lại)?", text
+    ):
+        return Step(kind="wear_apron", source=source, seconds=4)
+    if m := re.fullmatch(
+        r"(?:đổi sang )?xưng (cháu|con|tôi|em) với (cô sáu|anh huy)", text
+    ):
+        actor = TARGETS[m[2]]
+        if m[1] in (("cháu", "con") if actor == SAU else ("tôi", "em")):
+            return Step(
+                kind="set_address",
+                source=source,
+                target=actor,
+                body=m[1],
+                basis="counter_speech",
+            )
     if re.fullmatch(
         r"(?:lấy|tìm|cầm|nhặt) (?:chiếc |cái )?chìa (?:khóa|khoá)(?: xe| cửa)?", text
     ):
@@ -97,10 +115,17 @@ def action(source):
 
 def recipient(body, last):
     t = normalize(body)
+    # A kinship word inside a report is not evidence of who can hear it.
+    # Disambiguate competing calls before falling back to a previous speaker.
+    if re.search(r"\bchị(?: mai)? ơi\b", t):
+        return None, "channel_uncertain"
+    if re.search(r"\b(?:anh huy|anh) ơi\b", t) and re.search(r"\bcô(?: sáu)? ơi\b", t):
+        return None, "two_questions"
     if re.search(r"^(?:dạ[ ,]+)?(?:anh huy|anh ơi)\b|\banh huy ơi\b", t):
         return HUY, "vocative"
     if re.search(
-        r"^(?:dạ[ ,]+)?cô(?: sáu)?\b|\bcô sáu ơi\b|\bcô ơi\b|^dạ\b.*\bcô\b|\bcon\b", t
+        r"^(?:dạ[ ,]+)?cô(?: sáu)?\b|\bcô sáu ơi\b|\bcô ơi\b|^dạ\b.*\bcô\b|^(?:dạ[ ,]+)?(?:con|cháu)\b",
+        t,
     ):
         return SAU, "vocative"
     if re.search(r"^(?:chị(?: mai)? ơi|chị mai[, ]|em .*(?:cho chị|nhé chị))", t):
@@ -129,9 +154,19 @@ def plan(value, state):
     result = []
     next_target = None
     last = state["last_listener"]
+    private = state.get("private_thread", False)
     conditions = []
+    stop_on_entry = False
     for kind, source in tokens(value):
         if kind == "action":
+            if re.fullmatch(
+                r"nếu (?:tôi )?thấy (?:anh )?huy (?:bước |đi )?ra(?: quầy)?,? (?:thì )?(?:tôi )?(?:dừng|ngừng) nói",
+                normalize(source),
+            ):
+                if stop_on_entry:
+                    return [Step(kind="unsupported", source=source)]
+                stop_on_entry = True
+                continue
             if normalize(source).startswith(("tôi nghĩ ", "mình nghĩ ", "tôi tự nhủ ")):
                 result.append(Step(kind="thought", source=source))
                 continue
@@ -167,6 +202,14 @@ def plan(value, state):
                 if next_target and next_target.kind == "say":
                     result.append(Step(kind="unsupported", source=next_target.source))
                 next_target = step if step.kind == "phone" and step.target else None
+                if next_target:
+                    private = True
+                    last = None
+                if step.kind == "put_away":
+                    private = False
+                if step.kind == "set_address":
+                    last = step.target
+                    private = False
                 if step.kind == "move":
                     last = None
                 result.append(step)
@@ -184,13 +227,13 @@ def plan(value, state):
             continue
         if next_target:
             target, basis = next_target.target, next_target.basis
-        elif result and result[-1].kind == "send":
-            # A second quote after a private message could still be intended for Mai.
-            # Do not resume the earlier counter conversation without a channel cue.
+        elif private:
+            # Waiting, thinking and a turn boundary do not resolve the channel.
             target, basis = None, "channel_uncertain"
         else:
             target, basis = recipient(source, last)
         if target == MAI:
+            private = True
             last = None
             step = Step(
                 kind="send",
@@ -201,6 +244,7 @@ def plan(value, state):
                 basis=basis,
             )
         elif target:
+            private = False
             step = Step(
                 kind="say", source=source, body=source, target=target, basis=basis
             )
@@ -217,4 +261,33 @@ def plan(value, state):
         if len(sends) != 1 or len(conditions) != 1:
             return [Step(kind="unsupported", source=conditions[0])]
         sends[0].stop_if_called_by = SAU
+    # A marked pause between phrases is a real opportunity to see a new arrival.
+    # Keep the unsaid suffix in the owner plan. No observer gets the full source.
+    if stop_on_entry or state.get("variant") in ("entry", "obscured_entry"):
+        expanded = []
+        split_count = 0
+        for s in result:
+            if s.kind == "say" and s.body:
+                chunks = re.split(r"(?<=…)\s*|(?<=\.\.\.)\s*", s.body)
+                chunks = [c for c in chunks if c.strip()]
+                if len(chunks) > 1:
+                    split_count += 1
+                    for i, chunk in enumerate(chunks):
+                        expanded.append(
+                            s.model_copy(
+                                update={
+                                    "body": chunk,
+                                    "source": chunk,
+                                    "seconds": 1 if i else 0,
+                                    "stop_if_seen": HUY
+                                    if i and stop_on_entry
+                                    else None,
+                                }
+                            )
+                        )
+                    continue
+            expanded.append(s)
+        if stop_on_entry and split_count != 1:
+            return [Step(kind="unsupported", source=value)]
+        result = expanded
     return result or [Step(kind="unsupported", source=value)]

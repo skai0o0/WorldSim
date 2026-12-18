@@ -3,6 +3,8 @@ import logging
 from asyncio import to_thread
 from dataclasses import dataclass
 
+from fastapi import HTTPException
+
 from .contracts import Snapshot
 from .inference import StreamError
 from .profiles import select_route, wire_fields
@@ -59,7 +61,7 @@ class Runtime:
             live.stage += 1
 
         try:
-            messages, context = await to_thread(self.store.context, cid, tid)
+            messages, context = await to_thread(self.store.context, owner, cid, tid)
             await advance(context)
             await advance({**route.profile, "stream": True, "request_options": wire_fields(route)})
             answer = await self.generate(route, messages, live.publish, metrics)
@@ -72,6 +74,9 @@ class Runtime:
             await to_thread(self.store.end, owner, tid, "interrupted", "service_restart")
         except StreamError as error:
             await to_thread(self.store.end, owner, tid, "failed", str(error), metrics)
+        except HTTPException as error:
+            reason = "session_revoked" if error.status_code == 401 else "internal_error"
+            await to_thread(self.store.end, owner, tid, "interrupted", reason)
         except Exception as error:  # noqa: BLE001 - isolate failures at the supervised task boundary
             logger.error("Turn %s failed (%s)", tid, type(error).__name__)
             await to_thread(self.store.end, owner, tid, "failed", "internal_error")
@@ -91,9 +96,16 @@ class Runtime:
                 status="running", stage=live.stage, draft=live.draft, offset=live.offset
             )
             if state != last:
+                if not await to_thread(self.store.authorized, owner):
+                    return
                 yield "event: snapshot\ndata: " + state.model_dump_json() + "\n\n"
                 last = state
             await asyncio.sleep(0.06)
-        trace = await to_thread(self.store.trace, owner, tid)
+        try:
+            trace = await to_thread(self.store.trace, owner, tid)
+        except HTTPException as error:
+            if error.status_code == 401:
+                return
+            raise
         final = Snapshot(status=trace["status"], stage=len(trace["stages"]), draft="", offset=0)
         yield "event: terminal\ndata: " + final.model_dump_json() + "\n\n"

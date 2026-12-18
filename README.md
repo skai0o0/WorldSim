@@ -2,7 +2,9 @@
 
 WorldSim is an open social simulation shaped by rules that creators define. Residents have their own lives, limited knowledge and reasons to act. The experience depends on ordinary life, memory, privacy, affection, intimacy and natural Vietnamese conversation.
 
-**Current phase — M3, independent reactions.** [Enter the counter scene](http://127.0.0.1:8781/#counter) as Vy or use [regular model chat](http://127.0.0.1:8781/). In the scene, send **Lượt mẫu**, choose **Đợi 30 giây** and open **Phản ứng** to inspect each resident's choice, timing and approved words. **Thử ngắt lời** demonstrates a conditional stop. The scene uses local rules for decisions and the owner's loopback model for constrained Vietnamese expression. Chat retains its own history, model controls and turn inspector.
+**Current phase — M5, local creator trials.** Open [Khu phố](http://127.0.0.1:8781/#worlds) and choose **Tự thiết kế** to create a setting from scratch. You can also run an unattended week, inspect a resident's evidence, fork the shift-board rules or replay a 24-person month. See the [preview guide](docs/neighborhood.md), [independent creator exercise](http://127.0.0.1:8781/?trial=creator) and [measured results](docs/alpha-results.md). Human review and a paired routing comparison are pending.
+
+[Enter the counter scene](http://127.0.0.1:8781/#counter) as Vy or use [regular model chat](http://127.0.0.1:8781/). In the scene, send **Lượt mẫu**, choose **Đợi 30 giây** and open **Phản ứng** to inspect each resident's choice, timing and approved words. **Thử tình huống** offers four more scenarios with changing audiences, noise and power loss. The scene uses local rules for decisions and the owner's loopback model for constrained Vietnamese expression. Chat retains its own history, model controls and turn inspector.
 
 **Development default.** Use the owner's self-hosted Gemma endpoint at `http://127.0.0.1:8765/v1` for live development requests. Hosted providers are disabled during development. A failed turn retains its input and stays out of future prompts. No fallback model is contacted.
 
@@ -15,6 +17,9 @@ WorldSim is an open social simulation shaped by rules that creators define. Resi
 | [Repository instructions](AGENTS.md) | Preserve the agreed simulation rules, implementation boundaries and verification steps |
 | [Development guide](docs/development.md) | Install dependencies, run the app, inspect a turn, test and stop the local services |
 | [Scene guide](docs/scene.md) | Play the local counter scene, inspect decisions and scoped evidence, and compare interruptions |
+| [Neighborhood guide](docs/neighborhood.md) | Edit a package, inspect beliefs and compare two versions of a day |
+| [Alpha protocol](docs/alpha-protocol.md) | Reproduce local trials and separate generated checks from human evaluation |
+| [Results](docs/alpha-results.md) | Compare measured latency, reliability, inference costs and open checks with the targets |
 | [Architecture and delivery](docs/architecture.md) | Follow one chat turn, its database writes, failure recovery and the demo for each milestone |
 | [Inference contracts](docs/inference.md) | Configure model routes, control thinking and handle chat streams and structured decisions |
 | [Chat configuration](examples/chat-profiles.json) | Copy selected entries into a private server configuration to add models |
@@ -113,8 +118,8 @@ Each milestone extends the previous working demo. Keep the chat and turn inspect
 | M1 · Inference profiles | Switch provider or model and compare reasoning settings | Actual request options, stream handling, usage, failure and a separate decision test |
 | M2 · One scene | Talk as Vy at the rice shop using speech and private messages | Current state, audience, address, filtered evidence and the first blocked action |
 | M3 · Independent reactions | Wait, interrupt or let someone decline or stay quiet | Per-person options, selected action, time order, observations and checked wording |
-| M4 · Independent life | Advance a six-person neighborhood by seven simulated days | Schedules, memory, relationship changes, resource checks and deterministic replay |
-| M5 · Creator and internal alpha | Create a second setting and test the 24-person world | Versioned rules, 30-day runs, outage drills, cost and [evaluation results](docs/evaluation.md) |
+| M4 · Independent life | Advance [Hẻm Bông Giấy](docs/neighborhood.md) by seven simulated days | Schedules, memory, relationship changes, resource checks and deterministic replay |
+| M5 · Creator and internal alpha | Design a setting in the editor, export its starting conditions or test the 24-person market | Versioned rules, 30-day runs, outage drills, cost and [evaluation results](docs/alpha-results.md) |
 
 See [milestone checks](docs/architecture.md#6-build-order-and-acceptance) for the demonstration and pass conditions at each stage. Reuse [conversation review cases](docs/gap-review.md) when their corresponding behavior enters the product.
 

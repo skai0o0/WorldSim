@@ -1,0 +1,598 @@
+.life {
+  min-height: 100dvh;
+  --line: #dedfd7;
+  --pine: #35543c;
+  --wash: #edf1e8;
+  color: #252e26;
+  background: #fcfbf7;
+  padding: 0 max(24px, calc((100% - 1310px) / 2)) 56px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.life :is(button, select, input, textarea) {
+  border-radius: 7px;
+  min-width: 0;
+  color: inherit;
+  font: inherit;
+}
+.life button,
+.life select,
+.life input:not([type='range']),
+.life textarea {
+  background: white;
+  border: 1px solid #d8dbd2;
+  min-height: 38px;
+  padding: 8px 12px;
+  font-weight: 550;
+}
+.life button:enabled:hover,
+.life button[aria-pressed='true'] {
+  background: var(--wash);
+  color: var(--pine);
+  border-color: #a7b89e;
+}
+.life button.life-primary {
+  background: #293d31;
+  color: white;
+  border-color: #293d31;
+}
+.life button.life-primary:hover:enabled {
+  background: #44614b;
+  color: white;
+}
+.life :disabled {
+  opacity: 0.62;
+}
+.life :is(input, select, summary, textarea, a):focus-visible {
+  outline: 2px solid var(--pine);
+  outline-offset: 2px;
+}
+.life header,
+.life header a,
+.life-nav,
+.life-row,
+.life-intro,
+.life-intro span,
+.life-current,
+.life-ledger > details > summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.life header,
+.life-intro,
+.life-row {
+  justify-content: space-between;
+}
+.life header {
+  height: 74px;
+  border-bottom: 1px solid var(--line);
+}
+.life header a {
+  text-decoration: none;
+  color: inherit;
+  font: 580 25px var(--serif);
+  letter-spacing: -0.7px;
+}
+.life header img {
+  width: 32px;
+}
+.life select {
+  max-width: 100%;
+  cursor: pointer;
+}
+.life-nav select {
+  max-width: 310px;
+}
+.life h1 {
+  font-size: clamp(33px, 3.6vw, 46px);
+  margin: 0 0 6px;
+}
+.life h2 {
+  font: 530 25px/1.25 var(--serif);
+  letter-spacing: -0.5px;
+}
+.life h3 {
+  color: #5b685b;
+  font-size: 12px;
+  font-weight: 650;
+  margin: 20px 0 8px;
+}
+.life small,
+.life-meta,
+.life-intro span {
+  display: block;
+  font-size: 12px;
+  font-weight: 450;
+  color: #60695f;
+  line-height: 1.65;
+}
+.life-intro {
+  padding: 30px 0 22px;
+}
+.life-intro span {
+  display: flex;
+}
+.life-clock {
+  background: #f0f1e9;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 15px 22px 12px;
+}
+.life-clock input {
+  flex: 1;
+  accent-color: var(--pine);
+  margin: 0 10px;
+  cursor: pointer;
+}
+.life-clock b,
+.life time {
+  font-variant-numeric: tabular-nums;
+}
+.life-clock b {
+  font-size: 17px;
+}
+.life-meta {
+  display: flex;
+  margin-top: 8px;
+}
+.life-layout {
+  display: grid;
+  grid-template-columns: minmax(180px, 0.73fr) minmax(350px, 1.7fr) minmax(295px, 1fr);
+  align-items: start;
+  gap: 25px;
+  margin-top: 26px;
+}
+.life-layout > *,
+.life-nav {
+  min-width: 0;
+}
+.life-map,
+.life-card,
+.life-center {
+  max-height: clamp(520px, 67dvh, 990px);
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #d5dbcf transparent;
+  padding-bottom: 12px;
+}
+.life-map {
+  padding-right: 16px;
+  border-right: 1px solid var(--line);
+}
+.life-map h3 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px;
+  padding: 0 7px;
+  font-size: 13px;
+}
+.life-map h3 span {
+  font-weight: 500;
+}
+.life-map button {
+  display: flex;
+  text-align: left;
+  width: 100%;
+  border: 1px solid transparent;
+  background: transparent;
+  justify-content: flex-start;
+  gap: 10px;
+  padding: 9px;
+}
+.life-avatar {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  flex-shrink: 0;
+  background: #f0eee7;
+  color: #71563d;
+  border-radius: 50%;
+  font: 550 18px var(--serif);
+}
+.life-map [aria-pressed='true'] .life-avatar {
+  background: #476048;
+  color: #fff;
+}
+.life-card {
+  padding: 20px;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.life-card h2 {
+  font-size: 28px;
+}
+.life-card p,
+.life-editor p,
+.life-detail p,
+.life-start p,
+.life-summary p {
+  line-height: 1.7;
+  margin: 5px 0;
+}
+.life-current {
+  color: var(--pine);
+  font-weight: 600;
+  padding: 6px 0;
+}
+.life-current svg {
+  flex-shrink: 0;
+}
+.life-card details,
+.life-replay details {
+  margin-top: 12px;
+}
+.life summary {
+  padding: 6px 0;
+  color: #3e5943;
+}
+.life-private {
+  border-top: 1px solid var(--line);
+  margin-top: 14px;
+}
+.life-bond,
+.life-note {
+  padding: 10px;
+  margin: 7px 0;
+  background: #f6f6f1;
+  border-radius: 6px;
+}
+.life-card pre,
+.life-detail pre {
+  max-height: 340px;
+  overflow: auto;
+  font-size: 11.5px;
+}
+.life-summary {
+  border-left: 3px solid #a97745;
+  background: #f4efe6;
+  border-radius: 0 6px 6px 0;
+  margin: 0 0 24px;
+  padding: 9px 16px;
+}
+.life-summary summary {
+  color: #805228;
+  font-size: 13px;
+  padding-top: 0;
+}
+.life-ledger > .life-row {
+  margin-bottom: 12px;
+}
+.life-ledger > details {
+  border-top: 1px solid var(--line);
+}
+.life-ledger > details > summary {
+  gap: 16px;
+  list-style: none;
+  padding: 15px 5px;
+  font-size: 14px;
+  font-weight: 550;
+  color: inherit;
+}
+.life-ledger summary small {
+  margin-top: 3px;
+}
+.life time {
+  color: #657065;
+  font-size: 12px;
+  align-self: flex-start;
+  padding-top: 2px;
+}
+.life-ledger summary svg {
+  flex-shrink: 0;
+  color: #78816d;
+  margin-left: auto;
+}
+.life-ledger details[open] > summary svg {
+  transform: rotate(90deg);
+}
+.life-ledger > details > summary:hover {
+  color: #437349;
+}
+.life-detail {
+  padding: 0 14px 14px 55px;
+}
+.life-start {
+  max-width: 385px;
+  text-align: center;
+  margin: 50px auto;
+}
+.life-start img {
+  max-width: 258px;
+  margin-bottom: 14px;
+  width: 80%;
+}
+.life-start p {
+  color: #5b6459;
+}
+.life-replay {
+  border-top: 1px solid var(--line);
+  margin-top: 24px;
+  padding: 20px 0;
+}
+.life-replay p {
+  color: #305737;
+  margin: 12px 0;
+  font-weight: 600;
+}
+.life-editor {
+  max-width: 790px;
+  margin: 6vh auto 0;
+}
+.life-editor > p {
+  font-size: 15px;
+  color: #60695f;
+}
+.life fieldset {
+  border: none;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+.life-templates {
+  display: flex;
+  gap: 13px;
+  margin: 24px 0;
+}
+.life-templates button {
+  flex: 1;
+  text-align: left;
+  justify-content: flex-start;
+  gap: 12px;
+  padding: 13px;
+  line-height: 1.48;
+}
+.life-templates svg {
+  color: var(--pine);
+}
+.life-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: end;
+  column-gap: 22px;
+  row-gap: 16px;
+  margin: 20px 0;
+}
+.life-fields > .life-guide {
+  grid-column: 1/-1;
+}
+.life-editor ol {
+  line-height: 1.8;
+  padding-left: 21px;
+}
+.life-fields details > button,
+.life-editor > button,
+.life-trial button {
+  margin-top: 14px;
+}
+.life-direction,
+.life-trial {
+  align-self: start;
+  padding: 16px;
+  border-radius: 10px;
+  background: var(--wash);
+  margin-bottom: 10px;
+}
+.life-direction h3 {
+  margin-top: 0;
+  font-size: 14px;
+}
+.life-direction label {
+  margin: 12px 0;
+}
+.life-trial {
+  max-width: 790px;
+  margin: 20px auto;
+  line-height: 1.65;
+}
+.life-trial :is(select, textarea) {
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+}
+.life-fields details {
+  grid-column: 1/-1;
+  border-top: 1px solid var(--line);
+}
+.life-fields summary {
+  padding: 10px 0 0;
+  font-size: 14px;
+}
+.life-editor label {
+  display: flex;
+  flex-direction: column;
+  font-weight: 600;
+  gap: 6px;
+  min-width: 0;
+}
+.life-editor input,
+.life-editor select {
+  width: 100%;
+  min-height: 42px;
+}
+.life-editor textarea {
+  resize: vertical;
+  font: 12px/1.6 monospace;
+}
+.life-actions {
+  border-top: 1px solid var(--line);
+  padding: 20px 0;
+}
+.life [role='alert'] {
+  color: #8c301c;
+  margin: 16px auto;
+}
+.life-mobile {
+  display: none;
+}
+@media (max-width: 1000px) {
+  .life {
+    padding-inline: 16px;
+  }
+  .life-layout {
+    gap: 14px;
+    grid-template-columns: 170px minmax(265px, 1fr) minmax(250px, 0.9fr);
+  }
+  .life-card {
+    padding: 12px;
+  }
+  .life-ledger > details > summary {
+    gap: 10px;
+    font-size: 13px;
+  }
+  .life-ledger h2 {
+    font-size: 22px;
+  }
+  .life-map {
+    padding-right: 6px;
+  }
+}
+@media (max-width: 840px) {
+  .life header {
+    height: auto;
+    min-height: 70px;
+    flex-wrap: wrap;
+    padding: 12px 0;
+  }
+  .life-nav {
+    flex: 1;
+    justify-content: flex-end;
+  }
+  .life-nav button {
+    flex-shrink: 0;
+  }
+  .life-intro {
+    display: block;
+    padding: 20px 0 14px;
+  }
+  .life-intro .life-row {
+    justify-content: flex-start;
+    margin-top: 16px;
+  }
+  .life :is(button, select) {
+    min-height: 44px;
+  }
+  .life-layout {
+    display: block;
+    margin-top: 15px;
+  }
+  .life-map,
+  .life-card,
+  .life-center {
+    max-height: none;
+    overflow: visible;
+  }
+  .life-map {
+    border-right: none;
+  }
+  .life-mobile {
+    display: flex;
+    gap: 8px;
+    margin-top: 18px;
+  }
+  .life-mobile button {
+    flex: 1;
+  }
+  .life-layout:not(.show-map) .life-map,
+  .life-layout:not(.show-journal) .life-center,
+  .life-layout:not(.show-card) .life-card {
+    display: none;
+  }
+  .life-templates {
+    flex-direction: column;
+  }
+}
+@media (max-width: 590px) {
+  .life {
+    padding-inline: 13px;
+  }
+  .life header a {
+    font-size: 0;
+    gap: 5px;
+  }
+  .life header img {
+    width: 26px;
+  }
+  .life-nav select {
+    width: 100%;
+  }
+  .life-row,
+  .life-nav {
+    gap: 7px;
+  }
+  .life button,
+  .life select {
+    padding-inline: 9px;
+    font-size: 12px;
+  }
+  .life-intro .life-row,
+  .life-replay > .life-row {
+    flex-wrap: wrap;
+  }
+  .life-clock {
+    padding: 10px 12px;
+  }
+  .life-clock > .life-row:first-child {
+    flex-wrap: wrap;
+  }
+  .life-clock input {
+    flex-basis: 100%;
+    order: 5;
+    margin: 0;
+    height: 30px;
+  }
+  .life-clock > .life-row > svg {
+    display: none;
+  }
+  .life-meta {
+    font-size: 11px;
+    gap: 14px;
+  }
+  .life-fields {
+    display: block;
+  }
+  .life-fields label,
+  .life-fields details {
+    margin-bottom: 13px;
+  }
+  .life-replay > .life-row {
+    gap: 14px;
+    margin-bottom: 10px;
+  }
+  .life-editor {
+    margin-top: 24px;
+  }
+  .life-actions {
+    flex-wrap: wrap;
+  }
+  .life-editor input,
+  .life-editor select {
+    font-size: 16px;
+  }
+  .life-editor textarea {
+    font-size: 14px;
+  }
+  .life-start {
+    margin-top: 26px;
+  }
+  .life-detail {
+    padding-left: 12px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .life button {
+    transition:
+      background 0.15s,
+      transform 0.15s;
+  }
+  .life button:active:enabled {
+    transform: translateY(1px);
+  }
+  .life-intro,
+  .life-editor {
+    animation: enter 0.23s ease-out;
+  }
+}

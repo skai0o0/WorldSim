@@ -108,6 +108,7 @@
   padding-top: 10px;
 }
 .branch-bar {
+  flex-wrap: wrap;
   font-size: 12px;
   padding: 18px 0;
   gap: 16px;
@@ -530,7 +531,11 @@
   }
   .branch-bar {
     padding: 9px 0;
-    gap: 10px;
+    gap: 7px;
+  }
+  .branch-bar select {
+    padding-inline: 5px;
+    max-width: 38%;
   }
   .entry {
     max-width: 100%;

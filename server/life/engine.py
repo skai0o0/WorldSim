@@ -1,0 +1,484 @@
+"""A single bounded local day. Queue order is independent of execution speed."""
+
+import heapq
+from collections import defaultdict
+from datetime import timedelta
+
+from .social import Social
+from .state import ENGINE, SUPPORTED, digest, reduce_event
+
+
+class Day(Social):
+    def __init__(self, package, state, engine=ENGINE):
+        if engine not in SUPPORTED:
+            raise ValueError("unknown_engine")
+        self.engine = engine
+        self.package = package
+        self.people = {p.id: p for p in package.people}
+        self.sites = {s.id: s for s in package.places}
+        self.state = state
+        self.residents = state["people"]
+        self.day = state["day"] + 1
+        self.weekday = (package.start_date + timedelta(days=self.day - 1)).weekday()
+        self.events = []
+        self.queue = []
+        self.minute = 0
+        self.shifts = {}
+        self.exchange = package.exchange
+        self.orders = {}
+
+    def schedule(self, minute, phase, actor, callback, *args):
+        if not self.minute <= minute < 1440:
+            raise ValueError("event_outside_day")
+        heapq.heappush(self.queue, (minute, phase, actor, callback.__name__, args))
+
+    def record(
+        self,
+        kind,
+        actor=None,
+        *,
+        target=None,
+        basis="",
+        options=(),
+        changes=None,
+        world=None,
+        seen=None,
+    ):
+        if len(self.events) >= 64 * len(self.people):
+            raise ValueError("event_limit")
+        event = {
+            "day": self.day,
+            "seq": len(self.events) + 1,
+            "minute": self.minute,
+            "kind": kind,
+            "actor": actor,
+            "target": target,
+            "basis": basis,
+            "options": list(options),
+            "changes": changes or {},
+            "world": world or {},
+            "seen": seen or {},
+        }
+        reduce_event(self.state, event)
+        self.events.append(event)
+
+    def observe(self, owner, kind, source, channel="personal", **details):
+        return dict(
+            number=self.residents[owner]["observations"] + 1,
+            day=self.day,
+            minute=self.minute,
+            kind=kind,
+            source=source,
+            channel=channel,
+            **details,
+        )
+
+    def change_tie(self, owner, toward, receipt, **deltas):
+        ties = self.residents[owner]["ties"]
+        old = ties[toward]
+        values = {k: min(100, max(0, old[k] + v)) for k, v in deltas.items()}
+        return {**ties, toward: {**old, **values, "source": receipt}}
+
+    def run(self):
+        self.record(
+            "open_day",
+            world={
+                "day": self.day,
+                "meals": {s.id: s.meals for s in self.sites.values()},
+            },
+        )
+        for p in self.people.values():
+            self.schedule(390, 0, p.id, self.wake)
+            self.schedule(1260, 5, p.id, self.personal_time)
+            self.schedule(1350, 0, p.id, self.sleep)
+        if self.package.report and self.day == 1:
+            report = self.package.report
+            self.schedule(
+                405, 0, report.speaker, self.send, report.listener, "loan_report"
+            )
+        x = self.exchange
+        if x and self.day == x.day - 1:
+            self.schedule(720, 1, x.worker, self.send, x.cover, "cover_request")
+        self.schedule(760, 3, "", self.lunch)
+        while self.queue:
+            self.minute, _, actor, method, args = heapq.heappop(self.queue)
+            getattr(self, method)(actor, *args)
+        self.minute = 1440
+        if any(
+            r["place"] != self.people[i].home
+            or r["activity"] != "sleep"
+            or r["message"]
+            for i, r in self.residents.items()
+        ):
+            raise ValueError("unfinished_day")
+        self.record("pause")
+        return self.events
+
+    def wake(self, actor):
+        p, r = self.people[actor], self.residents[actor]
+        x = self.exchange
+        shift = p if p.day_off != self.weekday else None
+        if x and self.day == x.day and self.state["exchange"] == "confirmed":
+            if actor == x.worker:
+                shift = None
+                self.schedule(self.people[x.worker].start, 4, actor, self.appointment)
+            elif actor == x.cover:
+                shift = self.people[x.worker]
+        if shift:
+            self.shifts[actor] = shift
+            travel = self.sites[p.home].walk + self.sites[p.work].walk
+            self.schedule(shift.start - travel, 0, actor, self.leave, p.work)
+            self.schedule(shift.finish, 0, actor, self.finish)
+        self.record(
+            "wake",
+            actor,
+            basis="duty" if shift else "free",
+            changes={
+                actor: {
+                    "activity": "rest",
+                    "energy": min(100, r["energy"] + 62),
+                    "hunger": 35,
+                    "worked": 0,
+                }
+            },
+        )
+
+    def leave(self, actor, destination):
+        p, r = self.people[actor], self.residents[actor]
+        if r["place"] != (p.home if destination == p.work else p.work):
+            raise ValueError("invalid_departure")
+        travel = self.sites[r["place"]].walk + self.sites[destination].walk
+        self.record(
+            "depart",
+            actor,
+            basis="commute",
+            changes={
+                actor: {
+                    "activity": "walk",
+                    "place": None,
+                    "destination": destination,
+                    "outfit": p.outfit,
+                    "energy": max(0, r["energy"] - 4),
+                }
+            },
+        )
+        self.schedule(self.minute + travel, 1, actor, self.arrive, destination)
+
+    def arrive(self, actor, destination):
+        p, r = self.people[actor], self.residents[actor]
+        if r["destination"] != destination or r["place"] is not None:
+            raise ValueError("invalid_arrival")
+        work = destination == p.work
+        outfit = p.outfit + " · " + p.uniform if work else p.outfit
+        self.record(
+            "clock_in" if work else "return_home",
+            actor,
+            changes={
+                actor: {
+                    "place": destination,
+                    "destination": None,
+                    "activity": "work" if work else "rest",
+                    "outfit": outfit,
+                }
+            },
+        )
+        x = self.exchange
+        if not work or not x or p.work != self.people[x.worker].work:
+            return
+        if self.day == x.day - 1:
+            self.schedule(self.minute, 2, actor, self.read_board)
+        if (
+            self.day == x.day
+            and self.state["exchange"] == "confirmed"
+            and actor == x.cover
+        ):
+            self.schedule(self.minute, 3, actor, self.start_cover)
+
+    def finish(self, actor):
+        p, r = self.people[actor], self.residents[actor]
+        shift = self.shifts[actor]
+        if (
+            r["place"] != p.work
+            or r["activity"] != "work"
+            or self.minute != shift.finish
+        ):
+            raise ValueError("invalid_attendance")
+        minutes = shift.finish - shift.start - r["worked"]
+        changes = {
+            actor: {
+                "cash": r["cash"] + p.wage,
+                "energy": max(0, r["energy"] - minutes // 11),
+                "worked": minutes,
+                "hunger": min(100, r["hunger"] + minutes // 14),
+            }
+        }
+        receipt = self.observe(actor, "wages", actor, amount=p.wage)
+        self.record(
+            "wages", actor, basis="attendance", changes=changes, seen={actor: receipt}
+        )
+        x = self.exchange
+        if x and self.day == x.day and actor == x.cover and self.state["slot"] == actor:
+            complete = self.observe(actor, "kept", actor, target=x.worker)
+            self.record(
+                "kept",
+                actor,
+                target=x.worker,
+                basis="attendance",
+                changes={actor: {"commitment": {"status": "kept", "source": complete}}},
+                seen={actor: complete},
+                world={"exchange": "kept", "slot": None},
+            )
+            if self.on_duty(x.manager):
+                self.thank(x.manager, actor)
+        self.leave(actor, p.home)
+
+    def on_duty(self, actor):
+        return (
+            self.residents[actor]["place"] == self.people[actor].work
+            and self.residents[actor]["activity"] == "work"
+            and actor in self.shifts
+            and self.minute < self.shifts[actor].finish
+        )
+
+    def lunch(self, _):
+        # Collect intentions before settling scarce portions. No access to stock at choice time.
+        diners = defaultdict(list)
+        leaving = {
+            actor
+            for minute, _, actor, method, _ in self.queue
+            if minute <= self.minute + 15
+            and method in ("leave", "finish", "appointment")
+        }
+        for actor, r in self.residents.items():
+            if (
+                actor not in leaving
+                and r["place"]
+                and r["activity"] in ("work", "rest")
+                and r["hunger"] >= 30
+            ):
+                diners[r["place"]].append(actor)
+        for place in sorted(diners):
+            order = sorted(
+                diners[place],
+                key=lambda a: digest([self.package.seed, self.day, place, a]),
+            )
+            for actor in order:
+                self.buy(actor, place)
+            missing = [a for a in order if self.residents[a]["activity"] != "meal"]
+            if self.engine == "life_v1":
+                for actor in missing:
+                    self.offer_share(actor, order)
+                continue
+            # A diner notices familiar people without a portion. Only their own
+            # recent experiences can change whom they approach first.
+            for helper in order:
+                person = self.residents[helper]
+                if (
+                    person["activity"] != "meal"
+                    or helper not in self.orders
+                    or person["hunger"] != 5
+                ):
+                    continue
+                remembered = {
+                    e["source"]: e
+                    for e in person["memory"]
+                    if e["kind"] == "shared"
+                    and e.get("role") == "received"
+                    and 0 < self.day - e["day"] < 5
+                }
+                declined = {
+                    e["source"]
+                    for e in person["memory"]
+                    if e["kind"] == "decline" and self.day - e["day"] <= 1
+                }
+                candidates = [
+                    i for i in missing if i in person["ties"] and i not in declined
+                ]
+                for actor in sorted(candidates, key=lambda i: i not in remembered):
+                    if self.offer_share(actor, [helper], remembered.get(actor)):
+                        missing.remove(actor)
+                        break
+
+    def buy(self, actor, place):
+        r = self.residents[actor]
+        price = self.package.meal_price
+        if r["place"] != place:
+            return
+        remaining = self.state["meals"][place]
+        if r["cash"] < price or not remaining:
+            reason = "no_funds" if r["cash"] < price else "sold_out"
+            self.record(
+                "no_meal",
+                actor,
+                basis=reason,
+                options=["buy", "wait"],
+                changes={
+                    actor: {
+                        "hunger": r["hunger"] + 32,
+                        "energy": max(0, r["energy"] - 18),
+                    }
+                },
+                seen={actor: self.observe(actor, reason, place)},
+            )
+            return
+        self.orders[actor] = r["activity"]
+        self.record(
+            "buy",
+            actor,
+            basis="hungry",
+            options=["buy", "wait"],
+            changes={
+                actor: {
+                    "activity": "meal",
+                    "cash": r["cash"] - price,
+                    "hunger": 5,
+                    "energy": min(100, r["energy"] + 6),
+                }
+            },
+            world={"meals": {**self.state["meals"], place: remaining - 1}},
+            seen={actor: self.observe(actor, "buy", place, amount=price)},
+        )
+        self.schedule(self.minute + 15, 0, actor, self.resume)
+
+    def offer_share(self, actor, order, memory=None):
+        recipient = self.residents[actor]
+        for helper in order:
+            other = self.residents[helper]
+            if (
+                actor not in other["ties"]
+                or helper not in recipient["ties"]
+                or other["place"] != recipient["place"]
+                or other["activity"] != "meal"
+                or other["hunger"] != 5
+                or other["energy"] < 45
+            ):
+                continue
+            cue = self.observe(helper, "without_lunch", actor, "sight")
+            if memory:
+                cue["recalled"] = memory["number"]
+            if other["ties"][actor]["friction"] > 20:
+                self.record(
+                    "withhold",
+                    helper,
+                    target=actor,
+                    basis="distance",
+                    options=["share", "withhold"],
+                    seen={helper: cue},
+                )
+                continue
+            # Both people choose. Hunger is private to the recipient.
+            self.record(
+                "offer",
+                helper,
+                target=actor,
+                basis="reciprocity" if memory else "spare_food",
+                options=["share", "withhold"],
+                seen={
+                    helper: cue,
+                    actor: self.observe(actor, "offer", helper, "sight"),
+                },
+            )
+            if recipient["hunger"] < 55 or recipient["ties"][helper]["friction"] > 20:
+                self.record(
+                    "decline",
+                    actor,
+                    target=helper,
+                    options=["accept", "decline"],
+                    seen={helper: self.observe(helper, "decline", actor, "sight")},
+                )
+                return True
+            self.orders[actor] = recipient["activity"]
+            receipt = self.observe(actor, "shared", helper, "sight")
+            giver = self.observe(helper, "shared", actor, "sight")
+            if self.engine != "life_v1":
+                receipt["role"] = "received"
+                giver["role"] = "gave"
+            ties = self.change_tie(actor, helper, receipt, closeness=1)
+            self.record(
+                "shared",
+                actor,
+                target=helper,
+                basis="hungry",
+                options=["accept", "decline"],
+                changes={
+                    actor: {
+                        "activity": "meal",
+                        "hunger": 30,
+                        "ties": ties,
+                        "energy": min(100, recipient["energy"] + 12),
+                    },
+                    helper: {"hunger": 30},
+                },
+                seen={
+                    actor: receipt,
+                    helper: giver,
+                },
+            )
+            self.schedule(self.minute + 15, 0, actor, self.resume)
+            return True
+        return False
+
+    def resume(self, actor):
+        r = self.residents[actor]
+        if r["activity"] != "meal":
+            return
+        previous = self.orders.pop(actor)
+        self.record(
+            "resume",
+            actor,
+            changes={
+                actor: {
+                    "activity": previous,
+                    "worked": r["worked"] + (15 if previous == "work" else 0),
+                }
+            },
+        )
+
+    def personal_time(self, actor):
+        p, r = self.people[actor], self.residents[actor]
+        pursuit = p.pursuit
+        options = [pursuit, "rest"]
+        if r["place"] != p.home or r["energy"] < 30 or r["hunger"] >= 85:
+            pursuit, reason = "rest", "fatigue"
+        elif pursuit == "savings" and r["cash"] < self.package.meal_price + 20000:
+            pursuit, reason = "rest", "reserve"
+        else:
+            reason = "goal"
+        amount = 20000 if pursuit == "savings" else 0
+        self.record(
+            pursuit,
+            actor,
+            basis=reason,
+            options=options,
+            changes={
+                actor: {
+                    "activity": pursuit,
+                    "cash": r["cash"] - amount,
+                    "energy": min(100, r["energy"] + 12)
+                    if pursuit == "rest"
+                    else r["energy"] - 12,
+                    "progress": r["progress"]
+                    + (amount if amount else int(pursuit != "rest")),
+                }
+            },
+        )
+
+    def sleep(self, actor):
+        r = self.residents[actor]
+        self.record(
+            "sleep",
+            actor,
+            changes={actor: {"activity": "sleep", "energy": max(0, r["energy"] - 12)}},
+        )
+
+    def appointment(self, actor):
+        self.record(
+            "appointment",
+            actor,
+            basis="free",
+            changes={actor: {"activity": "appointment"}},
+        )
+        self.schedule(self.minute + 60, 1, actor, self.return_to_rest)
+
+    def return_to_rest(self, actor):
+        self.record("resume", actor, changes={actor: {"activity": "rest"}})

@@ -38,6 +38,7 @@ const reasons: Record<string, string> = {
 }
 
 const outcomes: Record<string, string> = {
+  masked:'Tiếng máy xay át lời cô Sáu. Vy không nghe thấy.',
   expired: 'Đã quá lúc thích hợp để đáp.',
   out_of_range: 'Người nghe đã rời quầy.',
   newer_cue: 'Đã có lời mới từ cùng người nói.',

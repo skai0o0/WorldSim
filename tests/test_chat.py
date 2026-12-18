@@ -1,5 +1,4 @@
 import asyncio
-import hashlib
 import json
 from time import perf_counter
 from uuid import uuid4
@@ -8,15 +7,18 @@ import httpx
 import pytest
 from alembic import command
 from alembic.config import Config
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, text
 
 from server.config import ROOT, Settings, database_url
 from server.contracts import Command
 from server.inference import StreamError, decode
 from server.main import create_app
+from server.sessions import identity, issue, revoke
 from server.store import Store
 
-FIXTURES = json.loads((ROOT / "examples/stream-cases.json").read_text(encoding="utf8"))["cases"]
+FIXTURES = json.loads((ROOT / "examples/stream-cases.json").read_text(encoding="utf8"))[
+    "cases"
+]
 
 
 class ByteStream(httpx.AsyncByteStream):
@@ -32,7 +34,8 @@ class ByteStream(httpx.AsyncByteStream):
 @pytest.mark.parametrize("case", FIXTURES, ids=lambda c: c["id"])
 async def test_stream(case):
     wire = ": keep-alive\r\n\r\n" + "".join(
-        "data: " + json.dumps(row, ensure_ascii=False) + "\r\n\r\n" for row in case["input"]
+        "data: " + json.dumps(row, ensure_ascii=False) + "\r\n\r\n"
+        for row in case["input"]
     )
     if case["received_done"]:
         wire += "data: [DONE]\r\n\r\n"
@@ -58,7 +61,9 @@ def url():
 
 
 def message(text="Chào chị", revision=0, **kwargs):
-    return dict(text=text, expected_revision=revision, client_turn_id=str(uuid4()), **kwargs)
+    return dict(
+        text=text, expected_revision=revision, client_turn_id=str(uuid4()), **kwargs
+    )
 
 
 @pytest.fixture
@@ -100,7 +105,9 @@ async def test_chat_history_and_replay(chat):
         **receipt,
         "status": "completed",
     }
-    assert (await client.post(path + "/turns", json={**data, "text": "Changed"})).status_code == 409
+    assert (
+        await client.post(path + "/turns", json={**data, "text": "Changed"})
+    ).status_code == 409
     assert (await client.post(path + "/turns", json=message())).status_code == 409
     again = await client.post(path + "/turns", json=message("Chị khỏe không?", 1))
     await client.get(again.json()["events_url"])
@@ -129,7 +136,9 @@ async def test_route_is_pinned_and_invalid_overrides_are_unsent(chat):
         {"base_url": "https://example.com/v1"},
         {"reasoning_budget": 128},
     ):
-        assert (await client.post(path + "/turns", json=message(**option))).status_code == 422
+        assert (
+            await client.post(path + "/turns", json=message(**option))
+        ).status_code == 422
     assert calls == []
     assert (await client.get(path)).json()["messages"] == []
     data = message(reasoning="on", max_tokens=1024)
@@ -165,13 +174,17 @@ async def test_concurrent_cancel_and_retry(chat):
         await asyncio.sleep(0.01)
     assert (await client.get(path)).json()["active_turn_id"] == tid
     for _ in range(2):
-        assert (await client.post(f"/api/turns/{tid}/cancel")).json()["status"] == "cancelled"
+        assert (await client.post(f"/api/turns/{tid}/cancel")).json()[
+            "status"
+        ] == "cancelled"
     failed = await client.post(path + "/turns", json=message("Fail"))
     await client.get(failed.json()["events_url"])
     before = (await client.get(path)).json()
     assert before["revision"] == 0
     assert [m["status"] for m in before["messages"]] == ["cancelled", "failed"]
-    retry = await client.post(path + "/turns", json=message(retry_of=failed.json()["turn_id"]))
+    retry = await client.post(
+        path + "/turns", json=message(retry_of=failed.json()["turn_id"])
+    )
     await client.get(retry.json()["events_url"])
     assert len(calls) == 3 and len(calls[-1]) == 1
     assert (await client.get(path)).json()["revision"] == 1
@@ -179,9 +192,12 @@ async def test_concurrent_cancel_and_retry(chat):
 
 def test_recover_orphan(url):
     store = Store(create_engine(url))
-    owner = hashlib.sha256(uuid4().bytes).hexdigest()
+    with store.engine.begin() as conn:
+        owner = identity(issue(conn))
     cid = store.create(owner)["id"]
-    tid, _, _ = store.reserve(owner, cid, Command(**message()), Settings("test").profile)
+    tid, _, _ = store.reserve(
+        owner, cid, Command(**message()), Settings("test").profile
+    )
     store.engine.dispose()
     recovered = Store(create_engine(url))
     recovered.startup()
@@ -193,3 +209,49 @@ def test_recover_orphan(url):
         assert recovered.history(owner, cid)["active_turn_id"] is None
     finally:
         recovered.shutdown()
+
+
+async def test_revoked_browser_cannot_commit_chat(url):
+    engine = create_engine(url)
+    ended = asyncio.Event()
+
+    async def interrupt(settings, messages, publish, metrics):
+        with engine.begin() as conn:
+            assert revoke(conn, owner)
+        ended.set()
+        return "Câu này chưa được gửi."
+
+    app = create_app(Settings("fixture"), url, interrupt)
+    async with (
+        app.router.lifespan_context(app),
+        httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app), base_url="http://testserver"
+        ) as client,
+    ):
+        await client.get("/api/profiles")
+        owner = identity(client.cookies.get("worldsim_session"))
+        cid = (await client.post("/api/conversations")).json()["id"]
+        path = f"/api/conversations/{cid}"
+        receipt = (await client.post(path + "/turns", json=message())).json()
+        await asyncio.wait_for(ended.wait(), timeout=4)
+        assert (await client.get(receipt["events_url"])).status_code == 401
+        assert (await client.get(path)).status_code == 401
+        assert (await client.post(path + "/turns", json=message())).status_code == 401
+        for _ in range(100):
+            with engine.begin() as conn:
+                error = conn.scalar(
+                    text("SELECT error FROM turns WHERE id=:tid"),
+                    {"tid": receipt["turn_id"]},
+                )
+            if error:
+                break
+            await asyncio.sleep(0.02)
+        assert error == "session_revoked"
+        with engine.begin() as conn:
+            assert not conn.scalar(
+                text(
+                    "SELECT count(*) FROM messages WHERE conversation_id=:cid AND role='assistant'"
+                ),
+                {"cid": cid},
+            )
+    engine.dispose()

@@ -73,6 +73,109 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/worlds/templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Templates */
+        get: operations["templates_api_worlds_templates_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/worlds": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Worlds */
+        get: operations["list_worlds_api_worlds_get"];
+        put?: never;
+        /** Create World */
+        post: operations["create_world_api_worlds_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/worlds/{wid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** View World */
+        get: operations["view_world_api_worlds__wid__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/worlds/{wid}/packets/{actor}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Resident Packet */
+        get: operations["resident_packet_api_worlds__wid__packets__actor__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/worlds/{wid}/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Run World */
+        post: operations["run_world_api_worlds__wid__runs_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/worlds/{wid}/replay": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Replay World */
+        get: operations["replay_world_api_worlds__wid__replay_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/profiles": {
         parameters: {
             query?: never;
@@ -197,6 +300,18 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** Advance */
+        Advance: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Expected Revision */
+            expected_revision: number;
+            /** Days */
+            days: number;
+        };
         /** Applied */
         Applied: {
             /** Step Index */
@@ -205,6 +320,47 @@ export interface components {
             revision: number;
             /** Elapsed */
             elapsed: number;
+        };
+        /** Belief */
+        Belief: {
+            /** Value */
+            value: string;
+            /** Source */
+            source: {
+                [key: string]: unknown;
+            };
+            /** Previous */
+            previous: {
+                [key: string]: unknown;
+            } | null;
+        };
+        /** BoardRule */
+        BoardRule: {
+            /** Site */
+            site: string;
+            /**
+             * Audience
+             * @enum {string}
+             */
+            audience: "staff" | "managers" | "closed";
+            /** Priority */
+            priority: number;
+        };
+        /** Bond */
+        Bond: {
+            /** Actor */
+            actor: string;
+            /** Target */
+            target: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "family" | "friend" | "colleague" | "neighbor";
+            /** Own */
+            own: string;
+            /** Other */
+            other: string;
         };
         /** Branch */
         Branch: {
@@ -220,6 +376,31 @@ export interface components {
             created_at: string;
             /** Revision */
             revision: number;
+        };
+        /** Card */
+        Card: {
+            /** Activity */
+            activity: string;
+            /** Place */
+            place: string | null;
+            /** Destination */
+            destination: string | null;
+            /** Outfit */
+            outfit: string;
+            /** Posture */
+            posture: string;
+            /** Gaze */
+            gaze: string;
+            /** Hands */
+            hands: string;
+            /** Expression */
+            expression: string;
+            /** Condition */
+            condition: string;
+            /** Ties */
+            ties: {
+                [key: string]: components["schemas"]["Tie"];
+            };
         };
         /** Chat */
         Chat: {
@@ -263,6 +444,54 @@ export interface components {
             /** Max Tokens */
             max_tokens?: number | null;
         };
+        /** CreateWorld */
+        CreateWorld: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            package: components["schemas"]["Package"];
+            /** Parent */
+            parent?: string | null;
+            /** Parent Revision */
+            parent_revision?: number | null;
+        };
+        /** Entry */
+        Entry: {
+            /** Day */
+            day: number;
+            /** Seq */
+            seq: number;
+            /** Minute */
+            minute: number;
+            /** Kind */
+            kind: string;
+            /** Actor */
+            actor: string | null;
+            /** Target */
+            target: string | null;
+            /** Basis */
+            basis: string;
+            /** Options */
+            options: string[];
+            /** Changes */
+            changes: {
+                [key: string]: {
+                    [key: string]: unknown;
+                };
+            };
+            /** World */
+            world: {
+                [key: string]: unknown;
+            };
+            /** Seen */
+            seen: {
+                [key: string]: {
+                    [key: string]: unknown;
+                };
+            };
+        };
         /** Evidence */
         Evidence: {
             /** Kind */
@@ -286,6 +515,21 @@ export interface components {
             zone?: ("counter_staff" | "counter_customer" | "kitchen" | "outside" | "remote") | null;
             /** Duration */
             duration?: number | null;
+            /** Outfit */
+            outfit?: string | null;
+        };
+        /** Exchange */
+        Exchange: {
+            /** Worker */
+            worker: string;
+            /** Cover */
+            cover: string;
+            /** Manager */
+            manager: string;
+            /** Day */
+            day: number;
+            /** Reason */
+            reason: string;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -312,6 +556,44 @@ export interface components {
             messages: components["schemas"]["Message"][];
             /** Active Turn Id */
             active_turn_id: string | null;
+        };
+        /** LifeProfile */
+        LifeProfile: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Age */
+            age: number;
+            /** Home */
+            home: string;
+            /** Work */
+            work: string;
+            /** Job */
+            job: string;
+            /** Goal */
+            goal: string;
+            /**
+             * Pursuit
+             * @enum {string}
+             */
+            pursuit: "savings" | "study" | "craft";
+            /** Outfit */
+            outfit: string;
+            /** Uniform */
+            uniform: string;
+            /** Start */
+            start: number;
+            /** Finish */
+            finish: number;
+            /** Day Off */
+            day_off: number;
+            /** Cash */
+            cash: number;
+            /** Wage */
+            wage: number;
+            /** Manager */
+            manager: boolean;
         };
         /** Message */
         Message: {
@@ -343,6 +625,83 @@ export interface components {
             error: string | null;
             /** Model */
             model: string;
+        };
+        /** Package */
+        Package: {
+            /** Name */
+            name: string;
+            /**
+             * Start Date
+             * Format: date
+             */
+            start_date: string;
+            /** Seed */
+            seed: number;
+            /** Places */
+            places: components["schemas"]["Place"][];
+            /** People */
+            people: components["schemas"]["LifeProfile"][];
+            /** Bonds */
+            bonds: components["schemas"]["Bond"][];
+            /** Boards */
+            boards: components["schemas"]["BoardRule"][];
+            /** Meal Price */
+            meal_price: number;
+            exchange?: components["schemas"]["Exchange"] | null;
+            report?: components["schemas"]["Report"] | null;
+            prior_message?: components["schemas"]["PriorMessage"] | null;
+        };
+        /** Personal */
+        Personal: {
+            /** Energy */
+            energy: number;
+            /** Hunger */
+            hunger: number;
+            /** Cash */
+            cash: number;
+            /** Progress */
+            progress: number;
+            belief: components["schemas"]["Belief"] | null;
+            /** Commitment */
+            commitment: {
+                [key: string]: unknown;
+            } | null;
+            /** Observations */
+            observations: number;
+            /** Memory */
+            memory: {
+                [key: string]: unknown;
+            }[];
+        };
+        /** Place */
+        Place: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Meals */
+            meals: number;
+            /** Walk */
+            walk: number;
+        };
+        /**
+         * PriorMessage
+         * @description A private, already read message established before day one.
+         */
+        PriorMessage: {
+            /** Author */
+            author: string;
+            /** Recipient */
+            recipient: string;
+            /** Amount */
+            amount: number;
+            /** Minute */
+            minute: number;
+            /**
+             * Terms
+             * @enum {string}
+             */
+            terms: "consider" | "promise";
         };
         /** Profile */
         Profile: {
@@ -428,6 +787,15 @@ export interface components {
             /** Events Url */
             events_url: string;
         };
+        /** Report */
+        Report: {
+            /** Speaker */
+            speaker: string;
+            /** Listener */
+            listener: string;
+            /** Amount */
+            amount: number;
+        };
         /** Resident */
         Resident: {
             /**
@@ -458,6 +826,10 @@ export interface components {
             condition: string;
             /** Relationship */
             relationship: string;
+            /** Speech Terms */
+            speech_terms?: {
+                [key: string]: string;
+            } | null;
             /** Self Term */
             self_term?: string | null;
             /** Address Term */
@@ -468,6 +840,20 @@ export interface components {
             trust?: number | null;
             /** Friction */
             friction?: number | null;
+        };
+        /** Run */
+        Run: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Base Revision */
+            base_revision: number;
+            /** Days */
+            days: number;
+            /** Elapsed Ms */
+            elapsed_ms: number;
         };
         /** Scene */
         Scene: {
@@ -483,6 +869,11 @@ export interface components {
             created_at: string;
             /** Revision */
             revision: number;
+            /**
+             * Variant
+             * @enum {string}
+             */
+            variant: "standard" | "entry" | "obscured_entry" | "blender" | "battery";
             /**
              * Clock
              * Format: date-time
@@ -552,7 +943,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "say" | "phone" | "send" | "wait" | "move" | "take_key" | "put_away" | "thought" | "clarify" | "unsupported";
+            kind: "say" | "phone" | "send" | "wait" | "move" | "take_key" | "put_away" | "set_address" | "remove_apron" | "wear_apron" | "thought" | "clarify" | "unsupported";
             /** Source */
             source: string;
             /** Target */
@@ -570,6 +961,29 @@ export interface components {
             basis?: string | null;
             /** Stop If Called By */
             stop_if_called_by?: ("resident_01" | "resident_02" | "resident_03" | "customer_01") | null;
+            /** Stop If Seen */
+            stop_if_seen?: ("resident_01" | "resident_02" | "resident_03" | "customer_01") | null;
+        };
+        /** Tie */
+        Tie: {
+            /** Kind */
+            kind: string;
+            /** Own */
+            own: string;
+            /** Other */
+            other: string;
+            /** Trust */
+            trust: number;
+            /** Closeness */
+            closeness: number;
+            /** Friction */
+            friction: number;
+            /** Attraction */
+            attraction: number | null;
+            /** Source */
+            source: {
+                [key: string]: unknown;
+            } | null;
         };
         /** Trace */
         Trace: {
@@ -623,6 +1037,103 @@ export interface components {
             /** Context */
             ctx?: Record<string, never>;
         };
+        /** Verification */
+        Verification: {
+            /** Start */
+            start: number;
+            /** End */
+            end: number;
+            /** Events */
+            events: number;
+            /** Checkpoints */
+            checkpoints: string[];
+            /** Inference Calls */
+            inference_calls: number;
+        };
+        /** World */
+        World: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Version */
+            version: string;
+            /** Engine */
+            engine: string;
+            /** Name */
+            name: string;
+            /** Revision */
+            revision: number;
+            /** Parent */
+            parent: string | null;
+            /** Parent Revision */
+            parent_revision: number | null;
+        };
+        /** WorldView */
+        WorldView: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Version */
+            version: string;
+            /** Engine */
+            engine: string;
+            /** Name */
+            name: string;
+            /** Revision */
+            revision: number;
+            /** Parent */
+            parent: string | null;
+            /** Parent Revision */
+            parent_revision: number | null;
+            package: components["schemas"]["Package"];
+            /** Day */
+            day: number;
+            /** Minute */
+            minute: number;
+            /**
+             * Clock
+             * Format: date-time
+             */
+            clock: string;
+            /** Cards */
+            cards: {
+                [key: string]: components["schemas"]["Card"];
+            };
+            /** Personal */
+            personal: {
+                [key: string]: components["schemas"]["Personal"];
+            };
+            /** Meals */
+            meals: {
+                [key: string]: number;
+            };
+            /** Exchange */
+            exchange: string;
+            /** Report */
+            report: {
+                [key: string]: unknown;
+            } | null;
+            /** Events */
+            events: components["schemas"]["Entry"][];
+            /** Runs */
+            runs: components["schemas"]["Run"][];
+            /** State Hash */
+            state_hash: string;
+        };
     };
     responses: never;
     parameters: never;
@@ -654,7 +1165,9 @@ export interface operations {
     };
     create_scene_api_scenes_post: {
         parameters: {
-            query?: never;
+            query?: {
+                variant?: "standard" | "entry" | "obscured_entry" | "blender" | "battery";
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -668,6 +1181,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Scene"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -757,6 +1279,218 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Evidence"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    templates_api_worlds_templates_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Package"][];
+                };
+            };
+        };
+    };
+    list_worlds_api_worlds_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["World"][];
+                };
+            };
+        };
+    };
+    create_world_api_worlds_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateWorld"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["World"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    view_world_api_worlds__wid__get: {
+        parameters: {
+            query?: {
+                day?: number | null;
+                minute?: number;
+            };
+            header?: never;
+            path: {
+                wid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorldView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    resident_packet_api_worlds__wid__packets__actor__get: {
+        parameters: {
+            query?: {
+                day?: number | null;
+                minute?: number;
+            };
+            header?: never;
+            path: {
+                wid: string;
+                actor: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    run_world_api_worlds__wid__runs_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                wid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Advance"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Run"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    replay_world_api_worlds__wid__replay_get: {
+        parameters: {
+            query?: {
+                start?: number;
+            };
+            header?: never;
+            path: {
+                wid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Verification"];
                 };
             };
             /** @description Validation Error */

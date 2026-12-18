@@ -1,0 +1,155 @@
+import type { components } from './schema'
+
+type Schema = components['schemas']
+export type Package = Schema['Package']
+export type EditorProps = { draft: Package; change: (next: Package) => void }
+
+export function makePerson(id: string, home: string, work: string): Schema['LifeProfile'] {
+  return {
+    id,
+    name: '',
+    age: 25,
+    home,
+    work,
+    job: 'Nhân viên',
+    goal: 'Để dành tiền thuê nhà',
+    pursuit: 'savings',
+    outfit: 'Áo thun',
+    uniform: 'Thẻ tên',
+    start: 480,
+    finish: 1020,
+    day_off: 6,
+    cash: 100000,
+    wage: 200000,
+    manager: false,
+  }
+}
+
+export function emptyWorld(date: string): Package {
+  return {
+    name: '',
+    start_date: date,
+    seed: 1,
+    meal_price: 25000,
+    places: [
+      { id: 'home', name: '', walk: 5, meals: 2 },
+      { id: 'work', name: '', walk: 10, meals: 2 },
+    ],
+    people: ['resident_1', 'resident_2'].map((id) => makePerson(id, 'home', 'work')),
+    boards: [],
+    bonds: [],
+    report: null,
+    prior_message: null,
+    exchange: null,
+  }
+}
+
+export function newId(prefix: 'resident' | 'place') {
+  return prefix + '_' + crypto.randomUUID().replaceAll('-', '').slice(0, 24)
+}
+
+export function placeInUse(d: Package, id: string) {
+  return d.people.some((p) => p.work === id || p.home === id) || d.boards.some((b) => b.site === id)
+}
+
+export function personInUse(d: Package, id: string) {
+  const { exchange: x, report: r, prior_message: m } = d
+  return (
+    [x?.worker, x?.cover, x?.manager, r?.speaker, r?.listener, m?.author, m?.recipient].includes(
+      id,
+    ) || d.bonds.some((b) => b.actor === id || b.target === id)
+  )
+}
+
+export function downloadJson(filename: string, data: unknown) {
+  const url = URL.createObjectURL(
+    new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }),
+  )
+  const a = document.createElement('a')
+  a.href = url
+  a.download = filename
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(url), 30000)
+}
+
+const messages: Record<string, string> = {
+  stale_revision: 'Nhánh gốc vừa thay đổi. Tải lại để xem phiên bản mới.',
+  conflicting_board_rules: 'Hai luật bảng ca có cùng mức ưu tiên ở một nơi.',
+  invalid_commute: 'Nơi ở và nơi làm phải khác nhau và có trong danh sách.',
+  duplicate_id: 'Mã người hoặc địa điểm bị trùng.',
+  invalid_hours: 'Mỗi ca cần kéo dài ít nhất hai tiếng.',
+  no_shift_to_cover: 'Ngày đổi ca trùng với ngày nghỉ của người nhờ đổi.',
+  invalid_exchange: 'Cần ba người khác nhau để nhờ đổi, nhận và duyệt ca.',
+  invalid_manager_or_team: 'Người duyệt phải là quản lý và làm cùng nơi với hai người đổi ca.',
+  missing_exchange_address: 'Thêm cách xưng hô cả hai chiều giữa hai người đổi ca.',
+  missing_report_address: 'Thiếu cách xưng hô của người nhắc lại lời hứa với người nghe.',
+  missing_message_address: 'Thiếu cách xưng hô của người gửi tin hôm trước với người nhận.',
+  invalid_bond: 'Kiểm tra mã hai người và quan hệ trùng.',
+  unknown_site: 'Địa điểm áp dụng luật chưa có trong danh sách.',
+  extra_forbidden: 'Trường này không được phép.',
+  string_pattern_mismatch: 'Kiểm tra mã định danh hoặc ký tự đặc biệt.',
+  string_too_short: 'Không được để trống.',
+  string_too_long: 'Tối đa 80 ký tự.',
+  date_range: 'Chọn năm từ 1900 đến 9900.',
+  int_type: 'Hãy nhập số nguyên.',
+  key_reused: 'Mã này đã dùng cho một bản khác. Đóng trình tạo rồi mở lại.',
+}
+
+const fields: Record<string, string> = {
+  people: 'Cư dân',
+  places: 'Địa điểm',
+  bonds: 'Quan hệ',
+  boards: 'Bảng ca',
+  name: 'Tên',
+  start_date: 'Ngày đầu',
+  seed: 'Hạt giống',
+  meal_price: 'Giá phần ăn',
+  meals: 'Phần ăn mỗi ngày',
+  walk: 'Phút đi bộ',
+  age: 'Tuổi',
+  job: 'Công việc',
+  goal: 'Mục tiêu',
+  outfit: 'Trang phục',
+  uniform: 'Đồng phục',
+  start: 'Vào ca từ 08:00 đến 16:00',
+  finish: 'Tan ca từ 10:00 đến 20:00',
+  wage: 'Tiền công',
+  cash: 'Tiền ban đầu',
+  exchange: 'Đổi ca',
+  day: 'Ngày đổi ca',
+  reason: 'Lý do',
+  own: 'Xưng',
+  other: 'Gọi',
+  report: 'Lời kể',
+  prior_message: 'Tin nhắn hôm trước',
+  amount: 'Số tiền',
+  priority: 'Mức ưu tiên',
+}
+
+type Issue = {
+  loc: (number | string)[]
+  type: string
+  msg: string
+  ctx?: { ge?: number; le?: number }
+}
+export function explain(detail: string | Issue[], draft?: Package) {
+  const issue = Array.isArray(detail) ? detail[0] : undefined
+  const [code, id] =
+    issue?.type === 'value_error'
+      ? issue.msg.replace('Value error, ', '').split(' ')
+      : [issue?.type ?? String(detail)]
+  const parts = issue?.loc.slice(2) ?? []
+  const who = draft?.people.find((p) => p.id === id)?.name
+  const path = parts
+    .map((k) => (typeof k === 'number' ? String(k + 1) : Object.hasOwn(fields, k) ? fields[k] : k))
+    .join(' · ')
+  const message =
+    issue?.ctx?.ge != null
+      ? 'Tối thiểu ' + issue.ctx.ge + '.'
+      : issue?.ctx?.le != null
+        ? 'Tối đa ' + issue.ctx.le + '.'
+        : Object.hasOwn(messages, code)
+          ? messages[code]
+          : 'Kiểm tra lại dữ liệu và giới hạn cho phép.'
+  return [who, path, message].filter(Boolean).join(' · ')
+}

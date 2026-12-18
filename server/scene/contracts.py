@@ -6,6 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 Person = Literal["resident_01", "resident_02", "resident_03", "customer_01"]
 Zone = Literal["counter_staff", "counter_customer", "kitchen", "outside", "remote"]
+Variant = Literal["standard", "entry", "obscured_entry", "blender", "battery"]
 
 
 class SceneCommand(BaseModel):
@@ -31,6 +32,9 @@ class Step(BaseModel):
         "move",
         "take_key",
         "put_away",
+        "set_address",
+        "remove_apron",
+        "wear_apron",
         "thought",
         "clarify",
         "unsupported",
@@ -42,6 +46,7 @@ class Step(BaseModel):
     body: str | None = None
     basis: str | None = None
     stop_if_called_by: Person | None = None
+    stop_if_seen: Person | None = None
 
 
 class Evidence(BaseModel):
@@ -54,6 +59,7 @@ class Evidence(BaseModel):
     address_term: str | None = None
     zone: Zone | None = None
     duration: int | None = None
+    outfit: str | None = None
 
 
 class Reaction(BaseModel):
@@ -85,6 +91,7 @@ class Resident(BaseModel):
     hands: str
     condition: str
     relationship: str
+    speech_terms: dict[Person, str] | None = None
     self_term: str | None = None
     address_term: str | None = None
     closeness: int | None = None
@@ -115,6 +122,7 @@ class Branch(BaseModel):
 
 
 class Scene(Branch):
+    variant: Variant
     clock: datetime
     elapsed: int
     actor: Person

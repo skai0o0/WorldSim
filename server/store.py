@@ -7,6 +7,8 @@ from fastapi import HTTPException
 from psycopg.types.json import Jsonb
 from sqlalchemy import text
 
+from .sessions import active, require
+
 STAGES = ("accept", "context", "route", "generate", "validate", "commit")
 
 
@@ -101,8 +103,13 @@ class Store:
         self.lock.close()
         self.engine.dispose()
 
+    def authorized(self, owner):
+        with self.engine.begin() as c:
+            return active(c, owner)
+
     def create(self, owner):
         with self.engine.begin() as c:
+            require(c, owner, writing=True)
             return one(
                 c,
                 """INSERT INTO conversations(id,owner) VALUES (:id,:owner)
@@ -113,6 +120,7 @@ class Store:
 
     def chats(self, owner):
         with self.engine.begin() as c:
+            require(c, owner)
             return (
                 run(
                     c,
@@ -127,6 +135,7 @@ class Store:
     def history(self, owner, cid):
         with self.engine.begin() as c:
             run(c, "SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
+            require(c, owner)
             result = one(
                 c,
                 """SELECT id,title,revision,updated_at FROM conversations
@@ -163,6 +172,7 @@ class Store:
             omitted.add("profile_id")
         fingerprint = sha256(command.model_dump_json(exclude=omitted).encode()).hexdigest()
         with self.engine.begin() as c:
+            require(c, owner, writing=True)
             chat = one(
                 c,
                 "SELECT revision FROM conversations WHERE id=:id AND owner=:owner FOR UPDATE",
@@ -224,14 +234,17 @@ class Store:
             add_stage(c, tid, 2)
             return tid, "running", True
 
-    def context(self, cid, tid):
+    def context(self, owner, cid, tid):
         with self.engine.begin() as c:
+            require(c, owner)
             rows = run(
                 c,
                 """SELECT m.id,m.role,m.content,count(*) OVER () AS total
                 FROM messages m JOIN turns t ON m.turn_id=t.id
-                WHERE m.conversation_id=:cid AND (t.status='completed' OR m.turn_id=:tid)
+                JOIN conversations c ON c.id=m.conversation_id
+                WHERE c.owner=:owner AND m.conversation_id=:cid AND (t.status='completed' OR m.turn_id=:tid)
                 ORDER BY m.position DESC LIMIT 25""",
+                owner=owner,
                 cid=cid,
                 tid=tid,
             ).all()
@@ -265,6 +278,7 @@ class Store:
 
     def commit(self, owner, cid, tid, answer):
         with self.engine.begin() as c:
+            authorized = active(c, owner, writing=True)
             chat = one(
                 c,
                 "SELECT revision FROM conversations WHERE id=:id AND owner=:owner FOR UPDATE",
@@ -280,6 +294,8 @@ class Store:
             )
             if turn["status"] != "running":
                 return turn["status"]
+            if not authorized:
+                return terminate(c, tid, "interrupted", "session_revoked")
             if chat["revision"] != turn["base_revision"]:
                 return terminate(c, tid, "failed", "stale_revision")
             mid = add_message(c, cid, tid, "assistant", answer)
@@ -301,6 +317,8 @@ class Store:
 
     def end(self, owner, tid, status, reason, metrics=None):
         with self.engine.begin() as c:
+            if status == "cancelled":
+                require(c, owner, writing=True)
             row = one(
                 c,
                 """SELECT t.status FROM turns t JOIN conversations c ON c.id=t.conversation_id
@@ -315,6 +333,7 @@ class Store:
     def trace(self, owner, tid):
         with self.engine.begin() as c:
             run(c, "SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
+            require(c, owner)
             row = one(
                 c,
                 """SELECT t.id AS turn_id,t.status,t.error,t.base_revision,t.profile,

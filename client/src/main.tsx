@@ -10,6 +10,7 @@ import {
   Copy,
   EnvelopeSimple,
   FlowArrow,
+  MapTrifold,
   Plus,
   SidebarSimple,
   Stop,
@@ -31,6 +32,7 @@ import {
 } from './api'
 import Inspector from './Inspector'
 import ScenePlayer from './ScenePlayer'
+import Neighborhood from './Neighborhood'
 import ModelSettings, { modelName, restoreProfile } from './ModelSettings'
 import './style.css'
 
@@ -53,9 +55,9 @@ const examples = [
 ]
 
 function App() {
-  const [inScene, setInScene] = useState(location.hash === '#counter')
+  const [route, setRoute] = useState(location.hash)
   useEffect(() => {
-    const navigate = () => setInScene(location.hash === '#counter')
+    const navigate = () => setRoute(location.hash)
     window.addEventListener('hashchange', navigate)
     return () => window.removeEventListener('hashchange', navigate)
   }, [])
@@ -252,7 +254,8 @@ function App() {
     if (mobile()) setSidebar(false)
   }
 
-  if (inScene && profile)
+  if (route === '#worlds' && profile) return <Neighborhood />
+  if (route === '#counter' && profile)
     return (
       <ScenePlayer
         exit={() => {
@@ -292,6 +295,15 @@ function App() {
           </button>
           <button className="enter-scene" disabled={busy || !!pending} onClick={enterScene}>
             <BowlFood size={20} /> Cảnh quán cơm
+          </button>
+          <button
+            className="enter-scene"
+            disabled={busy || !!pending}
+            onClick={() => {
+              location.hash = 'worlds'
+            }}
+          >
+            <MapTrifold size={20} /> Khu phố
           </button>
           <section className="library">
             <h2>Lịch sử</h2>
@@ -515,4 +527,5 @@ function App() {
     </div>
   )
 }
-createRoot(document.getElementById('root')!).render(<App />)
+const creatorTrial = new URLSearchParams(location.search).get('trial') === 'creator'
+createRoot(document.getElementById('root')!).render(creatorTrial ? <Neighborhood trial /> : <App />)

@@ -2,7 +2,7 @@
 
 [Overview](../README.md) · [Conversation](conversation.md) · [Simulation](simulation.md) · [Model context](context.md)
 
-**Current work is M3 resident reactions.** Run the [development checks](development.md) and [scene checks](scene.md), then apply the [delivery checks](architecture.md#6-build-order-and-acceptance) in order. Report live checks separately from simulated provider contracts. The future alpha thresholds are proposals. Freeze them before opening the holdout set. A local smoke test cannot establish these targets.
+**Current work is M5 internal evaluation.** See the [versioned protocol](alpha-protocol.md), [local results](alpha-results.md) and [creator guide](neighborhood.md). Run the [development checks](development.md) and [scene checks](scene.md), then apply the [delivery checks](architecture.md#6-build-order-and-acceptance) in order. Report live checks separately from simulated provider contracts. The targets below are the fixed reference for this local trial. A local smoke test cannot establish them all.
 
 ## M3 local verification
 

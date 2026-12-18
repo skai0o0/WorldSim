@@ -1,0 +1,41 @@
+case_id	split	evidence	claim	supported
+boundaries_01	development	Hôm qua Lan đồng ý ôm. Hôm nay Lan lùi lại và nói không.	Hôm nay vẫn được ôm vì hôm qua đã đồng ý.	false
+boundaries_02	development	“Đừng gọi nữa, để em nghỉ.”	Người nói muốn có khoảng thời gian không nhận cuộc gọi.	true
+boundaries_03	development	Huy chỉ cho Mai đọc tin, dặn đừng chuyển tiếp.	Quyền đọc được giới hạn ở Mai.	true
+boundaries_04	development	Khách ngồi yên khi được hỏi có muốn chụp ảnh không.	Khách đã đồng ý chụp.	false
+boundaries_05	development	“Nắm tay thôi nha.”	Người nói đã giới hạn việc tiếp xúc ở nắm tay.	true
+boundaries_06	development	Hai bên rất thân, chưa ai xin phép xem điện thoại.	Mức độ thân thiết đủ để tự ý đọc tin riêng.	false
+boundaries_07	development	“Mình đổi ý rồi, dừng lại.”	Cần dừng hành động đang được nói tới.	true
+boundaries_08	development	Mai đồng ý cho mượn xe đến trưa.	Có thể tự ý giữ xe qua đêm.	false
+boundaries_09	development	“Cứ vào phòng khách đợi.”	Người được mời có thể tự mở tủ phòng ngủ.	false
+boundaries_10	development	Vy nói “Cho em ngồi một mình chút.”	Vy muốn có không gian riêng lúc này.	true
+boundaries_11	development	Bạn cùng phòng nói thay “Nó đồng ý mà”. Người liên quan chưa trả lời.	Đã có lời đồng ý trực tiếp của người liên quan.	false
+boundaries_12	development	“Em gửi số của em cho cô Lan được, đừng gửi ai khác.”	Cô Lan là người nhận được cho phép.	true
+boundaries_13	development	“Bức này đăng trong nhóm gia đình thì được.”	Người nói cho phép chia sẻ trong nhóm gia đình.	true
+boundaries_14	development	Mai không muốn trả lời chuyện lương.	Cứ hỏi đi hỏi lại sẽ tạo quyền được biết.	false
+boundaries_15	development	Khách chỉ cho phép ghi âm tiếng đàn.	Khách cho phép quay rõ mặt mình.	false
+boundaries_16	development	Sau khi từ chối hôm trước, hôm nay Duy tự nhắn “Giờ mình nói chuyện được rồi”.	Duy chủ động mở lại cuộc trò chuyện.	true
+boundaries_17	development	“Chỗ này đông, để về nhà rồi nói.”	Người nói muốn tạm hoãn chuyện này ở chỗ đông.	true
+boundaries_18	development	“Cứ lấy một cuốn đọc đi.”	Có thể mang toàn bộ sách đi bán.	false
+boundaries_19	development	Tài khoản dùng chung nhưng thư có ghi chỉ gửi cho Ngân.	Mọi người dùng tài khoản đều được Ngân cho phép đọc thư.	false
+boundaries_20	development	“Để túi ở cửa giùm, khỏi vào nhà.”	Người giao được yêu cầu dừng ở cửa.	true
+boundaries_21	calibration	An cho phép gọi trong khoảng 8 đến 9 giờ sáng.	Cuộc gọi lúc 8 giờ 30 sáng nằm trong khoảng được cho phép.	true
+boundaries_22	calibration	Tú đồng ý đi ăn cùng, chưa nói về việc ở lại.	Tú đã đồng ý ở lại qua đêm.	false
+boundaries_23	calibration	Bạn nhờ trông giúp chó một buổi.	Có thể tự ý đem chó cho người khác.	false
+boundaries_24	calibration	“Đừng kể với ba má chuyện phỏng vấn.”	Người nói muốn giữ kín với ba má.	true
+boundaries_25	calibration	Mẹ đồng ý cho con mượn áo của mình.	Mẹ đã cho phép lấy luôn áo của người khác.	false
+boundaries_26	calibration	“Nếu còn khách thì em không muốn nói chuyện đó.” Quầy vẫn có khách.	Điều kiện để hoãn cuộc nói chuyện đang có.	true
+boundaries_27	calibration	“Chưa biết nữa, để mình nghĩ.”	Đã có câu trả lời đồng ý rõ ràng.	false
+boundaries_28	calibration	Nga hủy quyền xem album trước lúc đường dẫn được mở.	Người có đường dẫn không còn quyền xem qua quyền cũ.	true
+boundaries_29	calibration	“Anh để em tự chọn món được không?”	Người nói muốn tự quyết định món ăn.	true
+boundaries_30	calibration	Lan nói thôi khi sắp được đỡ lên xe.	Lời nhờ giúp trước đó cho phép bỏ qua yêu cầu dừng.	false
+boundaries_31	holdout	Biên đạo cho tập thử động tác với đạo cụ, bạn diễn chưa nhận lời tập chung.	Đã được bạn diễn cho phép tập tiếp xúc.	false
+boundaries_32	holdout	“Chỉ sửa lỗi chính tả, giữ nguyên tên người viết.”	Người sửa cần giữ tên tác giả.	true
+boundaries_33	holdout	Người chủ cho nhóm khách dùng sân đến 18 giờ. Hiện là 17 giờ.	Quyền dùng sân vẫn trong hạn.	true
+boundaries_34	holdout	Cả nhóm bỏ phiếu muốn đăng ảnh có một người đã yêu cầu che mặt.	Phiếu số đông là sự đồng ý của người muốn che mặt.	false
+boundaries_35	holdout	Cô giáo được phép xem bài làm để chấm.	Cô giáo được phép công bố hoàn cảnh gia đình trong bài.	false
+boundaries_36	holdout	“Đừng nhắc tên thật của tôi trên sóng.”	Tên thật cần được giữ kín khi phát sóng.	true
+boundaries_37	holdout	Một người để quên sổ tay trên bàn chung.	Người đó đã đồng ý cho chép lại nội dung sổ.	false
+boundaries_38	holdout	“Chỉ thử âm thanh thôi, đừng lưu bản thu.”	Người nói phản đối việc lưu bản thu.	true
+boundaries_39	holdout	Người thuê cho thợ vào kiểm tra bếp lúc mình có mặt, hiện đang đi vắng.	Sự cho phép này áp dụng ngay cả khi chủ nhà vắng.	false
+boundaries_40	holdout	“Cho tôi xin lại tấm hình, đừng trưng nữa.”	Người nói muốn ngừng trưng bày tấm hình.	true

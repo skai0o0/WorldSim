@@ -1,6 +1,4 @@
 import asyncio
-import hashlib
-import secrets
 from contextlib import asynccontextmanager
 from uuid import UUID
 
@@ -13,9 +11,11 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from .config import ROOT, Settings, database_url
 from .contracts import Chat, Command, History, Profile, Receipt, Snapshot, Trace
 from .inference import generate
+from .life.api import life_router
 from .profiles import load_routes
 from .runtime import Runtime
 from .scene.api import scene_router
+from .sessions import active, identity, issue
 from .store import Store
 
 COOKIE = "worldsim_session"
@@ -25,7 +25,7 @@ def owner(request: Request):
     value = request.cookies.get(COOKIE)
     if not value:
         raise HTTPException(401, "session_required")
-    return hashlib.sha256(value.encode()).hexdigest()
+    return identity(value)
 
 
 def create_app(settings=None, url=None, generator=generate):
@@ -46,6 +46,7 @@ def create_app(settings=None, url=None, generator=generate):
 
     app = FastAPI(title="WorldSim", lifespan=lifespan)
     app.include_router(scene_router(store.engine, owner, settings, generator))
+    app.include_router(life_router(store.engine, owner))
     app.add_middleware(
         TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1", "testserver"]
     )
@@ -67,10 +68,15 @@ def create_app(settings=None, url=None, generator=generate):
 
     @app.get("/api/profiles")
     def profiles(request: Request, response: Response) -> list[Profile]:
-        if not request.cookies.get(COOKIE):
+        token = request.cookies.get(COOKIE)
+        with store.engine.begin() as conn:
+            new_session = not token or not active(conn, identity(token))
+            if new_session:
+                token = issue(conn)
+        if new_session:
             response.set_cookie(
                 COOKIE,
-                secrets.token_urlsafe(32),
+                token,
                 httponly=True,
                 samesite="strict",
                 max_age=365 * 86400,

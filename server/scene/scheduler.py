@@ -3,7 +3,7 @@
 from ..inference import StreamError
 from .contracts import Evidence, Reaction
 from .reactions import PRIVATE, consider, order, queue_reaction
-from .seed import COUNTER, MAI, SAU, VY, words
+from .seed import COUNTER, HUY, MAI, SAU, VY, words
 from .writer import approved_line, packet, validate_line
 
 
@@ -16,8 +16,9 @@ def at_counter(state):
 
 
 def show_inbox(state, events):
-    if state["phone"]:
+    if state["phone"] and state.get("powered", True):
         for body in state.pop("inbox", []):
+            state["private_thread"] = True
             events.append(([VY], words("message", state["elapsed"], MAI, VY, body)))
 
 
@@ -93,13 +94,18 @@ def perform(state, item, events, history, writer):
         return
     reaction.outcome = "speech"
     state["floor_until"] = now + 3
-    state["last_listener"] = actor
     person["gaze"] = "Vy"
     cue = words("speech", now, actor, listener, body, person["zone"])
+    if state.get("variant") == "blender" and actor == SAU and 1 <= now <= 4:
+        room = [p for p in room if p != VY]
+        reaction.outcome = "masked"
+        events.append(([VY], Evidence(kind="noise", actor=VY, elapsed=now)))
+    if VY in room:
+        state["last_listener"] = actor
     events.append((room, cue))
     if actor == SAU and choice == "handoff":
         consider(state, room, cue, history, handoff=True)
-    if choice == "call_back":
+    if choice == "call_back" and listener in room:
         return actor
 
 
@@ -114,7 +120,30 @@ def advance(state, step, events, history, writer):
             break
         item = queue.pop(0)
         state["elapsed"] = now = item["at"]
-        if item["kind"] == "alert":
+        if item["kind"] == "power_loss":
+            state["powered"] = False
+            if state["phone"]:
+                events.append(
+                    ([VY], Evidence(kind="power_loss", actor=VY, elapsed=now))
+                )
+            if step.kind == "send":
+                return "power_loss"
+        elif item["kind"] == "entry":
+            state["residents"][HUY].update(
+                zone="counter_staff", activity="Xếp hộp cơm", gaze="Chồng hộp"
+            )
+            room = at_counter(state)
+            if state.get("variant") == "obscured_entry":
+                room = [p for p in room if p != VY]
+            events.append(
+                (
+                    room,
+                    Evidence(kind="move", actor=HUY, zone="counter_staff", elapsed=now),
+                )
+            )
+            if step.stop_if_seen == HUY and VY in room:
+                return "speech_paused"
+        elif item["kind"] == "alert":
             mai["activity"] = "Có thông báo trên điện thoại"
             events.append(([MAI], Evidence(kind="alert", actor=MAI, elapsed=now)))
         elif item["kind"] == "read":
@@ -126,13 +155,13 @@ def advance(state, step, events, history, writer):
             consider(state, [MAI], cue, history)
         elif item["kind"] == "inbound":
             state.setdefault("inbox", []).append(item["body"])
-            if not state["phone"]:
+            if not state["phone"] and state.get("powered", True):
                 events.append(([VY], Evidence(kind="alert", actor=VY, elapsed=now)))
             show_inbox(state, events)
         elif item["kind"] == "reaction":
             speaker = perform(state, item, events, history, writer)
             if speaker and speaker == step.stop_if_called_by:
-                return True
+                return "typing_paused"
         else:
             raise ValueError("Unknown scheduled event")
     state["elapsed"] = end

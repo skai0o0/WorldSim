@@ -46,14 +46,22 @@ const steps: Record<string, string> = {
   move: 'Di chuyển',
   take_key: 'Lấy chìa khóa',
   put_away: 'Cất điện thoại',
+  set_address: 'Chọn cách xưng hô',
+  remove_apron: 'Tháo tạp dề',
+  wear_apron: 'Đeo tạp dề',
   thought: 'Nghĩ thầm',
   clarify: 'Xác định người nhận',
   unsupported: 'Xác định hành động',
 }
 const problems: Record<string, string> = {
+  speech_paused: 'Vy thấy Huy bước ra nên dừng nói. Phần còn lại chưa ai nghe.',
+  power_loss: 'Điện thoại hết pin. Tin chưa gửi.',
   typing_paused: 'Cô Sáu gọi Vy. Vy dừng gõ theo lời bạn dặn. Tin chưa gửi.',
   ambiguous_target: 'Vy đang trả lời ai? Chọn người nhận để soạn lại câu này.',
   missing_key: 'Không thấy chìa khóa. Vy vẫn ở chỗ cũ.',
+  hands_busy: 'Cần rảnh hai tay. Vy vẫn đang cầm điện thoại.',
+  no_hook: 'Móc treo tạp dề ở sau quầy.',
+  apron_state: 'Kiểm tra lại xem Vy có đang đeo tạp dề không.',
   unsupported_action: 'Chưa xử lý được bước này. Dùng "…" cho lời nói và *…* cho hành động.',
   out_of_range: 'Người nghe không ở trong tầm nói chuyện của Vy.',
   already_there: 'Vy đang ở đó rồi.',
@@ -63,6 +71,8 @@ const problems: Record<string, string> = {
 }
 const interruption =
   '"Cô Sáu ơi, con đi đây."\n*Tôi nhắn cho chị Mai.* "Lát em gọi lại cho chị nhé!"\n*Nếu cô Sáu gọi thì tôi dừng gõ.*'
+const entry =
+  '"Cô Sáu ơi, chị Mai dặn… khoan chuyển."\n*Nếu thấy anh Huy bước ra thì tôi ngừng nói.*'
 const sample =
   '"Dạ không cô Sáu ơi, chị ấy ở lại nhà bạn chơi vài ngày."\n*Sau đó tôi rút điện thoại ra nhắn cho Chị Mai.*\n"Em đang đi đường, lát em gọi lại cho chị nhé! Cô Sáu vừa hỏi thăm chị, nào chị về nhớ ghé ủng hộ cô nha!"'
 const clock = (scene: Scene, elapsed: number) =>
@@ -77,9 +87,17 @@ function describe(e: Evidence) {
   const actions: Record<string, string> = {
     phone: 'Vy dùng điện thoại.',
     put_away: 'Vy cất điện thoại.',
+    set_address: 'Vy chọn xưng “' + e.self_term + '” với ' + target(e.target) + ' ở quầy.',
+    remove_apron: 'Vy treo tạp dề lên móc sau quầy.',
+    wear_apron: 'Vy đeo lại tạp dề xanh rêu.',
     wait: 'Vy đợi ' + e.duration + ' giây.',
-    move: 'Vy di chuyển đến ' + (e.zone ? zones[e.zone].toLowerCase() : '') + '.',
-    left: 'Vy rời quầy.',
+    move:
+      e.actor === 'resident_03'
+        ? 'Huy từ bếp bước ra quầy.'
+        : 'Vy di chuyển đến ' + (e.zone ? zones[e.zone].toLowerCase() : '') + '.',
+    left: target(e.actor) + ' rời quầy.',
+    power_loss: 'Màn hình điện thoại tắt ngấm.',
+    noise: 'Tiếng máy xay át tiếng người ở quầy.',
     alert: 'Điện thoại của ' + target(e.actor) + ' báo có tin mới.',
     nod:
       target(e.actor) +
@@ -154,6 +172,12 @@ function Cast({ scene }: { scene: Scene }) {
               <dd>{r.gaze}</dd>
               <dt>Với Vy</dt>
               <dd>{r.relationship}</dd>
+              {r.speech_terms &&
+                Object.entries(r.speech_terms).map(([id, term]) => (
+                  <dd key={id}>
+                    Ở quầy, xưng “{term}” với {target(id as Person)}
+                  </dd>
+                ))}
               {r.self_term && (
                 <>
                   <dt>Xưng hô</dt>
@@ -245,7 +269,8 @@ function Perspective({ scene }: { scene: Scene }) {
                 describe(item)
               )}
             </p>
-            {item.self_term && (
+            {item.outfit && <small>{item.outfit}</small>}
+            {item.self_term && item.address_term && (
               <small>
                 Xưng “{item.self_term}” · gọi “{item.address_term}”
               </small>
@@ -285,6 +310,7 @@ function Plans({ scene }: { scene: Scene }) {
                   </b>
                   <p>{item.body || item.source}</p>
                   {item.stop_if_called_by && <p>Dừng gõ nếu cô Sáu gọi Vy.</p>}
+                  {item.stop_if_seen && <p>Ngừng nói nếu thấy Huy bước ra.</p>}
                   <small>
                     {applied
                       ? stamp(applied.elapsed) + ' · Bản ' + applied.revision
@@ -411,11 +437,13 @@ export default function ScenePlayer({ exit }: { exit: () => void }) {
     setScene(data)
     localStorage.setItem('worldsim.scene', data.id)
   }
-  async function load(id?: string, draft = '') {
+  async function load(id?: string, draft = '', variant: Scene['variant'] = 'standard') {
     setBusy(true)
     setError('')
     try {
-      const data = id ? await api<Scene>('scenes/' + id) : await api<Scene>('scenes', {})
+      const data = id
+        ? await api<Scene>('scenes/' + id)
+        : await api<Scene>('scenes?variant=' + variant, {})
       remember(data)
       setText(draft)
       setRetry(undefined)
@@ -493,7 +521,8 @@ export default function ScenePlayer({ exit }: { exit: () => void }) {
     )
   const vy = scene.residents.find((r) => r.id === scene.actor)!
   const waiting = busy || current?.status === 'running'
-  const freshExample = scene.elapsed > 0 || scene.reactions.length > 0
+  const freshExample =
+    scene.elapsed > 0 || scene.reactions.length > 0 || scene.variant !== 'standard'
   const failedNow = scene.reactions.some(
     (r) =>
       r.status === 'failed' &&
@@ -549,6 +578,28 @@ export default function ScenePlayer({ exit }: { exit: () => void }) {
               <Plus />
               Phiên mới
             </button>
+            <select
+              aria-label="Thử tình huống mới"
+              disabled={waiting || !!retry}
+              value=""
+              onChange={(e) => {
+                const variant = e.target.value as Scene['variant']
+                if (variant)
+                  void load(
+                    undefined,
+                    variant === 'battery' ? sample : variant === 'blender' ? interruption : entry,
+                    variant,
+                  )
+              }}
+            >
+              <option value="" disabled>
+                Thử tình huống
+              </option>
+              <option value="entry">Thấy Huy bước ra</option>
+              <option value="obscured_entry">Khuất tầm nhìn</option>
+              <option value="blender">Tiếng máy xay</option>
+              <option value="battery">Máy hết pin</option>
+            </select>
             <span role="status">{waiting ? 'Đang xử lý…' : 'Đến lượt Vy'}</span>
           </div>
           <div className="scroll" ref={scroll}>

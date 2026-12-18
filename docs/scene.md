@@ -35,10 +35,23 @@ Repeat from a fresh branch after removing the final condition. Cô Sáu calls at
 | `*Tôi nhắn cho chị Mai.* "Em đang đi đường."` | Private dispatch. The statement alone never changes Vy's location |
 | `*Tôi nghĩ bụng "Lát nữa gọi chị."*` | A private thought. No transmitted speech or phone call |
 | `*Tôi cất điện thoại.*` | The phone leaves Vy's hand |
+| `*Tôi cất điện thoại.* *Tôi tháo tạp dề.*`, `*Tôi đeo lại tạp dề.*` | Vy needs free hands and the hook behind the counter. Earlier observations retain their own outfit. |
+| `*Tôi xưng cháu với cô Sáu.* "Dạ, cháu nghe."` | A private preference on Vy's card. The spoken form is observed only when actually used. It cannot change cô Sáu's own terms. The supported pairs are con or cháu with cô Sáu and em or tôi with Huy. |
 | `*Tôi vào bếp.*`, `*Tôi quay lại quầy.*`, `*Tôi ra ngoài.*` | Change zone. The kitchen and exterior are outside counter hearing range |
 | `*Tôi đợi 30 giây.*` | Advance the branch and process due events. Each wait allows 1 to 3,600 seconds |
 
-The [planner](../server/scene/planner.py) accepts straight or curly double quotes and one or two asterisks on each side of an action. It recognizes a limited Vietnamese vocabulary. It uses explicit addressees, vocatives, the current exchange and the sibling thread. Unsupported actions and unresolved recipients stop the plan. Phone calls, arbitrary new destinations, open-ended conditions and interruptions within a spoken sentence remain outside this version.
+The [planner](../server/scene/planner.py) accepts straight or curly double quotes and one or two asterisks on each side of an action. It recognizes a limited Vietnamese vocabulary. It uses explicit addressees, vocatives, the current exchange and the sibling thread. Unsupported actions and unresolved recipients stop the plan. Phone calls, arbitrary new destinations and open-ended conditions remain outside this version.
+
+After selecting Mai's thread, the next directly attached quote is a private message. A second quote without a new channel cue needs clarification. The guard survives a wait, private thought, retry or reload. For example, after a send, `*Tôi đợi 2 giây.* "Cô Sáu có hỏi chuyện đặt cọc không chị?"` advances the wait and leaves the question unsaid. Choose **Nhắn chị Mai** to prepare a private draft or explicitly address a listener at the counter. Putting away the phone ends that channel. A masked reply cannot change Vy's last perceived listener.
+
+**Thử tình huống** starts a fresh branch with an editable example. The `variant` query argument on scene creation defaults to `standard`.
+
+| Variant | Observable difference |
+|---|---|
+| `entry` | Huy has stepped into the kitchen after the opening exchange. He returns at +1. An ellipsis marks the pause between utterance fragments. With the condition `*Nếu thấy anh Huy bước ra thì tôi ngừng nói.*`, Vy sees him and stops. Remove the condition and he hears only the suffix. |
+| `obscured_entry` | The same arrival occurs out of Vy's sight. Her condition never fires. Only “khoan chuyển.” reaches Huy from the new line. |
+| `blender` | Noise masks cô Sáu's words for Vy between +1 and +4. Huy may hear them. Vy does not cancel the send based on a masked call. |
+| `battery` | The phone loses power at +24, before any dispatch at that instant. Earlier utterances persist and the plan retains the unsent text. |
 
 The [executor](../server/scene/engine.py) uses fixed demo timings. Speech is an instantaneous event, phone handling takes one second, composing and sending takes 23 seconds, and a zone change takes five. Each send from Vy schedules a notification after one second and a read after 16 seconds. Typing in the browser, reloading and viewing a card never move the clock. Statements remain attributed reports. The simulation makes no claim about Vy's intent to deceive.
 
