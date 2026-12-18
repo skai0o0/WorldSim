@@ -23,8 +23,15 @@ if (-not (Test-Path (Join-Path $data 'PG_VERSION'))) {
 }
 & $ctl status -D $data | Out-Null
 if ($LASTEXITCODE -ne 0) {
-    & $ctl start -D $data -w -l (Join-Path $dir 'postgres.log') -o '-p 55487 -h 127.0.0.1'
-    if ($LASTEXITCODE -ne 0) { throw 'Database startup failed' }
+    # Give PostgreSQL its own console so closing a login prompt cannot interrupt a commit.
+    $log = Join-Path $dir 'postgres.log'
+    $startup = Start-Process -FilePath $ctl -WindowStyle Hidden -PassThru -ArgumentList @(
+        'start', '-D', ('"{0}"' -f $data), '-w', '-l', ('"{0}"' -f $log),
+        '-o', '"-p 55487 -h 127.0.0.1"'
+    )
+    # Wait only for pg_ctl's readiness result. The database must outlive this launcher.
+    $startup.WaitForExit()
+    if ($startup.ExitCode -ne 0) { throw 'Database startup failed. Check .local/postgres.log' }
 }
 $prior = $env:PGPASSWORD
 try {

@@ -99,6 +99,8 @@ Start M2 with 30 hand-authored cases. Before the M5 review, expand to 240 indepe
 
 Use sets of acceptable actions where multiple answers fit. Measure calibration only on verifiable labels. Track both error and abstention rates. Permit escalation for uncertainty. Include retries and fallbacks in costs.
 
+The [decision experiment](alpha-protocol.md#decision-packets-and-local-order-checks) keeps action selection separate from evidence classification. It reserves 132 first-order cases for the future paired comparison. Report order changes on the development and calibration samples separately.
+
 ### Blind Vietnamese review
 
 Use 60 held-out scenes with three independent Vietnamese readers, at least two familiar with the local setting. Randomize order and hide sources. Read in context and score naturalness, role, relationship, implication and fidelity from 1 to 5. Record awkward phrases and reasons. Adjudicate disagreements of at least two points.

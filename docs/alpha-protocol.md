@@ -42,13 +42,31 @@ Run the [offline review](../scripts/alpha_review.py) with only the files actuall
 
 The review index maps each disputed dimension to the item shown to each individual reader. Use the item numbers to review their original notes privately. Keep the pre-adjudication counts alongside the final determination. The output omits raw notes. Creator reports and observed reader thresholds require independent confirmation.
 
+### Decision packets and local order checks
+
+The [decision set](../examples/decisions) uses 168 new fictional situations. The older 240 Boolean judgments remain a separate evidence test. Each of six topics has three development cases, three calibration cases and 22 held-out cases. Each speaker receives a first-person cue, three possible actions and an option to abstain. In 45 situations two different actions are acceptable. The labels are project-authored and still need independent review.
+
+Run these commands from the repository root. Only the two pilot commands make inference calls. They require the owner's loopback model and hosted providers disabled.
+
+```powershell
+./.venv/Scripts/python.exe -m scripts.decision_trial prepare
+./.venv/Scripts/python.exe -m scripts.decision_trial pilot --contract original
+./.venv/Scripts/python.exe -m scripts.decision_trial pilot --contract explicit
+```
+
+The [builder](../scripts/decision_trial.py) assigns opaque letters by sorting hashes of each cue and action. It writes a separate `rubric.json` and `packets.json` under `.local/decision-trial/<round>`. The round is the canonical digest of the entire rubric including the ordered packet hashes. Existing mismatched files stop preparation. Use the rubric from that round for `--routes`. Send only the selected packet through `Packet.chat()` or `Packet.decision(model)`. Both carry the same role, evidence, task and ordered meanings. The TSV columns, case IDs, splits and keys stay with the evaluator. Treat all listed actions as proposals for an offline exercise. Never apply them as world events.
+
+Each pilot runs the six orders of the three actions with their IDs unchanged and abstention last. This gives 216 sequential attempts across 36 situations. The 132 holdout cases remain unused in the pilot. The original request describes the JSON shape. The explicit request lists the four legal outputs. Both use the same strict parser. Invalid answers, abstentions and outages remain in the denominator. Fluctuation across orders can include sampling variability. Six attempts on one situation do not establish six independent results.
+
+Each run saves a new private JSONL log without prompts, drafts or credentials. To review one run use `./.venv/Scripts/python.exe -m scripts.decision_trial review --log <path-to-log>`. The reviewer checks that the expected set of ordered packets occurred exactly once and rejects mixed contracts. Record original-order acceptance, acceptance under every ordering, action changes, schema failures, timing and billing coverage. Local order checks cannot serve as either arm of the paired cost experiment.
+
 ### Paired routing evidence
 
 The [comparison tool](../scripts/compare_routes.py) consumes redacted JSON from a controlled experiment. Freeze the accepted actions before collecting the results. A single Boolean evidence classification or a reader score cannot substitute for a decision experiment.
 
 | Input | Fields |
 |---|---|
-| Rubric | Array of `case_id`, `topic`, `split`, `packet_hash`, and an `acceptable` array of allowed action IDs. Use `development`, `calibration` or `holdout`. |
+| Rubric | Array of `case_id`, `topic`, `split`, `packet_hash`, offered action IDs in `options` and accepted IDs in `acceptable`. Use `development`, `calibration` or `holdout`. Earlier rubrics without `options` can still be read. |
 | Each arm | `policy` of `all_qwen` or `routed`, `evidence` of `measured` or `fixture`, `settings_hash` and a `rows` array |
 | Per case | `case_id`, `packet_hash`, total `ms`, final validated `action` or null, and every attempted model call in an ordered `calls` array |
 | Per call | `requested` and `reported` model IDs, `status` of `ok`, `invalid`, `abstain` or `outage`, `cost_usd` and `billing` of `provider`, `invoice` or `unknown`. Use null for unavailable model IDs and prices. The requested ID is required. |
@@ -56,5 +74,7 @@ The [comparison tool](../scripts/compare_routes.py) consumes redacted JSON from 
 Use lowercase hex SHA-256 over canonical UTF-8 JSON with sorted keys and compact separators. Hash the identical authorized evidence, role, task and ordered action meanings per case. Separately hash the common experiment configuration, including model versions, sampling, retry limits and concurrency. Leave routing policy outside that shared hash. Keep results, reference labels, identifying information and credentials outside the input packets. The hashes check agreement between supplied records. Review original provenance separately.
 
 The tool rejects duplicate or mismatched cases. It includes failed attempts and escalations in spending. Unresolved actions count against the full denominator. The fivefold comparison uses total spend for the identical set. The report also shows spend per thousand acceptable actions. Unknown billing, missing reported identities, synthetic data and a zero-cost baseline cannot establish savings. Only the holdout is used for the review decision.
+
+Keep one primary order per situation. Repeating an identical packet under another ID invalidates the sample. A call selecting `uncertain` has status `abstain` and no action. A later escalation counts as another attempt. A missing accepted baseline or a holdout with only the same reported model leaves the comparison unverified. Check `gaps` and `holdout_topics` separately from the descriptive totals over all splits. Compare the provider records to the declared model IDs, settings and paid amounts before interpreting a result. An ID alone cannot verify the weights served.
 
 Paired loss in percentage points equals 100 times baseline-only successes minus routed-only successes, divided by the case count. As a conservative sample-size diagnostic, the upper Wilson endpoint for the baseline-only proportion ignores all gains. It assumes independent cases. Even zero losses in 60 cases cannot resolve three points with this check. Expand the holdout when inconclusive. A result flagged for measurement review still needs verification of costs, model versions and independence.

@@ -4,6 +4,33 @@
 
 **Scope.** This is the local M4 and M5 engineering trial. The week, month, creator editor, private counter and replay paths ran on this workstation. Reader scores, an independent creator session and a comparative routing cost remain open. These results do not establish readiness for public release.
 
+## Action selection and option order
+
+The [order check](alpha-protocol.md#decision-packets-and-local-order-checks) used the local Gemma route described below, thinking off, 64 output tokens, no retries and no world writes. Round `68bb11f503dcf7b50e993f725e22f9877a955b3aa05ecd4aab2c376c8921e332` freezes 168 packets. Only the 18 development and 18 calibration cases were sent to the model. Each appeared under the same six permutations in both runs. Recomputing the metrics used the stored redacted logs.
+
+| Measure | Original JSON instruction | Four explicit JSON forms |
+|---|---:|---:|
+| Valid choices | 53/216 | 216/216 |
+| Accepted choices including failures in the denominator | 52/216 | 215/216 |
+| Accepted in primary order | 7/36 | 36/36 |
+| Accepted under all six orders | 0/36 | 35/36 |
+| Cases with more than one distinct valid action observed | 3/36 | 6/36 |
+| Median / p95 / maximum call time, ms | 630 / 734 / 1,180 | 600 / 656 / 894 |
+| Total reported tokens | 38,327 | 40,104 |
+| Provider price records | 0/216 | 0/216 |
+
+The parser stayed fixed. The original instruction had 163 invalid responses. One valid choice counted a tentative offer as five million đồng on hand. With the explicit forms, one order led the model to message both contacts named An. The authorized choices were to clarify or wait. Changing actions across orders can be acceptable when more than one choice fits. These observations mix order effects and sampling variability.
+
+The experiment exposed a separate issue in the rule-based planner. A compound call could start dialing before detecting that a second recipient was unsupported. The [counter regression](scene.md#calling-mai) now requires clarification before the first contact. Neither experimental model choice was executed. The demo still uses a fixed cast.
+
+The endpoint listed two Gemma IDs. It did not list Qwen. These measurements establish neither a routing cost ratio nor a paired quality difference. With 132 independent holdout cases, zero baseline-only wins would give a conservative upper loss of 2.83 points. One such win would give 4.17 points. These are sample-size calculations only. The new rubric has no independent adjudication.
+
+### Local recovery and browser checks
+
+A closed Windows prompt interrupted the PostgreSQL process. The first full suite lost its database connection. The [launcher](development.md#check-that-postgresql-survives-the-launch-terminal) now starts the database in a separate hidden console. After recovery, a read-only replay verified 443 checkpoints across 50 existing local worlds and 393 simulated days with zero inference calls. No active turns remained. This verifies committed world state only.
+
+All seven browser scripts passed after reloading the updated API. The counter held a compound call at zero elapsed seconds, preserved the draft after reload and still handled the standard +24 and +54 second timeline. Both Gemma aliases returned the same reported model ID. The browser exercise of the creator and reader forms used synthetic responses.
+
 ## Follow-up on calls and workplace access
 
 The local follow-up used schema `0005_sessions`, engine `life_v3`, the original seed packages and the same loopback Gemma service. To repeat the new checks run `node client/tests/calls.mjs` and `node client/tests/worlds.mjs` after rebuilding. Use fictional local sessions.

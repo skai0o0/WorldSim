@@ -49,6 +49,35 @@ def seen(events, viewer):
     return [e for audience, e in events if viewer in audience]
 
 
+@pytest.mark.parametrize(
+    "action",
+    [
+        "Tôi gọi cho chị Mai và anh Huy.",
+        "Tôi gọi cho chị Mai, An.",
+        "Tôi nhắn tin cho chị Mai và cô Sáu.",
+        "Tôi nói với cô Sáu, anh Huy và chị Mai.",
+    ],
+)
+def test_recipient_list_blocks_before_any_contact(action):
+    state = initial_state()
+    value = f'*{action}* "Chuyện riêng."'
+    steps = plan(value, state)
+    assert steps[0].kind == "clarify" and steps[0].basis == "recipient_list"
+    events, packets, history, stop = play(state, value)
+    assert stop == "ambiguous_target" and not events and not packets and not history
+    assert state == initial_state()
+
+
+def test_recipient_list_preserves_distinct_steps():
+    state = initial_state()
+    events, _, _, stop = play(state, "*Tôi đợi 2 giây rồi gọi chị Mai và Huy.*")
+    assert stop == "ambiguous_target" and state["elapsed"] == 2
+    assert not seen(events, MAI)
+    events, _, _, stop = play(state, "*Tôi gọi chị Mai và đợi 3 giây.*")
+    assert not stop and state["elapsed"] == 9
+    assert len([e for e in seen(events, MAI) if e.kind == "ring"]) == 1
+
+
 @pytest.mark.parametrize("speaker", [False, True])
 def test_two_sides_of_a_voice_call_and_no_contact_leak(speaker):
     state = initial_state()

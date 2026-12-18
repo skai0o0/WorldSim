@@ -452,13 +452,21 @@ function StopNotice({
   fill: (s: string) => void
   inspect: () => void
 }) {
-  const body = turn.plan[turn.cursor]?.body
+  const pending = turn.plan[turn.cursor]
+  const body = pending?.body
+  const recipientList = pending?.basis === 'recipient_list'
   return (
     <div className="stop-notice" role="status">
       <div>
-        <b>Dừng ở bước {turn.cursor + 1}.</b> {problems[turn.reason ?? ''] ?? 'Lượt bị gián đoạn.'}{' '}
+        <b>Dừng ở bước {turn.cursor + 1}.</b>{' '}
+        {recipientList
+          ? 'Chưa rõ người nhận. Hãy ghi riêng từng người cùng hành động tương ứng.'
+          : (problems[turn.reason ?? ''] ?? 'Lượt bị gián đoạn.')}{' '}
         <button onClick={inspect}>Xem kế hoạch</button>
       </div>
+      {recipientList && turn.cursor === 0 && (
+        <button onClick={() => fill(turn.command)}>Sửa người nhận</button>
+      )}
       {turn.status === 'clarify' && body && (
         <div className="targets">
           {['cô Sáu', 'anh Huy', 'chị Mai'].map((name, i) => (

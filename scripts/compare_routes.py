@@ -2,6 +2,7 @@
 
 import json
 import math
+import re
 from collections import Counter
 from decimal import Decimal
 from typing import Annotated, Literal
@@ -23,6 +24,7 @@ class Case(Record):
     split: Literal["development", "calibration", "holdout"]
     packet_hash: Hash
     acceptable: list[Key] = Field(min_length=1)
+    options: list[Key] | None = Field(default=None, min_length=2)
 
 
 class Call(Record):
@@ -101,39 +103,65 @@ def upper_loss(lost, n):
     ) / (1 + z * z / n)
 
 
+def is_qwen(model):
+    # Match the model component, not the organization or a partial word.
+    return bool(
+        re.match(r"^qwen(?:\d|[-_.:]|$)", model.rsplit("/", 1)[-1], re.IGNORECASE)
+    )
+
+
 def compare(cases, direct, routed):
     ref, a, b = index(cases), index(direct.rows), index(routed.rows)
     if direct.policy != "all_qwen" or routed.policy != "routed":
         raise ValueError("Expected baseline followed by routed arm")
     if ref.keys() != a.keys() or ref.keys() != b.keys():
         raise ValueError("Different case sets")
+    if len({r.packet_hash for r in cases}) != len(ref):
+        raise ValueError("Repeated packet in the paired sample")
     if (
         direct.settings_hash != routed.settings_hash
         or direct.evidence != routed.evidence
     ):
         raise ValueError("Different evaluation settings")
     for key, case in ref.items():
+        if (
+            len(set(case.acceptable)) != len(case.acceptable)
+            or "uncertain" in case.acceptable
+        ):
+            raise ValueError("Invalid acceptable actions")
+        if case.options is not None and (
+            len(set(case.options)) != len(case.options)
+            or "uncertain" in case.options
+            or not set(case.acceptable) <= set(case.options)
+        ):
+            raise ValueError("Invalid action set")
         for row in (a[key], b[key]):
             if row.packet_hash != case.packet_hash:
                 raise ValueError("Mismatched authorized packet")
             if (row.calls[-1].status == "ok") != (row.action is not None):
                 raise ValueError("The final attempt and action disagree")
+            if row.action == "uncertain" or (
+                row.action is not None
+                and case.options is not None
+                and row.action not in case.options
+            ):
+                raise ValueError("Action outside the offered choices")
             if any((c.cost_usd is None) != (c.billing == "unknown") for c in row.calls):
                 raise ValueError("Missing price or billing provenance")
     base = [call for row in a.values() for call in row.calls]
     models = {c.reported for c in base if c.reported}
     requested = {c.requested for c in base}
-    if any("qwen" not in name.lower() for name in models | {c.requested for c in base}):
+    if not all(is_qwen(name) for name in models | requested):
         raise ValueError("Baseline requires Qwen")
     if len(models) > 1 or len(requested) > 1:
         raise ValueError("Mixed Qwen baselines")
     for row in b.values():
         for call in row.calls:
-            if "qwen" in call.requested.lower() and call.requested not in requested:
+            if is_qwen(call.requested) and call.requested not in requested:
                 raise ValueError("Different requested Qwen model")
             if (
                 call.reported
-                and ("qwen" in call.reported.lower() or call.requested in requested)
+                and (is_qwen(call.reported) or call.requested in requested)
                 and call.reported not in models
                 and models
             ):
@@ -165,31 +193,55 @@ def compare(cases, direct, routed):
     }
     holdout = splits.get("holdout")
     result = "unverified"
-    if (
-        holdout
-        and direct.evidence == "measured"
-        and holdout["fivefold_observed"] is not None
-    ):
-        named = all(
-            "unknown" not in holdout[arm]["reported"] for arm in ("all_qwen", "routed")
-        )
-        if named:
-            if (
-                not holdout["fivefold_observed"]
-                or not holdout["within_three_points_observed"]
-            ):
-                result = "missed"
-            elif upper_loss(holdout["lost"], holdout["n"]) > 0.03:
-                result = "inconclusive"
-            else:
-                result = "review_measurements"
+    gaps = []
+    if direct.evidence != "measured":
+        gaps.append("fixture")
+    if not holdout:
+        gaps.append("missing_holdout")
+    else:
+        if holdout["fivefold_observed"] is None:
+            gaps.append("missing_prices_or_zero_baseline")
+        if any("unknown" in holdout[arm]["reported"] for arm in ("all_qwen", "routed")):
+            gaps.append("missing_model")
+        if not holdout["all_qwen"]["accepted"]:
+            gaps.append("no_accepted_baseline")
+        # A different alias for the same server is not a routing experiment.
+        if not any(
+            call.reported
+            and call.reported not in models
+            and call.requested not in requested
+            for key, case in ref.items()
+            if case.split == "holdout"
+            for call in b[key].calls
+        ):
+            gaps.append("no_distinct_routed_model")
+    if holdout and not gaps:
+        if (
+            not holdout["fivefold_observed"]
+            or not holdout["within_three_points_observed"]
+        ):
+            result = "missed"
+        elif (
+            not holdout["routed"]["accepted"]
+            or upper_loss(holdout["lost"], holdout["n"]) > 0.03
+        ):
+            result = "inconclusive"
+        else:
+            result = "review_measurements"
     return {
         "holdout": result,
+        "gaps": gaps,
         "evidence": direct.evidence,
         "splits": splits,
         "topics": {
             t: measure([k for k, r in ref.items() if r.topic == t])
             for t in sorted({r.topic for r in cases})
+        },
+        "holdout_topics": {
+            t: measure(
+                [k for k, r in ref.items() if r.split == "holdout" and r.topic == t]
+            )
+            for t in sorted({r.topic for r in cases if r.split == "holdout"})
         },
     }
 

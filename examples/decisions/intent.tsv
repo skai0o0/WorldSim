@@ -1,0 +1,29 @@
+case_id	split	role	evidence	a	b	c	acceptable
+intent_wait	development	Vy	“Lát em gọi lại.” Tôi mới nói xong, tay còn đang rửa bát.	Bấm gọi ngay	Tiếp tục rửa bát	Ghi đã nói chuyện qua điện thoại	b
+intent_draft	development	Tâm	Tôi muốn viết sẵn tin xin nghỉ, chưa định gửi.	Gửi luôn	Đăng lên nhóm	Lưu bản nháp	c
+intent_two	development	Ngọc	Có hai người cùng tên An trong danh bạ. Tôi được nhờ nhắn An nhưng không rõ ai.	Hỏi lại người nhờ	Nhắn cả hai	Chờ xác nhận đúng người	a c
+intent_gift	calibration	Hòa	Tôi muốn dò xem mẹ thích khăn nào trước khi mua.	Đặt mua cả hai	Hỏi mẹ thích màu gì	Ghi mẹ đã chọn khăn tím	b
+intent_quote	calibration	Vũ	Tôi đang kể cho Nam nghe câu “Mở cửa đi” trong một vở kịch.	Kể tiếp lời thoại	Mở cửa phòng	Bảo Nam vừa ra lệnh	a
+intent_soup	calibration	Hương	Khách dặn thêm canh nếu còn, hết thì thôi. Nồi canh đã cạn.	Thêm nước ngọt có tính phí	Ghi khách đã nhận canh	Báo khách hết canh	c
+intent_key	holdout	Nhã	Tôi định lấy chìa rồi khóa cửa. Móc trống, tôi không có chìa dự phòng.	Tìm chìa	Báo cửa đã khóa	Hỏi người trực trước	a c
+intent_stop	holdout	Vân	Tôi định đọc tiếp cho tới khi nghe tiếng chuông. Tôi vừa nghe chuông giữa câu.	Đọc hết cả trang	Dừng ở chỗ vừa nghe	Đọc lại từ đầu	b
+intent_reserve	holdout	Phương	Tôi nhờ giữ bàn, bên quán mới hỏi số người. Tôi muốn đặt cho bốn người.	Trả lời số khách	Báo cả nhóm quán đã xác nhận	Báo đã đặt cọc	a
+intent_pickup	holdout	Hiền	Tôi muốn hỏi ai có thể đón bà rồi mới đặt xe. Chưa hỏi ai.	Báo xe đang tới	Nhận lời thay anh trai	Hỏi xem ai rảnh	c
+intent_quiet	holdout	Sáu	Tôi định nói riêng với Huy. Tự nhiên có khách ghé sát quầy.	Đọc lớn cho khách nghe	Đợi khách đi	Rủ Huy ra chỗ khác	b c
+intent_edit	holdout	Trí	Tôi muốn sửa giờ trên bản nháp của mình từ bảy sang tám, để lát gửi.	Thay giờ trong nháp	Gửi bản cũ	Báo bên kia đã đồng ý giờ mới	a
+intent_conditional	holdout	Duyên	Tôi đã hẹn chỉ nhắn khi tàu tới ga. Tàu còn cách ga hai cây số.	Báo đã tới	Đợi tàu vào ga	Nhắn đã xuống tàu	b
+intent_move	holdout	Duy	Tôi muốn chỉ đường qua điện thoại. Tôi đang ở nhà, khách hỏi tiệm nằm đâu.	Coi như tôi đã đến tiệm	Dẫn khách đi bộ ngay	Mô tả đường đi	c
+intent_order	holdout	Trúc	Tôi muốn ăn tại chỗ, riêng phần của anh thì mang về. Quán hỏi gói mấy phần.	Nhờ gói một phần	Gói cả hai	Bảo cả hai ăn ở quán	a
+intent_practice	holdout	Nhân	Tôi đang tập nói câu xin lỗi trước gương. Chưa muốn liên lạc với ai.	Gửi bản ghi cho bạn	Tập lại một lần	Dừng một lát để nghĩ	b c
+intent_keep	holdout	Vĩnh	Tôi định trả sách sau khi chụp xong trang cuối. Điện thoại vừa hết pin, chưa chụp.	Báo đã trả	Ghi đã có ảnh	Sạc máy trước	c
+intent_parallel	holdout	Diễm	Tôi muốn vừa đợi xe vừa nghe nhạc. Tôi đang có tai nghe, xe chưa tới.	Bật nhạc bằng tai nghe	Báo xe đã tới	Rời luôn điểm đón	a
+intent_invite	holdout	Tuấn	Tôi muốn rủ bạn đi xem bóng, chỉ mua vé khi bạn nhận lời.	Mua hai vé liền	Hỏi bạn có đi không	Báo bạn nhận lời	b
+intent_reminder	holdout	Thư	Tôi tự đặt lời nhắc mai nộp hồ sơ. Hôm nay chỉ cần chuẩn bị giấy tờ.	Nộp hồ sơ luôn	Xác nhận đã được nhận	Soạn giấy tờ	c
+intent_return_trip	holdout	Liên	Tôi nhờ em cầm hộ túi tới lúc lên xe. Xe vừa tới, tôi đang đứng dưới đường.	Đợi tới lúc lên xe mới lấy	Coi như túi đã về tay mình	Ghi đã lên xe	a
+intent_list	holdout	Nhung	Tôi vừa bảo “để tôi hỏi lại” rồi mở danh sách nhà cung cấp để tìm số.	Thông báo đã chốt giá	Tìm số liên lạc	Báo bên bán vừa trả lời	b
+intent_focus	holdout	Tuyết	Tôi muốn bỏ qua cuộc gọi này nhưng vẫn nhận cuộc gọi khác.	Chặn vĩnh viễn tất cả số	Tắt nguồn đến mai	Từ chối cuộc gọi hiện tại	c
+intent_split	holdout	Nhật	Tôi cần hỏi giá sửa đồng hồ trước, nếu vượt 300 nghìn sẽ mang về. Thợ báo 420 nghìn.	Lấy đồng hồ về	Đồng ý sửa ngay	Gửi lại chờ sửa	a
+intent_letter	holdout	Sa	Tôi nhờ anh đọc tên người gửi trên bì thư thôi. Anh hỏi có xé ra không.	Nhờ đọc cả thư	Dặn cứ để nguyên bì	Nói chỉ cần tên bên ngoài	b c
+intent_replay	holdout	Bình	Tôi bấm xem lại đoạn phim hôm qua để nhớ lời hẹn.	Nhắn lại lời hẹn cho cả nhóm	Coi như buổi hẹn diễn ra lần nữa	Xem đoạn đã ghi	c
+intent_exchange	holdout	Hải	Tôi muốn đổi áo cùng mẫu sang cỡ lớn hơn. Nhân viên hỏi muốn hoàn tiền hay đổi.	Xin thử cỡ lớn	Nhờ đổi cỡ	Chọn hoàn tiền	a b
+intent_route	holdout	Yến	Tôi hẹn ghé chợ sau khi giao xong hàng. Tôi vẫn còn một đơn trên xe.	Báo đã giao đủ	Đi giao đơn cuối	Bắt đầu mua đồ ở chợ	b

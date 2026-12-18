@@ -63,6 +63,14 @@ async function hear(actor) {
 try {
   await page.goto('http://127.0.0.1:8781/#counter')
   await field.waitFor()
+  const group = '*Tôi gọi cho chị Mai và anh Huy.* "Hai người nghe rõ không?"'
+  const held = await turn(group)
+  assert.equal(held.elapsed, 0)
+  assert.equal(held.call_mode, 'off')
+  assert.equal(held.turns.at(-1).status, 'clarify')
+  await page.reload()
+  await click('Sửa người nhận')
+  assert.equal(await field.inputValue(), group)
   await click('Gọi Mai')
   const call = await turn()
   assert.equal(call.call_mode, 'handset')

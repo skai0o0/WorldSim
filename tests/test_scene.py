@@ -119,6 +119,21 @@ async def test_stop_and_replay(scene):
     assert (await client.post(path + "/turns", json=key)).status_code == 404
 
 
+async def test_group_call_holds_before_dial_and_survives_retry(scene):
+    client, path = scene
+    key = make('*Tôi đợi 2 giây rồi gọi chị Mai và anh Huy.* "Anh chị có rảnh không?"')
+    before = {i: await seen(client, path, i) for i in (MAI, HUY, SAU)}
+    held = await send(client, path, key)
+    assert held["call_mode"] == "off" and held["elapsed"] == 2
+    turn = held["turns"][-1]
+    assert turn["status"] == "clarify" and turn["cursor"] == 1
+    assert turn["plan"][1]["basis"] == "recipient_list"
+    assert turn["plan"][2]["body"] == "Anh chị có rảnh không?"
+    assert (await client.get(path)).json() == held
+    assert await send(client, path, key) == held
+    assert before == {i: await seen(client, path, i) for i in before}
+
+
 async def test_ambiguous_and_location(scene):
     client, path = scene
     for value in ('"Dạ được"', "Dạ được"):

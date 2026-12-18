@@ -108,6 +108,60 @@ def test_review_never_treats_missing_evidence_as_equivalence():
     assert compare(cases, direct, routed)["holdout"] == "missed"
 
 
+def test_duplicate_packets_cannot_inflate_holdout_size():
+    cases, direct, routed = trial(200, "measured")
+    for group in (cases, direct.rows, routed.rows):
+        group[-1].packet_hash = group[0].packet_hash
+    with pytest.raises(ValueError, match="Repeated packet"):
+        compare(cases, direct, routed)
+
+
+def test_model_aliases_and_outages_are_not_successful_trials():
+    cases, direct, routed = trial(200, "measured")
+    cases[0].split = "development"
+    for row in routed.rows[1:]:
+        row.calls[0].reported = "qwen-test"
+    result = compare(cases, direct, routed)
+    assert result["holdout"] == "unverified"
+    assert result["gaps"] == ["no_distinct_routed_model"]
+    for row in direct.rows + routed.rows:
+        row.action = None
+        row.calls[0].status = "outage"
+    result = compare(cases, direct, routed)
+    assert result["holdout"] == "unverified"
+    assert "no_accepted_baseline" in result["gaps"]
+    assert result["holdout_topics"]["address"]["n"] == 199
+    assert result["topics"]["address"]["n"] == 200
+    assert result["splits"]["holdout"]["all_qwen"]["attempts"] == 199
+
+
+def test_invalid_actions_and_baseline_substrings_are_rejected():
+    cases, direct, routed = trial()
+    cases[0].options = ["wait", "decline"]
+    routed.rows[0].action = "unoffered"
+    with pytest.raises(ValueError, match="offered"):
+        compare(cases, direct, routed)
+    routed.rows[0].action = "wait"
+    for row in direct.rows:
+        row.calls[0].reported = "qwen/gemma-test"
+    with pytest.raises(ValueError, match="requires Qwen"):
+        compare(cases, direct, routed)
+
+
+def test_qwen_fallback_is_counted_with_the_first_attempt():
+    cases, direct, routed = trial(200, "measured")
+    for row in direct.rows:
+        row.calls[0].requested = "qwen/qwen4-35b-a3b"
+        row.calls[0].reported = "Qwen4-35B-A3B"
+    row = routed.rows[0]
+    row.calls[0].status = "abstain"
+    row.calls.extend(direct.rows[0].calls)
+    result = compare(cases, direct, routed)
+    assert result["holdout"] == "missed"
+    assert result["splits"]["holdout"]["routed"]["attempts"] == 201
+    assert result["splits"]["holdout"]["routed"]["accepted"] == 200
+
+
 @pytest.mark.parametrize(
     "change",
     ["duplicate", "missing", "changed", "setting", "price", "model", "failure"],

@@ -8,7 +8,7 @@ from .seed import HUY, MAI, SAU
 
 TOKEN = re.compile(r'"([^"]+)"|“([^”]+)”|(\*{1,2})([^*]+)\3')
 JOIN = re.compile(
-    r"\s*(?:,|;|\brồi\b|\bsau đó\b|\btiếp theo\b|\bvà\b)\s*", re.IGNORECASE
+    r"(\s*(?:,|;|\brồi\b|\bsau đó\b|\btiếp theo\b|\bvà\b)\s*)", re.IGNORECASE
 )
 PHONE = (
     r"(?:(?:rút|lấy|mở|cầm) (?:chiếc |cái )?(?:điện thoại|máy)(?: ra| lên)?(?: để)? ?)?"
@@ -121,6 +121,38 @@ def action(source):
     return Step(kind="unsupported", source=source)
 
 
+def action_steps(source):
+    """Resolve a possible recipient list before scheduling even the first ring."""
+    text = re.sub(r"\s+và nói[.: ]*$", "", source, flags=re.IGNORECASE)
+    parts = JOIN.split(text)
+    steps = []
+    for i in range(0, len(parts), 2):
+        part = parts[i]
+        if not normalize(part):
+            continue
+        step = action(part)
+        if (
+            steps
+            and steps[-1].kind in {"phone", "dial", "say"}
+            and steps[-1].target
+            and step.kind == "unsupported"
+            and parts[i - 1].strip().casefold() in {",", "và"}
+        ):
+            # A name after "và" or a comma can extend the same audience.
+            # A recognized verb starts its own step, e.g. "và đợi 3 giây".
+            previous = steps.pop()
+            steps.append(
+                Step(
+                    kind="clarify",
+                    source=previous.source + parts[i - 1] + part,
+                    basis="recipient_list",
+                )
+            )
+        else:
+            steps.append(step)
+    return steps or [action(source)]
+
+
 def recipient(body, last):
     t = normalize(body)
     # A kinship word inside a report is not evidence of who can hear it.
@@ -186,17 +218,7 @@ def plan(value, state):
             # An unsupported condition can constrain an earlier send. Never guess.
             return [Step(kind="unsupported", source=source)]
         if kind == "action":
-            parts = [
-                p
-                for p in JOIN.split(
-                    re.sub(r"\s+và nói[.: ]*$", "", source, flags=re.IGNORECASE)
-                )
-                if normalize(p)
-            ]
-            if not parts:
-                parts = [source]
-            for part in parts:
-                step = action(part)
+            for step in action_steps(source):
                 if (
                     step.kind == "phone"
                     and step.target

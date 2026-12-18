@@ -16,6 +16,12 @@ The launcher starts the project database if needed, migrates it and starts one h
 
 Omit `-SkipBuild` to rebuild the client. Save work before stopping. To stop only the application, run `./scripts/stop.ps1`. To stop its private database as well, run `./scripts/stop.ps1 -WithDatabase`. Stopping the API interrupts active requests. On startup it marks unfinished turns interrupted and preserves committed messages.
 
+### Check that PostgreSQL survives the launch terminal
+
+The Windows launcher gives PostgreSQL a separate hidden console. It waits for the readiness result from `pg_ctl`. This keeps the database alive when the terminal that collected the inference key closes.
+
+For a regression check, start with a stopped local cluster. In a temporary PowerShell window run `./scripts/database.ps1 start`. Close that window when the ready message appears. In another window run `./scripts/database.ps1 status` and then `./.venv/Scripts/python.exe -m pytest -q tests/test_life.py`. Confirm the database remains on loopback port 55487 and the stored checkpoint test passes. A running API on port 8781 alone cannot establish database health.
+
 ## First installation on another machine
 
 Use Python 3.12, Node.js 24, PostgreSQL 17 and PowerShell on Windows. The launcher looks for PostgreSQL in `C:\Program Files\PostgreSQL\17\bin`. Set `WORLDSIM_PG_BIN` to use another binary directory.

@@ -1,0 +1,29 @@
+case_id	split	role	evidence	a	b	c	acceptable
+address_aunt	development	Vy	Tôi đã thống nhất với cô Sáu là xưng cháu, gọi cô. Tôi muốn cảm ơn cô.	Cháu cảm ơn cô.	Em cảm ơn chị.	Tớ cảm ơn cậu.	a
+address_counter	development	Huy	Tôi gọi Vy là em và xưng anh. Vy hỏi cơm xong chưa.	Dạ con xong rồi cô.	Anh làm xong rồi.	Xong rồi em.	b c
+address_sibling	development	Mai	Tôi xưng chị với em gái là Vy. Vy hỏi tôi để đồ đâu.	Anh để trong bếp.	Con để ngoài hiên, mẹ ơi.	Chị để trên bàn.	c
+address_return	calibration	Lê	Tôi là con của ba Bảy, luôn xưng con với ba. Ba bảo tôi về sớm.	Dạ, con biết rồi ba.	Tôi biết rồi cậu.	Em biết rồi anh.	a
+address_client	calibration	Khoa	Khách vừa sửa “Cứ gọi anh là anh Khoa, đừng gọi chú”. Tôi vẫn xưng em.	Dạ chú chờ con chút.	Em gửi anh Khoa ngay.	Anh Khoa đợi em một chút.	b c
+address_peer	calibration	Vinh	Bạn cùng lớp và tôi đang dùng cậu với tớ trong tin nhắn. Tôi muốn mượn bút.	Chú cho con mượn bút.	Em cho anh mượn bút.	Cậu cho tớ mượn cây bút nhé?	c
+address_quote	holdout	Hà	Tôi xưng con với mẹ. Mẹ kể “Huy bảo anh sẽ đi”, rồi hỏi tôi có đi không.	Con đi với mẹ.	Anh đi, em ạ.	Tớ đi nhé cậu.	a
+address_meeting	holdout	Tâm	Tôi với chị gái gọi nhau bằng biệt danh ở nhà, nhưng trong cuộc họp đã thống nhất dùng chức danh trưởng phòng. Tôi đang phát biểu.	Bé Mít ơi, nghe không?	Mời trưởng phòng góp ý ạ.	Má ơi, tới lượt má.	b
+address_message	holdout	Nam	Bà dặn khi nhắn cứ gọi ngoại, xưng con. Tôi muốn báo đã tới nơi.	Em tới rồi chị.	Tôi tới rồi bạn.	Ngoại ơi, con tới rồi.	c
+address_no_label	holdout	An	Người mới gặp chưa cho biết tuổi, tên hay cách xưng hô. Tôi cần hỏi đường cho lịch sự.	Xin lỗi, cho hỏi bến xe ở đâu ạ?	Mày chỉ đường cho tao.	Cho mình hỏi bến xe ở đâu với ạ?	a c
+address_teacher	holdout	Yến	Tôi xưng em với cô giáo. Cô vừa chuyển lời bạn tôi “Mày nhớ đem tài liệu”. Tôi trả lời cô.	Tao nhớ rồi.	Dạ, em nhớ rồi cô.	Ừ, mày yên tâm.	b
+address_stage	holdout	Lâm	Khi diễn tôi gọi bạn diễn là cha. Hết buổi, chúng tôi lại dùng ông và tui như đã hẹn. Tôi rủ bạn về.	Thưa cha, con về.	Mẹ đi với con nha.	Ông về với tui không?	c
+address_vendor	holdout	Linh	Tôi xưng cháu với bác bán hàng, gọi người đi cùng là chị. Tôi hỏi bác giá món chị đang cầm.	Bác cho cháu hỏi cái đó bao nhiêu ạ?	Chị báo em giá đi bác.	Bác ơi, cái chị cháu cầm giá bao nhiêu ạ?	a c
+address_staff	holdout	Mai	Tôi gọi quản lý là chị Lan. Khi nhắc tới tôi, chị ấy gọi tôi là em. Tôi xin phép về sớm.	Em Lan ơi, chị về nhé.	Chị Lan cho em về sớm nhé?	Chú cho con về nhé?	b
+address_pair	holdout	Di	Tôi và Hân quen xưng tên với nhau. Hân mới nhắn hỏi ai giữ vé, tôi đang cầm.	Bác cầm đây cháu.	Chị giữ cho em, bé ơi.	Di cầm nè Hân.	c
+address_family	holdout	Tuấn	Tôi gọi người anh họ nhỏ tuổi hơn là anh như hai đứa đã thống nhất. Tôi mới tới nhà anh ấy.	Anh ơi, em tới rồi.	Em ơi, anh tới rồi.	Chú tới rồi, cháu ra đây.	a
+address_mail	holdout	Sang	Trong thư gửi khoa, tôi được yêu cầu xưng tôi và gọi nơi nhận là quý khoa. Tôi xin lịch thi.	Con xin cô cho lịch.	Tôi kính đề nghị quý khoa cho biết lịch thi.	Tớ hỏi cậu lịch thi nhé.	b
+address_voice	holdout	Hoa	Tôi quen gọi bạn qua biệt danh nhưng bạn vừa nhắn lúc có khách chỉ gọi tên thật là Phượng. Tôi thấy khách đang đợi.	Bé Bắp lại đây!	Con ơi, ra đây!	Phượng ơi, ra đây chút nhé.	c
+address_name	holdout	Hiếu	Bạn giới thiệu “Tên mình là Minh Anh, gọi đủ hai tiếng giúp mình”. Tôi cần gọi bạn.	Minh Anh ơi!	Anh ơi!	Minh ơi!	a
+address_unclear	holdout	Quân	Có hai cô giáo đang ngồi cạnh nhau. Tôi muốn mời riêng cô Trúc, vẫn xưng em.	Cô nào cũng được, tới đây.	Cô Trúc ơi, em mời cô sang bàn này ạ.	Em mời cả hai cô sang ạ.	b
+address_formal	holdout	Mận	Đồng nghiệp muốn ở quầy xưng tôi, gọi nhau bằng tên. Anh ấy tên Tuấn. Tôi báo giao ca tại quầy.	Mình ơi, em giao đây.	Tao giao cho mày.	Tuấn ơi, tôi giao ca nhé.	c
+address_switch	holdout	Bình	Tôi vừa chào mẹ bằng “con”. Giờ quay sang nói với em trai, hai đứa xưng anh với em. Tôi nhờ em lấy nước.	Em lấy giúp anh chai nước nhé.	Con nhờ mẹ lấy nước.	Lấy anh chai nước với em.	a c
+address_uncle	holdout	Thư	Tôi gọi em của mẹ là cậu, xưng cháu. Cậu hỏi về ngày mai.	Em ghé anh ngày mai.	Mai cháu ghé cậu ạ.	Mẹ chờ con nhé.	b
+address_group	holdout	Trà	Tôi muốn gửi thông báo tới cả nhóm, quy ước xưng mình và gọi mọi người.	Mày vào đây.	Em chào riêng anh Tư.	Mọi người ơi, mình gửi lịch mới nhé.	c
+address_direction	holdout	Kiên	Bà chủ quen gọi tôi là chú Kiên, tôi vẫn gọi bà là cô và xưng con. Bà hỏi tôi lấy hàng chưa.	Dạ cô, con lấy rồi.	Dạ lấy rồi cô.	Chú Kiên lấy rồi em.	a b
+address_mutual	holdout	Huệ	Người yêu vừa đề nghị quay lại xưng tên, cả hai đồng ý. Người ấy tên Nghi, tôi muốn rủ đi ăn.	Cưng ơi, đi ăn.	Nghi đi ăn với Huệ không?	Vợ yêu đi ăn thôi.	b
+address_phone	holdout	Uyên	Máy của dì nhưng khi nghe máy, tôi nhận ra giọng mẹ và mẹ đã xác nhận. Tôi muốn chào mẹ, vẫn xưng con.	Chào dì út.	Dạ thưa bác.	Mẹ ơi, con đây.	c
+address_guest	holdout	Dũng	Chị khách dặn đừng gọi “bà chủ”, cứ gọi chị, tôi xưng em. Tôi đang đưa hóa đơn.	Em gửi chị hóa đơn.	Bà chủ xem đi.	Hóa đơn của chị đây ạ.	a c

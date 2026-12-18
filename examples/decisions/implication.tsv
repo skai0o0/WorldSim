@@ -1,0 +1,29 @@
+case_id	split	role	evidence	a	b	c	acceptable
+implication_loan	development	Vy	Chị nhắn “Để chị coi xoay được nhiêu”. Tôi cần tính số tiền chắc chắn đang có.	Cộng ngay năm triệu	Chưa cộng phần của chị	Ghi đã nhận tiền mặt	b
+implication_rain	development	Bình	Khách bảo “Mưa vầy ngồi ngoài hiên ướt mất”. Tôi muốn giúp khách chọn chỗ.	Hỏi có muốn ngồi trong nhà	Kết luận khách muốn về	Mời khách xem bàn bên trong	a c
+implication_invite	development	Nhi	Bạn bảo “Hôm nào rảnh ghé chơi”. Tôi muốn biết hôm nào qua được.	Ghi hẹn chắc tối nay	Báo bạn đang chờ ở nhà	Hỏi giờ tiện ghé	c
+implication_room	calibration	Trang	Chủ trọ nói “Chắc cuối tuần mới có phòng, có gì chị báo”. Tôi đang tính giờ dọn.	Đợi xác nhận	Báo đã có chìa khóa	Chốt sáng nay vào ở	a
+implication_trial	calibration	Năm	Thợ dặn “Tạm vậy đã, mai coi có chạy ổn không”. Tôi cần báo tình hình máy.	Báo đã sửa dứt điểm	Báo cần theo dõi thêm	Ghi đã chạy tốt cả tuần	b
+implication_bill	calibration	Thúy	Bạn hỏi “Bữa nay mình chia đôi được không?”. Chưa ai trả tiền. Tôi muốn chia đều.	Báo đã nhận nửa tiền	Ghi bạn mời cả bữa	Đồng ý chia đôi	c
+implication_promise	holdout	Hương	Mai nói rõ “Chị hứa cho em mượn hai triệu vào thứ sáu”. Hôm nay thứ tư, tôi chưa nhận.	Ghi nhận lời hứa cho thứ sáu	Ghi đã trả nợ xong	Báo đã nhận đủ hai triệu	a
+implication_history	holdout	Mai	Vy bảo hôm qua tôi hứa cho mượn năm triệu. Tôi chưa có tài liệu đối chiếu và muốn tìm hiểu.	Kết luận Vy nói dối	Hỏi Vy nhắc lại lúc nào	Tìm lại tin nhắn của mình	b c
+implication_irony	holdout	Lê	Tôi tới muộn nửa tiếng. Bạn nhìn đồng hồ rồi bảo “Đúng giờ ghê ha”. Tôi muốn nhận lỗi.	Cảm ơn đã khen đến sớm	Bảo mình không hề trễ	Xin lỗi để bạn chờ	c
+implication_lost	holdout	Tín	Dì nói “Hình như dì để quên ví bên quán”. Tôi đang ở quán.	Tìm quanh chỗ dì ngồi	Báo chắc chắn bị trộm	Hỏi nhân viên có nhặt được ví	a c
+implication_time	holdout	Bảo	Bạn nhắn “Chừng mươi phút nữa tới”. Tôi phải báo thời gian dự kiến cho nhóm.	Khẳng định đúng từng giây	Báo khoảng mười phút	Báo bạn đã tới	b
+implication_soft	holdout	Đào	Tôi mời ăn thêm, khách nói “Bụng chị hết chỗ rồi em”. Tôi muốn tôn trọng ý khách.	Mang thêm một tô ngay	Ghi khách gọi thêm món	Thôi mời thêm lúc này	c
+implication_rumor	holdout	My	Phương kể nghe từ Sơn, Linh cũng nói nguồn là Sơn. Tôi đang đếm nguồn ban đầu.	Ghi hai lời kể cùng một nguồn	Ghi hai nhân chứng độc lập	Ghi chính tôi đã chứng kiến	a
+implication_possible	holdout	Giang	Kế toán nói “Nếu sếp duyệt thì mai mới chuyển”. Tôi chưa được báo có duyệt hay chưa.	Ghi tiền đã về	Hỏi kết quả duyệt	Để trạng thái chờ duyệt	b c
+implication_shift	holdout	Hà	Lan nói “Tôi xin đổi ca rồi, chưa thấy trả lời”. Tôi cần cập nhật lịch đã được duyệt.	Thay tên Lan ngay	Xác nhận Lan bị từ chối	Giữ lịch cũ chờ kết quả	c
+implication_joke	holdout	Quân	Bạn cười “Trúng số rồi tao bao cả xóm”, sau đó nói đang giỡn. Tôi phụ trách đặt cỗ.	Chưa đặt cỗ	Đặt cho cả xóm và ghi nợ bạn	Xác nhận đã trúng giải	a
+implication_dinner	holdout	Kha	Bạn nói “Tao ghé được, mà phải về trước tám giờ”. Tôi muốn hẹn ăn tối cho kịp.	Hẹn chín giờ	Đề nghị ăn lúc sáu giờ	Bảo bạn đã từ chối gặp	b
+implication_late	holdout	Uyên	Mẹ nhắn “Đừng đợi cơm, chắc má về muộn”. Tôi muốn theo lời dặn.	Báo mẹ đi hẳn	Dọn bỏ luôn phần mẹ vì chắc không về	Ăn trước, để phần mẹ	c
+implication_roommate	holdout	Huy	Bạn cùng phòng hỏi “Nhạc hơi lớn phải không?”. Tôi muốn đáp lại sự khó chịu có thể có.	Vặn nhỏ nhạc	Hỏi bạn muốn giảm âm lượng không	Vặn to hơn vì bạn khen nhạc	a b
+implication_partial	holdout	Châu	Người gửi nói “Mới gửi trước ba trăm thôi”. Tôi cần ghi đúng lời họ về khoản một triệu.	Ghi họ nói đã gửi đủ	Ghi họ báo gửi trước ba trăm	Xác nhận ngân hàng đã nhận đủ	b
+implication_plans	holdout	Loan	Em hỏi “Hay mình mở tiệm bánh thử?”. Tôi muốn bàn thêm trước khi quyết.	Ký hợp đồng thuê ngay	Thông báo tiệm đã mở	Hỏi em dự tính vốn bao nhiêu	c
+implication_charge	holdout	Hải	Thợ nói “Tiền công riêng, chưa tính vật tư”. Tôi cần báo tổng chi phí.	Xin thêm báo giá vật tư	Dùng tiền công làm giá trọn gói	Báo vật tư được miễn	a
+implication_source	holdout	Thành	Bạn bảo chỉ đọc lướt tiêu đề bài báo. Tôi muốn biết bài trích lời ai.	Gán cho tác giả câu mình đoán	Mở bài gốc kiểm tra	Nói bạn đã xác minh người phát biểu	b
+implication_distance	holdout	Cúc	Người bán chỉ đường “Qua cầu một đoạn, gần tới chợ”. Tôi cần số nhà chính xác.	Ghi số nhà bằng số cầu	Bảo đã tìm ra nhà	Xin địa chỉ cụ thể hơn	c
+implication_review	holdout	Nam	Cô bảo “Bài này khá hơn rồi, sửa thêm đoạn kết”. Tôi muốn làm theo nhận xét.	Xem lại đoạn cuối	Báo cô đã duyệt bản cuối	Hỏi cô chỗ nào cần sửa ở đoạn kết	a c
+implication_offer	holdout	Nga	Anh nói “Để anh chở về cho”. Tôi đã có xe và muốn tự về.	Bảo đã lên xe anh	Cảm ơn rồi từ chối	Nhờ anh bán xe mình	b
+implication_alone	holdout	Đức	Bạn thở dài “Giờ mà có người phụ một tay thì đỡ”. Tôi đang rảnh và muốn giúp.	Tự nhận đã làm xong việc	Bảo bạn đã giao tôi toàn bộ việc	Hỏi bạn cần phụ phần nào	c
+implication_tentative	holdout	Vân	Bên nhà gái nói “Cứ nhắm ngày mười, bữa nữa tính tiếp”, chưa ai chốt. Tôi cần báo tình trạng cho nhà mình.	Ghi ngày dự tính	Đặt tiệc không hoàn tiền ngay	Báo ngày chính thức đã được hai bên duyệt	a

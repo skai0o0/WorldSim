@@ -61,6 +61,8 @@ After selecting Mai's thread, the next directly attached quote is a private mess
 
 ### Calling Mai
 
+Try `*Tôi gọi cho chị Mai và anh Huy.* "Hai người nghe rõ không?"`. The counter cannot resolve a group call. It pauses before touching the phone. Neither person gets a ring. **Sửa người nhận** restores the original draft for review when no step has been committed. If a separate wait preceded the call, the wait stays committed. Inspect the remaining plan and submit only the desired next step. The same guard covers a comma or “và” followed by an unresolved recipient in an addressed action. A recognized next action such as `*Tôi gọi chị Mai và đợi 3 giây.*` still runs in order.
+
 **Gọi Mai** prepares a simulated [call](../server/scene/calls.py). Only an explicit action dials. An available Mai answers after four simulated seconds. A reply to a line of speech takes another two. Bystanders can hear Vy even on the handset. The microphone carries only Vy's voice. With the speaker on, a nearby person can hear a greeting without getting a verified caller identity. The engine checks the current audience before publishing sensitive speech. Try switching on the speaker between asking about the deposit and waiting for a reply. Check **Phản ứng**. Moving out of earshot changes the next check. Hanging up or losing power cancels pending voice replies, even on an immediate redial.
 
 In the two missed-call variants Mai becomes available at +120 seconds. A previously due text can be read at +121. Its original send time is preserved. No read receipt reaches Vy. A request such as “Chị đừng trả lời nữa.” supersedes a pending answer when Mai perceives it. A later “Chị trả lời em được rồi.” lifts the restriction without requiring a reply or changing trust.
