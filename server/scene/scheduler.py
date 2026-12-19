@@ -158,7 +158,7 @@ def advance(state, step, events, history, writer):
                 state["residents"][VY].update(
                     activity="Điện thoại đã tắt", gaze="Màn hình tắt"
                 )
-            if step.kind in {"send", "dial"}:
+            if step.kind in {"draft", "send", "dial"}:
                 return "power_loss"
         elif item["kind"] == "entry":
             state["residents"][HUY].update(

@@ -40,6 +40,20 @@ def tokens(value):
         gap = value[pos : match.start()].strip(" \t\r\n,.;:")
         if gap:
             yield "bare", gap
+        end = match.end()
+        closing = "*" if match[4] is not None else value[end - 1]
+        adjacent = TOKEN.match(value, end) if value.startswith(closing, end) else None
+        if value.startswith(closing, end) and (
+            adjacent is None
+            or not (adjacent[1] or adjacent[2] or adjacent[4]).strip()
+            or (adjacent[4] and adjacent[4].lstrip().startswith(('"', "“")))
+            or (adjacent[1] and adjacent[1].lstrip().startswith("*"))
+        ):
+            # A stray closing marker belongs to this unit. Do not dial or speak
+            # a valid-looking prefix before discovering the malformed ending.
+            yield "malformed", value[match.start() : end + 1]
+            pos = end + 1
+            continue
         if match[4] is not None:
             yield "action", match[4].strip()
         else:
@@ -52,6 +66,15 @@ def tokens(value):
 
 def action(source):
     text = re.sub(r"^(?:(?:tôi|mình|vy) )?", "", normalize(source))
+    if re.fullmatch(r"gửi (?:tin |bản )nháp(?: cho chị mai)?", text):
+        return Step(kind="send", source=source, target=MAI, basis="saved_draft")
+    if re.fullmatch(r"(?:xóa|xoá|bỏ) (?:tin |bản )nháp", text):
+        return Step(kind="discard_draft", source=source)
+    if re.search(r"\bmai[ .,:;!?]*$", source) and re.search(
+        r"\b(?:gọi(?: điện)?(?: lại)?|nhắn(?: tin)?|tin nhắn|soạn tin|soạn nháp) mai$",
+        text,
+    ):
+        return Step(kind="clarify", source=source, basis="recipient_or_time")
     if re.fullmatch(r"gọi(?: điện)?(?: lại)?(?: cho)? (?:chị mai|mai|chị)", text):
         return Step(kind="dial", source=source, target=MAI, seconds=4)
     if re.fullmatch(r"(?:bật|mở) loa ngoài", text):
@@ -101,11 +124,15 @@ def action(source):
         return Step(kind="put_away", source=source, seconds=1)
     if re.fullmatch(
         PHONE
-        + r"(?:nhắn(?: tin)?|gửi tin nhắn|soạn tin nhắn|trả lời tin nhắn)(?: cho| tới| với| của)? (?:chị mai|mai|chị)",
+        + r"(?:nhắn(?: tin)?|gửi tin nhắn|soạn (?:tin(?: nhắn)?|nháp)|trả lời tin nhắn)(?: cho| tới| với| của)? (?:chị mai|mai|chị)",
         text,
     ):
         return Step(
-            kind="phone", source=source, target=MAI, seconds=1, basis="private_thread"
+            kind="phone",
+            source=source,
+            target=MAI,
+            seconds=1,
+            basis="compose" if "soạn " in text else "private_thread",
         )
     if text and re.fullmatch(PHONE, text):
         return Step(kind="phone", source=source, seconds=1)
@@ -133,7 +160,7 @@ def action_steps(source):
         step = action(part)
         if (
             steps
-            and steps[-1].kind in {"phone", "dial", "say"}
+            and steps[-1].kind in {"phone", "dial", "say", "send"}
             and steps[-1].target
             and step.kind == "unsupported"
             and parts[i - 1].strip().casefold() in {",", "và"}
@@ -199,6 +226,11 @@ def plan(value, state):
     conditions = []
     stop_on_entry = False
     for kind, source in tokens(value):
+        if kind == "malformed":
+            result.append(
+                Step(kind="unsupported", source=source, basis="malformed_markers")
+            )
+            continue
         if kind == "action":
             if re.fullmatch(
                 r"nếu (?:tôi )?thấy (?:anh )?huy (?:bước |đi )?ra(?: quầy)?,? (?:thì )?(?:tôi )?(?:dừng|ngừng) nói",
@@ -211,6 +243,20 @@ def plan(value, state):
             if normalize(source).startswith(("tôi nghĩ ", "mình nghĩ ", "tôi tự nhủ ")):
                 result.append(Step(kind="thought", source=source))
                 continue
+            if (
+                re.fullmatch(
+                    r"(?:(?:tôi|mình|vy) )?(?:chưa|khoan|không) gửi(?: tin(?: nhắn)?)?(?: nữa| vội)?",
+                    normalize(source),
+                )
+                and result
+                and result[-1].kind in {"send", "draft"}
+            ):
+                previous = result[-1]
+                if previous.basis == "saved_draft":
+                    return [Step(kind="unsupported", source=source)]
+                previous.kind = "draft"
+                previous.basis = "withheld"
+                continue
             if STOP_TYPING.fullmatch(normalize(source)):
                 conditions.append(source)
                 continue
@@ -219,6 +265,16 @@ def plan(value, state):
             return [Step(kind="unsupported", source=source)]
         if kind == "action":
             for step in action_steps(source):
+                if (
+                    step.kind == "unsupported"
+                    and re.search(
+                        r"\b(?:chưa|không|khoan|đừng|khỏi)\b.*\bgửi\b",
+                        normalize(step.source),
+                    )
+                    and any(s.kind == "send" for s in result)
+                ):
+                    # An unclear withdrawal may constrain an earlier dispatch.
+                    return [Step(kind="unsupported", source=source)]
                 if (
                     step.kind == "phone"
                     and step.target
@@ -238,6 +294,9 @@ def plan(value, state):
                     last = None
                 if step.kind == "put_away":
                     private = False
+                if step.kind == "send":
+                    private = True
+                    last = None
                 if step.kind in {"dial", "hang_up"}:
                     calling = step.kind == "dial"
                     private = False
@@ -258,6 +317,15 @@ def plan(value, state):
                     body=source if ambiguous else None,
                     basis="missing_markers",
                 )
+            )
+            continue
+        if result and result[-1].basis == "saved_draft" and not next_target:
+            # A new quote could replace the saved wording. Hold both versions.
+            result[-1] = Step(
+                kind="clarify",
+                source=result[-1].source,
+                basis="draft_or_quote",
+                body=source,
             )
             continue
         if next_target:
@@ -284,7 +352,7 @@ def plan(value, state):
             private = True
             last = None
             step = Step(
-                kind="send",
+                kind="draft" if basis == "compose" else "send",
                 source=source,
                 body=source,
                 target=MAI,
@@ -305,7 +373,7 @@ def plan(value, state):
         result.append(Step(kind="unsupported", source=next_target.source))
     if conditions:
         # A condition is part of the proposed send, even when written after its text.
-        sends = [s for s in result if s.kind == "send"]
+        sends = [s for s in result if s.kind in {"send", "draft"} and s.body]
         if len(sends) != 1 or len(conditions) != 1:
             return [Step(kind="unsupported", source=conditions[0])]
         sends[0].stop_if_called_by = SAU

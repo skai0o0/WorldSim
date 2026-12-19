@@ -33,6 +33,8 @@ Repeat from a fresh branch after removing the final condition. Cô Sáu calls at
 | `"Cô Sáu ơi, con chưa biết."` | Directed speech at the counter. Huy can hear it |
 | `*Tôi nói với anh Huy.* "Anh cần em phụ không?"` | The addressee is Huy. The usual address terms are em and anh |
 | `*Tôi nhắn cho chị Mai.* "Em đang đi đường."` | Private dispatch. The statement alone never changes Vy's location |
+| `*Tôi soạn tin cho chị Mai.* "Em đang đi đường."` | Save a private draft for Mai. Nobody receives a message |
+| `*Tôi gửi bản nháp cho chị Mai.*`, `*Tôi bỏ bản nháp.*` | Send or discard the current draft explicitly. Both actions require a powered phone in hand and no active call |
 | `*Tôi gọi lại cho chị Mai.* "A lô, chị nghe rõ không?" *Tôi đợi 3 giây.*` | Dial once and wait for an answer. A missed call leaves the quoted line unsaid |
 | `*Tôi bật loa ngoài.*`, `*Tôi tắt loa ngoài.*`, `*Tôi cúp máy.*` | Change the output channel or end this call. Hang up before texting or turning to a customer |
 | `*Tôi nghĩ bụng "Lát nữa gọi chị."*` | A private thought. No transmitted speech or phone call |
@@ -45,6 +47,16 @@ Repeat from a fresh branch after removing the final condition. Cô Sáu calls at
 The [planner](../server/scene/planner.py) accepts straight or curly double quotes and one or two asterisks on each side of an action. It recognizes a limited Vietnamese vocabulary. It uses explicit addressees, vocatives, the current exchange and the sibling thread. Unsupported actions and unresolved recipients stop the plan. Calls are limited to Mai. Group calls, arbitrary new destinations and open-ended conditions remain outside this version.
 
 After selecting Mai's thread, the next directly attached quote is a private message. A second quote without a new channel cue needs clarification. The guard survives a wait, private thought, retry or reload. For example, after a send, `*Tôi đợi 2 giây.* "Cô Sáu có hỏi chuyện đặt cọc không chị?"` advances the wait and leaves the question unsaid. Choose **Nhắn chị Mai** to prepare a private draft or explicitly address a listener at the counter. Putting away the phone ends that channel. A masked reply cannot change Vy's last perceived listener.
+
+### Unsent messages
+
+Try `*Tôi soạn tin nhắn cho chị Mai.* “Hôm qua chị hứa cho em mượn năm triệu mà.”` in a new branch. The same result follows an ordinary message with an immediate `*Tôi chưa gửi.*` instruction in the same command.
+
+1. At +24 seconds the owner can open **Bản nháp cho chị Mai**. Vy sees a completion marker. Bystanders at the counter can see phone use. Neither the draft text nor the contact is shared with them. No loan report, alert, delivery or reaction is scheduled. A perceived interruption with a matching stop condition or loss of power can stop typing before completion.
+2. Reload and choose **Đợi 30 giây**. At +54 the draft is still private. The scene keeps one active draft for Mai per branch. Completing a new draft replaces that slot. An unrelated direct message leaves it alone. Discarding a draft clears the slot. The owner's original command and plan remain in history.
+3. **Chuẩn bị gửi** places the instruction in the composer. **Thực hiện** dispatches the stored words without charging the typing interval a second time. A simultaneous new quote pauses the dispatch for clarification. For the example above, the report first exists at dispatch. Mai can receive an alert one second later and read after sixteen seconds when available. No read receipt is shown to Vy. A retry cannot dispatch the same draft again.
+
+An unmatched closing marker on the same unit stops the affected action or quote. For example, `*Tôi gọi chị Mai.**` cannot ring the phone. Bare lower-case `*Tôi gọi mai.*` pauses because the word might refer to tomorrow. Use `*Tôi gọi chị Mai.*` for an immediate call. The planner does not schedule a future call from this ambiguous phrase.
 
 **Thử tình huống** starts a fresh branch with an editable example. The `variant` query argument on scene creation defaults to `standard`.
 

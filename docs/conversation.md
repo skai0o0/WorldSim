@@ -56,6 +56,8 @@ When two places have the same name, keep both candidates until a landmark, known
 |---|---|
 | `"Dạ không cô Sáu ơi, chị ấy ở lại nhà bạn chơi vài ngày."` | Spoken reply to cô Sáu. Mai is mentioned, not addressed |
 | `*Tôi rút điện thoại ra nhắn cho chị Mai.* "Lát em gọi chị nhé!"` | Use the phone, then send the quoted words privately to Mai. No call is placed |
+| `*Tôi soạn tin nhắn cho chị Mai.* "Em tính chuyển chỗ ở."` | Compose a private draft. Only an explicit send can create a report, delivery or response |
+| `*Tôi nhắn chị Mai.* "Khoan chuyển tiền." *Tôi chưa gửi.*` | Resolve the withholding instruction before running the earlier step. Keep the text private |
 | `*Tôi nghĩ bụng "Lát nữa gọi chị vậy."*` | Internal thought inside an action. Nobody hears it |
 | `*Tôi kể lại lời chị Mai.* "Chị bảo ‘khoan chuyển’ mà."` | One spoken utterance with a quotation inside. No money movement |
 | `*Nếu tôi nghe cô Sáu gọi thì tôi dừng gõ.*` | An explicit condition tied to Vy's perception. The GM checks it when a relevant cue occurs |

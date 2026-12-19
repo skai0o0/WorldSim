@@ -280,6 +280,24 @@
 .world button:disabled:not(.send) {
   opacity: 0.5;
 }
+.private-draft {
+  font-size: 13px;
+  background: #eef2e9;
+  border-radius: 8px;
+  padding: 9px 13px;
+  margin-bottom: 8px;
+  color: #26472f;
+}
+.private-draft summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.private-draft p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 12dvh;
+  overflow: auto;
+}
 .stop-notice {
   border-left: 3px solid #cb945b;
   background: #fcf4e8;

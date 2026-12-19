@@ -37,6 +37,8 @@ class Step(BaseModel):
     kind: Literal[
         "say",
         "phone",
+        "draft",
+        "discard_draft",
         "send",
         "dial",
         "call_speech",
@@ -160,4 +162,5 @@ class Scene(Branch):
     turns: list[Turn]
     reactions: list[Reaction]
     call_mode: Literal["off", "handset", "speaker"]
+    draft_text: str | None = None
     loan_events: list[LoanEvent]

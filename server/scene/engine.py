@@ -10,6 +10,7 @@ from .scheduler import advance, at_counter, show_inbox
 from .seed import COUNTER, HUY, MAI, SAU, VY, words
 
 SELF_TERMS = {SAU: ("con", "cháu"), HUY: ("em", "tôi")}
+PHONE_ACTIONS = {"draft", "discard_draft", "send", "dial", "call_speech"}
 
 
 class Blocked(Exception):
@@ -48,6 +49,8 @@ def execute(state, step, writer=None):
         "dial",
         "put_away",
         "phone",
+        "draft",
+        "discard_draft",
         "send",
         "say",
         "set_address",
@@ -60,10 +63,13 @@ def execute(state, step, writer=None):
         "hang_up",
     } and not calls.connected(state):
         raise Blocked("no_call")
-    if step.kind in {"send", "dial", "call_speech"} and not state["phone"]:
+    if step.kind in PHONE_ACTIONS and not state["phone"]:
         raise Blocked("phone_unavailable")
-    if step.kind in {"send", "dial", "call_speech"} and not state.get("powered", True):
+    if step.kind in PHONE_ACTIONS and not state.get("powered", True):
         raise Blocked("power_loss")
+    from_draft = step.kind == "send" and step.basis == "saved_draft"
+    if (from_draft or step.kind == "discard_draft") and not state.get("draft_text"):
+        raise Blocked("no_draft")
     if step.kind == "move" and step.zone == here:
         raise Blocked("already_there")
     events, history = [], []
@@ -156,15 +162,28 @@ def execute(state, step, writer=None):
                 ),
             )
         )
+    elif step.kind == "draft":
+        # Draft text stays in the participant's branch. Even the private
+        # timeline gets only a marker until Vy explicitly sends the message.
+        state["draft_text"] = step.body
+        state["private_thread"] = True
+        state["last_listener"] = None
+        vy.update(activity="Đã soạn tin, chưa gửi", gaze="Màn hình")
+        events.append(([VY], Evidence(kind="draft", actor=VY, elapsed=at)))
+    elif step.kind == "discard_draft":
+        del state["draft_text"]
+        vy.update(activity="Dùng điện thoại", gaze="Màn hình")
+        events.append(([VY], Evidence(kind="discard_draft", actor=VY, elapsed=at)))
     elif step.kind == "send":
         state["private_thread"] = True
-        sent = words("sent", at, VY, MAI, step.body)
+        body = state.pop("draft_text") if from_draft else step.body
+        sent = words("sent", at, VY, MAI, body)
         record_loan(state, sent)
         events.append(([VY], sent))
         state["pending"].extend(
             [
                 {"at": at + 1, "kind": "alert"},
-                {"at": at + 16, "kind": "read", "body": step.body, "sent_at": at},
+                {"at": at + 16, "kind": "read", "body": body, "sent_at": at},
             ]
         )
         vy.update(activity="Vừa gửi tin nhắn", gaze="Màn hình")

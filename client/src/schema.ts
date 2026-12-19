@@ -973,6 +973,8 @@ export interface components {
              * @enum {string}
              */
             call_mode: "off" | "handset" | "speaker";
+            /** Draft Text */
+            draft_text?: string | null;
             /** Loan Events */
             loan_events: components["schemas"]["LoanEvent"][];
         };
@@ -1020,7 +1022,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "say" | "phone" | "send" | "dial" | "call_speech" | "speaker_on" | "speaker_off" | "hang_up" | "wait" | "move" | "take_key" | "put_away" | "set_address" | "remove_apron" | "wear_apron" | "thought" | "clarify" | "unsupported";
+            kind: "say" | "phone" | "draft" | "discard_draft" | "send" | "dial" | "call_speech" | "speaker_on" | "speaker_off" | "hang_up" | "wait" | "move" | "take_key" | "put_away" | "set_address" | "remove_apron" | "wear_apron" | "thought" | "clarify" | "unsupported";
             /** Source */
             source: string;
             /** Target */

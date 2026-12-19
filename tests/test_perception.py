@@ -1,3 +1,5 @@
+from copy import deepcopy
+
 import pytest
 
 from server.scene.engine import execute
@@ -58,6 +60,26 @@ def test_masked_call_does_not_cancel_typing():
     assert len([e for _, e in events if e.kind == "sent"]) == 1
 
 
+@pytest.mark.parametrize(
+    ("variant", "pause", "elapsed"),
+    [
+        ("battery", "power_loss", 24),
+        ("standard", "typing_paused", 2),
+        ("blender", None, 24),
+    ],
+)
+def test_draft_checks_power_and_perceived_interruptions(variant, pause, elapsed):
+    state = initial_state(variant)
+    message = OUTGOING.replace("nhắn chị", "soạn tin cho chị")
+    if variant != "battery":
+        message += " *Nếu cô Sáu gọi thì tôi dừng gõ.*"
+    events, _, reason = act(state, message)
+    assert reason == pause and state["elapsed"] == elapsed
+    assert bool(state.get("draft_text")) == (pause is None)
+    assert not any(event.kind == "sent" for _, event in events)
+    assert not any(item["kind"] in {"alert", "read"} for item in state["pending"])
+
+
 def test_masked_call_does_not_choose_the_next_listener():
     state = initial_state("blender")
     act(
@@ -66,6 +88,43 @@ def test_masked_call_does_not_choose_the_next_listener():
     )
     assert state["last_listener"] == HUY
     assert plan('"Lát em quay lại."', state)[0].target == HUY
+
+
+def test_alternate_draft_text_cannot_change_any_packet_until_read():
+    def run(body):
+        state = initial_state()
+        packets = []
+
+        def write(packet):
+            packets.append(packet)
+            return approved_line(packet["intent"]), {}
+
+        def perform(text):
+            outputs = []
+            for step in plan(text, state):
+                events, trace, pause = execute(state, step, write)
+                assert not pause
+                outputs.append((events, trace))
+            return outputs
+
+        held = perform(
+            '"Dạ không cô Sáu ơi, chị ấy ở lại nhà bạn." '
+            f'*Tôi soạn tin cho chị Mai.* "{body}" *Tôi đợi 30 giây.*'
+        )
+        snapshot = deepcopy(state)
+        assert snapshot["elapsed"] == 54 and snapshot.pop("draft_text") == body
+        before = (snapshot, held, list(packets))
+        perform("*Tôi gửi bản nháp.* *Tôi đợi 15 giây.*")
+        assert packets == before[2]
+        perform("*Tôi đợi 9 giây.*")
+        return before, packets
+
+    first, released = run("Lát em gọi lại cho chị nhé!")
+    second, quiet = run("Chị đừng gọi lại cho em.")
+    assert first == second and first[2]
+    assert released[:-1] == quiet == first[2]
+    assert released[-1]["observed"] == "Lát em gọi lại cho chị nhé!"
+    assert released[-1]["channel"] == "direct_message"
 
 
 def test_address_choice_is_private_and_directional():

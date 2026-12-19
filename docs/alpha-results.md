@@ -4,6 +4,14 @@
 
 **Scope.** This is the local M4 and M5 engineering trial. The week, month, creator editor, private counter and replay paths ran on this workstation. Reader scores, an independent creator session and a comparative routing cost remain open. These results do not establish readiness for public release.
 
+## Private message drafts
+
+The [counter exercise](scene.md#unsent-messages) previously treated composing as dispatch. A mismatched trailing asterisk could also ring Mai before the planner stopped. The corrected build kept a draft in the owning branch at +24 and +54 seconds. A later explicit send released the original words once. In the loan test, the report first appeared at +54. The alert arrived at +55 and Mai read at +70. Vy received no read receipt. The malformed dial produced no call or time advance.
+
+Two simulated runs varied only the draft body. At +54 their observations, reactions, writer packets and world state matched after excluding the draft field. The packets remained identical through fifteen seconds after sending. Once read, a callback offer prompted a reminder while a request for space led to silence. The test used a deterministic writer to isolate disclosure.
+
+The local build passed Ruff, 196 Python tests with the isolated PostgreSQL database and seven Chrome scripts. The live chat turns took 916 and 748 ms. The two profiles reported the same Gemma model. All ten logged writing attempts in the counter script used local model wording. The calls script used six model lines and one checked local phrase for the present offer. The creator and reader runs used synthetic feedback. No new independent ratings or comparative billing were available.
+
 ## Offline review and creator feedback
 
 The three original pages matched the archived prompts, answer keys and randomized option order for all 84 items apiece. The [offline review](alpha-protocol.md#external-evidence) now has separate resumable copies. Chrome restored partial ratings, Vietnamese notes, question position and voice choices. It rejected a draft from a different form. A synthetic discrepancy went through the private review page and scorer. Automated tests rejected incomplete decisions, changed returns and missing reasons. Original scores remained available.

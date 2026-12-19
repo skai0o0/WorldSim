@@ -192,6 +192,114 @@ def test_plan(value, kinds):
     assert [s.kind for s in plan(value, initial_state())] == kinds
 
 
+@pytest.mark.parametrize(
+    "command",
+    [
+        "*Tôi gọi chị Mai.**",
+        "*Tôi gọi chị Mai.** *Tôi đợi 3 giây.*",
+        '*Tôi gọi chị Mai.** "Chị ơi." *Tôi đợi 3 giây.*',
+        "**Tôi gọi chị Mai.*",
+        '"Cô Sáu ơi, con về.""',
+        "“Cô Sáu ơi, con về.””",
+        "*Tôi gọi mai.*",
+        '*Tôi nhắn mai.* "Em đang ở quầy."',
+        '*Tôi rút điện thoại ra nhắn mai.* "Em đang ở quầy."',
+    ],
+)
+async def test_no_effect_from_malformed_action_or_ambiguous_time(scene, command):
+    client, path = scene
+    initial = (await client.get(path)).json()
+    response = await send(client, path, make(command))
+    assert response["turns"][-1]["status"] in ("blocked", "clarify")
+    assert response["revision"] == response["elapsed"] == 0
+    assert response["timeline"] == initial["timeline"]
+    assert response["call_mode"] == "off"
+    assert len(await seen(client, path, MAI)) == 1
+
+
+async def test_bad_closing_quote_keeps_previous_steps_without_sending(scene):
+    client, path = scene
+    command = make('*Tôi đợi 5 giây.* *Tôi nhắn chị Mai.* "Chị nghe em nói đã.""')
+    view = await send(client, path, command)
+    turn = view["turns"][-1]
+    assert view["elapsed"] == 6 and turn["cursor"] == 2
+    assert turn["plan"][2]["basis"] == "malformed_markers"
+    assert await send(client, path, command) == view
+    assert len(await seen(client, path, MAI)) == 1
+    assert not any(e["kind"] == "sent" for e in view["timeline"])
+
+
+@pytest.mark.parametrize(
+    "template",
+    [
+        "**Tôi soạn tin nhắn cho chị Mai.** “{}”",
+        '*Tôi rút điện thoại ra soạn tin cho chị Mai.* "{}"',
+        '*Tôi nhắn chị Mai.* "{}" *Tôi chưa gửi.*',
+    ],
+)
+async def test_private_draft_survives_wait_and_only_dispatches_once(scene, template):
+    client, path = scene
+    body = "Hôm qua chị hứa cho em mượn năm triệu mà."
+    draft = make(template.format(body))
+    initial = await seen(client, path, MAI)
+    view = await send(client, path, draft)
+    assert view["elapsed"] == 24 and view["draft_text"] == body
+    assert view["turns"][-1]["status"] == "completed"
+    assert await send(client, path, draft) == view
+    waited = await send(client, path, make("*Tôi đợi 30 giây.*", 2))
+    assert waited["elapsed"] == 54 and waited["draft_text"] == body
+    assert waited["loan_events"] == waited["reactions"] == []
+    assert (await client.get(path)).json() == waited
+    assert await seen(client, path, MAI) == initial
+    for viewer in (VY, SAU, HUY, MAI):
+        assert body not in str(await seen(client, path, viewer))
+    for viewer in (SAU, HUY):
+        assert (await seen(client, path, viewer))[-1]["kind"] == "phone"
+    post = make("*Tôi gửi bản nháp cho chị Mai.*", 3)
+    sent = await send(client, path, post)
+    assert await send(client, path, post) == sent
+    assert sent["draft_text"] is None
+    assert sent["timeline"][-1]["words"] == body and sent["elapsed"] == 54
+    assert len(sent["loan_events"]) == 1
+    assert sent["loan_events"][0]["kind"] == "reported_promise"
+    assert await seen(client, path, MAI) == initial
+    repeat = await send(client, path, make("*Tôi gửi bản nháp.*", 4))
+    assert repeat["revision"] == 4 and repeat["turns"][-1]["reason"] == "no_draft"
+    later = await send(client, path, make("*Tôi đợi 16 giây.*", 4))
+    inbox = (await seen(client, path, MAI))[len(initial) :]
+    assert [e["kind"] for e in inbox] == ["alert", "read"]
+    assert inbox[-1]["words"] == body and inbox[-1]["sent_at"] == 54
+    assert not any(e["kind"] == "read" for e in later["timeline"])
+
+
+async def test_remove_draft_requires_device_and_cannot_dispatch(scene):
+    client, path = scene
+    value = '*Tôi soạn nháp cho chị Mai.* "Chị ơi." *Tôi cất máy.* *Tôi gửi bản nháp.*'
+    view = await send(client, path, make(value))
+    assert view["turns"][-1]["reason"] == "phone_unavailable"
+    assert view["draft_text"] == "Chị ơi."
+    view = await send(client, path, make("*Tôi lấy điện thoại.* *Tôi bỏ bản nháp.*", 3))
+    assert (
+        view["draft_text"] is None and view["timeline"][-1]["kind"] == "discard_draft"
+    )
+    again = await send(client, path, make("*Tôi gửi bản nháp.*", 5))
+    assert again["turns"][-1]["reason"] == "no_draft"
+    assert len(await seen(client, path, MAI)) == 1
+
+
+async def test_replacement_quote_is_not_authorization_to_send_stored_draft(scene):
+    client, path = scene
+    draft = await send(client, path, make('*Tôi soạn tin cho chị Mai.* "Tin cũ."'))
+    for attempt in (
+        '*Tôi gửi bản nháp.* "Nội dung mới."',
+        "*Tôi gửi bản nháp cho chị Mai và anh Huy.*",
+        "*Tôi gửi bản nháp.* *Tôi chưa gửi.*",
+    ):
+        held = await send(client, path, make(attempt, 2))
+        assert held["draft_text"] == "Tin cũ." and held["timeline"] == draft["timeline"]
+        assert held["revision"] == 2 and len(await seen(client, path, MAI)) == 1
+
+
 async def test_extra_quote_after_private_text_cannot_leak_to_counter(scene):
     client, path = scene
     data = await send(

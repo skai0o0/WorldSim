@@ -42,6 +42,8 @@ const names: Record<Person, string> = {
 const steps: Record<string, string> = {
   say: 'Nói',
   phone: 'Dùng điện thoại',
+  draft: 'Soạn nháp',
+  discard_draft: 'Bỏ bản nháp',
   send: 'Gửi tin',
   dial: 'Gọi điện',
   call_speech: 'Nói qua điện thoại',
@@ -65,6 +67,7 @@ const problems: Record<string, string> = {
   no_answer: 'Không có người bắt máy. Phần sau chưa được thực hiện.',
   call_active: 'Vy vẫn đang gọi điện. Hãy cúp máy trước khi chuyển sang trò chuyện khác.',
   no_call: 'Điện thoại đang không kết nối cuộc gọi nào.',
+  no_draft: 'Vy chưa có bản nháp nào để gửi hoặc bỏ.',
   typing_paused: 'Cô Sáu gọi Vy. Vy dừng gõ theo lời bạn dặn. Tin chưa gửi.',
   ambiguous_target: 'Vy đang trả lời ai? Chọn người nhận để soạn lại câu này.',
   missing_key: 'Không thấy chìa khóa. Vy vẫn ở chỗ cũ.',
@@ -102,10 +105,13 @@ const clock = (scene: Scene, elapsed: number) =>
   })
 const target = (pid?: Person | null) => (pid ? names[pid] : '')
 const stamp = (n: number) => '+' + n + 's'
+const quote = (body: string) => (body.includes('"') ? '“' + body + '”' : '"' + body + '"')
 
 function describe(e: Evidence) {
   const actions: Record<string, string> = {
     phone: 'Vy dùng điện thoại.',
+    draft: 'Vy soạn xong tin nhắn, chưa gửi.',
+    discard_draft: 'Vy bỏ bản nháp.',
     dial: 'Vy gọi cho Mai.',
     ring: 'Điện thoại của Mai đổ chuông. Vy đang gọi.',
     missed: 'Mai thấy cuộc gọi nhỡ của Vy cách đây ' + e.duration + ' giây.',
@@ -455,19 +461,35 @@ function StopNotice({
   const pending = turn.plan[turn.cursor]
   const body = pending?.body
   const recipientList = pending?.basis === 'recipient_list'
+  const timeOrName = pending?.basis === 'recipient_or_time'
+  const draftMismatch = pending?.basis === 'draft_or_quote'
+  const malformed = pending?.basis === 'malformed_markers'
   return (
     <div className="stop-notice" role="status">
       <div>
         <b>Dừng ở bước {turn.cursor + 1}.</b>{' '}
-        {recipientList
-          ? 'Chưa rõ người nhận. Hãy ghi riêng từng người cùng hành động tương ứng.'
-          : (problems[turn.reason ?? ''] ?? 'Lượt bị gián đoạn.')}{' '}
+        {draftMismatch
+          ? 'Có cả bản nháp và lời mới. Chưa gửi nội dung nào. Bạn có thể soạn lại hoặc chọn bản nháp bên dưới.'
+          : timeOrName
+            ? '“mai” là ngày mai hay chị Mai? Ghi rõ người nhận nếu Vy muốn liên lạc ngay.'
+            : malformed
+              ? 'Dấu sao hoặc ngoặc kép chưa khớp. Bước này chưa được thực hiện.'
+              : recipientList
+                ? 'Chưa rõ người nhận. Hãy ghi riêng từng người cùng hành động tương ứng.'
+                : (problems[turn.reason ?? ''] ?? 'Lượt bị gián đoạn.')}{' '}
         <button onClick={inspect}>Xem kế hoạch</button>
       </div>
-      {recipientList && turn.cursor === 0 && (
-        <button onClick={() => fill(turn.command)}>Sửa người nhận</button>
+      {(recipientList || timeOrName || malformed) && turn.cursor === 0 && (
+        <button onClick={() => fill(turn.command)}>
+          {malformed ? 'Sửa dấu' : 'Sửa người nhận'}
+        </button>
       )}
-      {turn.status === 'clarify' && body && (
+      {draftMismatch && body && (
+        <button onClick={() => fill('*Tôi soạn tin cho chị Mai.* ' + quote(body))}>
+          Soạn lại bằng lời mới
+        </button>
+      )}
+      {turn.status === 'clarify' && !draftMismatch && body && (
         <div className="targets">
           {['cô Sáu', 'anh Huy', 'chị Mai'].map((name, i) => (
             <button
@@ -478,9 +500,8 @@ function StopNotice({
                     '*Tôi ' +
                     (i === 2 ? 'nhắn cho ' : 'nói với ') +
                     name +
-                    '.* "' +
-                    body +
-                    '"',
+                    '.* ' +
+                    quote(body),
                 )
               }
             >
@@ -495,7 +516,17 @@ function StopNotice({
         </div>
       )}
       {turn.reason === 'typing_paused' && body && (
-        <button onClick={() => fill('*Tôi nhắn cho chị Mai.* "' + body + '"')}>Soạn lại tin</button>
+        <button
+          onClick={() =>
+            fill(
+              (pending.kind === 'draft'
+                ? '*Tôi soạn tin cho chị Mai.* '
+                : '*Tôi nhắn cho chị Mai.* ') + quote(body),
+            )
+          }
+        >
+          Soạn lại tin
+        </button>
       )}
     </div>
   )
@@ -747,6 +778,28 @@ export default function ScenePlayer({ exit }: { exit: () => void }) {
                   </button>
                 )}
               </div>
+            )}
+            {scene.draft_text && (
+              <details className="private-draft">
+                <summary>Bản nháp cho chị Mai · Chưa gửi</summary>
+                <p>{scene.draft_text}</p>
+                {scene.call_mode === 'off' && (
+                  <div className="targets">
+                    <button
+                      disabled={waiting || !!retry || !!text.trim()}
+                      onClick={() => fill('*Tôi gửi bản nháp cho chị Mai.*')}
+                    >
+                      Chuẩn bị gửi
+                    </button>
+                    <button
+                      disabled={waiting || !!retry || !!text.trim()}
+                      onClick={() => fill('*Tôi bỏ bản nháp.*')}
+                    >
+                      Bỏ bản nháp
+                    </button>
+                  </div>
+                )}
+              </details>
             )}
             <div className="scene-shortcuts">
               {scene.call_mode !== 'off' ? (

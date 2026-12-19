@@ -146,6 +146,7 @@ class SceneStore:
                 "elapsed": state["elapsed"],
                 "setting": state["setting"],
                 "call_mode": state.get("call_mode", "off"),
+                "draft_text": state.get("draft_text"),
                 "loan_events": state.get("loan_events", []),
                 "tension": state["tension"],
                 "residents": [state["residents"][pid] for pid in (VY, SAU, HUY, MAI)],
