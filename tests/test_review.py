@@ -1,3 +1,4 @@
+import json
 from copy import deepcopy
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -166,6 +167,23 @@ def test_review_never_treats_missing_evidence_as_equivalence():
     assert compare(cases, direct, routed)["holdout"] == "review_measurements"
     routed.rows[0].calls[0].cost_usd = 0.02
     assert compare(cases, direct, routed)["holdout"] == "missed"
+
+
+def test_alpha_review_keeps_an_unrelated_sample_descriptive():
+    cases, direct, routed = trial(200, "measured")
+    with TemporaryDirectory() as folder:
+        root = Path(folder)
+        paths = [
+            root / name for name in ("rubric.json", "baseline.json", "routed.json")
+        ]
+        paths[0].write_text(
+            json.dumps([c.model_dump() for c in cases]), encoding="utf-8"
+        )
+        paths[1].write_text(direct.model_dump_json(), encoding="utf-8")
+        paths[2].write_text(routed.model_dump_json(), encoding="utf-8")
+        result = report(root, routes=paths)["routing"]
+    assert result["holdout"] == "unverified" and result["gaps"] == ["different_rubric"]
+    assert result["splits"]["holdout"]["n"] == 200
 
 
 def test_duplicate_packets_cannot_inflate_holdout_size():

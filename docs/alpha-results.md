@@ -193,6 +193,19 @@ The three original pages matched the archived prompts, answer keys and randomize
 
 The creator exercise distinguished an early export from the later verified result. Editing feedback required a fresh download. The test print shop replay matched three checkpoints across 82 events. The market ran for 30 days. Ruff, the client build and 177 Python tests passed with the isolated PostgreSQL test database. Browser responses were synthetic and discarded. The independent reader and creator targets remain open.
 
+## Offline paired trial rehearsal
+
+The [paired attempt log](alpha-protocol.md#paired-attempt-log) used the existing 168-case round. Preparation produced 336 request bodies with settings hash `b85f8fd291c841b26aa1683cb14c900a445c608a527c49164660764da89750f5`. All responses were synthetic. No request reached Qwen, a decision provider or the local model. No action entered a simulation.
+
+| Rehearsal scope | Direct attempts | Initial decision attempts | Additional calls on abstention | Total attempts |
+|---|---:|---:|---:|---:|
+| Development | 18 | 18 | 4 | 40 |
+| Calibration | 18 | 18 | 2 | 38 |
+| Holdout | 132 | 132 | 22 | 286 |
+| All cases | 168 | 168 | 28 | 364 |
+
+The held-out partition included 22 invalid answers and 22 outages. All 44 remained unresolved. Replay produced the same counts. Separate [synthetic tests](../tests/test_paired_trial.py) exercised missing charges, repeated attempts, changed settings, mixed runs and a bill for a rejected choice. The real cost ratio and paired loss remain unverified. The holdout is still unused by live models.
+
 ## Action selection and option order
 
 The [order check](alpha-protocol.md#decision-packets-and-local-order-checks) used the local Gemma route described below, thinking off, 64 output tokens, no retries and no world writes. Round `68bb11f503dcf7b50e993f725e22f9877a955b3aa05ecd4aab2c376c8921e332` freezes 168 packets. Only the 18 development and 18 calibration cases were sent to the model. Each appeared under the same six permutations in both runs. Recomputing the metrics used the stored redacted logs.

@@ -85,9 +85,36 @@ Each pilot runs the six orders of the three actions with their IDs unchanged and
 
 Each run saves a new private JSONL log without prompts, drafts or credentials. To review one run use `./.venv/Scripts/python.exe -m scripts.decision_trial review --log <path-to-log>`. The reviewer checks that the expected set of ordered packets occurred exactly once and rejects mixed contracts. Record original-order acceptance, acceptance under every ordering, action changes, schema failures, timing and billing coverage. Local order checks cannot serve as either arm of the paired cost experiment.
 
+### Paired attempt log
+
+The [paired trial](../scripts/paired_trial.py) prepares requests, records individual attempts and checks their order before scoring. Its command line is offline. The two example model IDs are candidates. Availability, supported settings, provider identity and billing require separate verification. Keep hosted services off during development.
+
+```powershell
+./.venv/Scripts/python.exe -m scripts.paired_trial prepare
+./.venv/Scripts/python.exe -m scripts.paired_trial rehearse
+./.venv/Scripts/python.exe -m scripts.paired_trial review --log <path-to-log>
+./.venv/Scripts/python.exe -m scripts.alpha_review --round holdout --paired <path-to-log>
+```
+
+Preparation checks the entire frozen rubric, its accepted actions and the primary order of all 168 packets. It writes `plan.json` and `requests.json` under `.local/decision-trial/<round>/<settings>/`. Existing files must match. The plan contains hashes and arm order. The request file holds bodies indexed by request hash. Only one body goes to an adapter at a time. Keep the plan, answer keys, case IDs, splits and file paths with the evaluator. The fingerprint covers the protocol, the complete request body and the order of the decision criteria, which sorted JSON keys alone would lose.
+
+| Trial choice | Frozen behavior for `paired_v1` |
+|---|---|
+| Order | Serial. The first arm alternates by case. Each arm goes first 84 times. |
+| Baseline | One chat request to `qwen/qwen4-35b-a3b` with low reasoning effort, 512 output tokens and the four explicit JSON choices. |
+| Routed | One choice request to `typesafe/jev-1.14`. Only a valid `uncertain` answer schedules one Qwen call using the original chat body. |
+| Failure | Invalid answers, transport failures and Qwen abstentions leave the action unresolved. Every attempt contributes its time and known charge. The collector may make no hidden retries. |
+| Cost | Include provider or invoice charges for both attempts. Any unpriced attempt makes its aggregate price unknown. |
+
+The rehearsal feeds synthetic answers through the two validators, with explicit outages, rejected answers and abstentions. It writes a fresh local fixture log and requires an identical result on replay. It sends no requests, including for the holdout. Its zero durations are placeholders. No rehearsal can establish speed, quality or cost.
+
+For an independently authorized experiment, `capture(pairs, folder, receive, evidence=...)` takes a collector that receives just the protocol and a copy of the body. Use the saved round, a private folder and the appropriate evidence label. The collector returns a `Receipt` with the complete public chat answer or Decisions JSON, elapsed milliseconds, reported model and billing information when provided. An outage has a null answer. Read chat metadata from the validated stream. For Decisions the recorder also checks the response's model and usage, retaining a known charge even for a rejected choice. Never substitute the requested name for a missing reported name. Only an actual controlled experiment can supply `measured` evidence.
+
+Each JSONL line binds the run, evidence type, settings, packet, exact request, policy, requested and reported models, elapsed time, status, validated action and billing. It omits prompts, drafts, private reasoning and credentials. An interrupted log stays private and incomplete. Replay rejects missing or extra attempts, swapped arms, a different model version and a changed request. Review original provider records separately. File consistency cannot attest to the weights or the invoice.
+
 ### Paired routing evidence
 
-The [comparison tool](../scripts/compare_routes.py) consumes redacted JSON from a controlled experiment. Freeze the accepted actions before collecting the results. A single Boolean evidence classification or a reader score cannot substitute for a decision experiment.
+The [comparison tool](../scripts/compare_routes.py) also accepts the earlier three-file format via `--routes`. Use one format per review. The alpha summary marks a different rubric as `unverified` and keeps its descriptive totals. The three-file format cannot reconstruct request order or check individual payloads. Freeze the accepted actions before collecting the results. A single Boolean evidence classification or a reader score cannot substitute for a decision experiment.
 
 | Input | Fields |
 |---|---|

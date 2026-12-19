@@ -22,6 +22,7 @@ In the neighborhood editor, set [a late opening](docs/neighborhood.md#one-late-o
 | [Neighborhood guide](docs/neighborhood.md) | Edit a package, inspect beliefs and compare two versions of a day |
 | [Alpha protocol](docs/alpha-protocol.md) | Reproduce local trials and separate generated checks from human evaluation |
 | [Decision comparison](docs/alpha-protocol.md#decision-packets-and-local-order-checks) | Prepare identical evidence for two routes and test whether changing option order affects the local model |
+| [Paired decision trial](docs/alpha-protocol.md#paired-attempt-log) | Inspect the two request formats, rehearse abstention and replay every charge against the frozen cases |
 | [Results](docs/alpha-results.md) | Compare measured latency, reliability, inference costs and open checks with the targets |
 | [Architecture and delivery](docs/architecture.md) | Follow one chat turn, its database writes, failure recovery and the demo for each milestone |
 | [Inference contracts](docs/inference.md) | Configure model routes, control thinking and handle chat streams and structured decisions |

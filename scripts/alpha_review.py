@@ -10,7 +10,10 @@ from typing import Literal
 from pydantic import Field, ValidationError
 
 from scripts.compare_routes import Hash, Key, Model, Record, from_files, read_json
+from scripts.decision_trial import digest
 from scripts.live_trial import CASES, language_cases, summary
+from scripts.paired_trial import ROUND
+from scripts.paired_trial import review as review_paired
 from scripts.reader_trial import ROUNDS, score_files
 from server.config import ROOT
 
@@ -160,9 +163,12 @@ def report(
     adjudication=None,
     reader_round="original",
     counter=None,
+    paired=None,
 ):
     if adjudication and not readers:
         raise ValueError("Adjudication requires the original responses")
+    if routes and paired:
+        raise ValueError("Choose one routing experiment")
     results = {
         "measurements": measurements(folder),
         "readers": {"status": "awaiting_returns"},
@@ -185,6 +191,11 @@ def report(
     results["readers"]["round"] = reader_round
     if routes:
         results["routing"] = from_files(*routes)
+        if digest(read_json(routes[0])) != ROUND:
+            results["routing"]["gaps"].append("different_rubric")
+            results["routing"]["holdout"] = "unverified"
+    if paired:
+        results["routing"] = review_paired(paired)
     return results
 
 
@@ -195,7 +206,9 @@ if __name__ == "__main__":
     parser.add_argument("--adjudication", type=Path)
     parser.add_argument("--creator", type=Path)
     parser.add_argument("--counter", type=Path)
-    parser.add_argument(
+    routing = parser.add_mutually_exclusive_group()
+    routing.add_argument("--paired", type=Path)
+    routing.add_argument(
         "--routes", nargs=3, type=Path, metavar=("RUBRIC", "BASELINE", "ROUTED")
     )
     args = parser.parse_args()
@@ -208,6 +221,7 @@ if __name__ == "__main__":
             args.adjudication,
             args.round,
             args.counter,
+            args.paired,
         )
     except (ValueError, KeyError, TypeError, AttributeError, OSError, ValidationError):
         parser.error(
