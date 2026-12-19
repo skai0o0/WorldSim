@@ -73,16 +73,23 @@ def prepare_writer(person, choice, cue, at):
     actor = person["id"]
     if actor != LINES[choice][0] or cue.target != actor or cue.actor != VY:
         raise ValueError("Invalid speaker or cue")
-    own, other = TERMS[actor, VY]
+    return prepare_line(person, choice, cue, at, "Vy", TERMS[actor, VY])
+
+
+def prepare_line(person, choice, cue, at, listener, terms):
+    actor = person["id"]
+    if actor != LINES[choice][0] or cue.target != actor:
+        raise ValueError("Invalid speaker or addressee")
+    own, other = terms
     rule = phrasing(choice, cue.words)
     # Vary the presentation of equivalent options without drawing from world
     # randomness or using anything the speaker has not perceived.
     lines = [render(rule, parts) for parts in product(*rule.groups)]
-    random.Random(rule.name + "\n" + normalize(cue.words)).shuffle(lines)
+    random.Random(rule.name + "\n" + normalize(cue.words or "")).shuffle(lines)
     payload = {
         "speaker": person["name"],
         "voice": VOICES[actor],
-        "to": "Vy",
+        "to": listener,
         "self_term": own,
         "address_term": other,
         "channel": "voice_call"

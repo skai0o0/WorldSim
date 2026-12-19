@@ -1,5 +1,7 @@
 # Local development
 
+Migration `0008_reunion` binds each of the two [guest branches](scene.md#meeting-an-old-teammate) to its visitor and keeps all earlier counter branches bound to Vy. Downgrade refuses to relabel existing guest saves. The reunion browser test uses a fresh session to compare masked writer packets, reload a pending identity, switch roles, and check disclosure during a change of audience.
+
 [Overview](../README.md) · [Architecture](architecture.md) · [Model configuration](inference.md)
 
 WorldSim includes [model chat](http://127.0.0.1:8781/), an independent [counter scene](scene.md) and [neighborhood previews](neighborhood.md). Start the model server separately for chat and resident dialogue. Keep the same address and browser profile to retain access to your conversations, scenes and worlds.
@@ -101,6 +103,7 @@ node client/tests/smoke.mjs
 node client/tests/profiles.mjs
 node client/tests/scene.mjs
 node client/tests/calls.mjs
+node client/tests/reunion.mjs
 node client/tests/worlds.mjs
 node client/tests/encounters.mjs
 node client/tests/creator.mjs

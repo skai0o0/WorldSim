@@ -83,32 +83,8 @@ def perform(state, item, events, history, writer):
         return
 
     reaction.writer = prepare_writer(person, choice, reaction.cue, now)
-    payload = reaction.writer["packet"]
-    try:
-        if writer is None:
-            raise StreamError("local_unavailable")
-        draft, metrics = writer(payload)
-    except StreamError as error:
-        reaction.writer.update(error.metrics)
-        reaction.status, reaction.outcome = "failed", str(error)
+    if not (body := write_line(reaction, writer)):
         return
-    reaction.writer.update(metrics)
-    body, rejection = check_line(choice, draft, reaction.cue.words)
-    if body:
-        reaction.writer.update(source="local_model", selected=body in payload["lines"])
-    else:
-        # A completed but unsafe draft is discarded. Never retry the model or
-        # turn a transport failure into a resident action.
-        reaction.writer.update(
-            source="approved_line", rejected="invalid_line", rejection_reason=rejection
-        )
-        fallback = approved_line(choice, reaction.cue.words)
-        body = validate_line(choice, fallback, reaction.cue.words)
-    if not body:
-        reaction.status, reaction.outcome = "failed", "invalid_line"
-        return
-    reaction.words = body
-    reaction.status = "done"
     spoken(state["follow_up"][actor], reaction, now)
     if voice:
         reaction.outcome = "call_speech"
@@ -146,6 +122,36 @@ def perform(state, item, events, history, writer):
         consider(state, room, cue, history, handoff=True)
     if choice == "call_back" and listener in room:
         return actor
+
+
+def write_line(reaction, writer):
+    """Validate a complete local draft before distributing any part of it."""
+    choice = reaction.choice
+    payload = reaction.writer["packet"]
+    try:
+        if writer is None:
+            raise StreamError("local_unavailable")
+        draft, metrics = writer(payload)
+    except StreamError as error:
+        reaction.writer.update(error.metrics)
+        reaction.status, reaction.outcome = "failed", str(error)
+        return
+    reaction.writer.update(metrics)
+    body, rejection = check_line(choice, draft, reaction.cue.words)
+    if body:
+        reaction.writer.update(source="local_model", selected=body in payload["lines"])
+    else:
+        reaction.writer.update(
+            source="approved_line", rejected="invalid_line", rejection_reason=rejection
+        )
+        fallback = approved_line(choice, reaction.cue.words)
+        body = validate_line(choice, fallback, reaction.cue.words)
+    if not body:
+        reaction.status, reaction.outcome = "failed", "invalid_line"
+        return
+    reaction.words = body
+    reaction.status = "done"
+    return body
 
 
 def advance(state, step, events, history, writer):

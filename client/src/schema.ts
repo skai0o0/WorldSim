@@ -609,6 +609,11 @@ export interface components {
             created_at: string;
             /** Revision */
             revision: number;
+            /**
+             * Variant
+             * @enum {string}
+             */
+            variant: "standard" | "entry" | "obscured_entry" | "blender" | "battery" | "noisy_counter" | "sleeping" | "overtime" | "assistance" | "reunion" | "teammate";
         };
         /** Card */
         Card: {
@@ -953,13 +958,13 @@ export interface components {
             /** Elapsed */
             elapsed: number;
             /** Actor */
-            actor?: ("resident_01" | "resident_02" | "resident_03" | "customer_01") | null;
+            actor?: ("resident_01" | "resident_02" | "resident_03" | "customer_01" | "resident_12" | "resident_15") | null;
             /** Device Owner */
-            device_owner?: ("resident_01" | "resident_02" | "resident_03" | "customer_01") | null;
+            device_owner?: ("resident_01" | "resident_02" | "resident_03" | "customer_01" | "resident_12" | "resident_15") | null;
             /** Sent At */
             sent_at?: number | null;
             /** Target */
-            target?: ("resident_01" | "resident_02" | "resident_03" | "customer_01") | null;
+            target?: ("resident_01" | "resident_02" | "resident_03" | "customer_01" | "resident_12" | "resident_15") | null;
             /** Words */
             words?: string | null;
             /** Self Term */
@@ -1088,12 +1093,12 @@ export interface components {
              * Actor
              * @enum {string}
              */
-            actor: "resident_01" | "resident_02" | "resident_03" | "customer_01";
+            actor: "resident_01" | "resident_02" | "resident_03" | "customer_01" | "resident_12" | "resident_15";
             /**
              * Target
              * @enum {string}
              */
-            target: "resident_01" | "resident_02" | "resident_03" | "customer_01";
+            target: "resident_01" | "resident_02" | "resident_03" | "customer_01" | "resident_12" | "resident_15";
             /** Amount */
             amount: number;
             /** Elapsed */
@@ -1296,12 +1301,12 @@ export interface components {
              * Actor
              * @enum {string}
              */
-            actor: "resident_01" | "resident_02" | "resident_03" | "customer_01";
+            actor: "resident_01" | "resident_02" | "resident_03" | "customer_01" | "resident_12" | "resident_15";
             /**
              * Target
              * @enum {string}
              */
-            target: "resident_01" | "resident_02" | "resident_03" | "customer_01";
+            target: "resident_01" | "resident_02" | "resident_03" | "customer_01" | "resident_12" | "resident_15";
             cue: components["schemas"]["Evidence"];
             /** Options */
             options: string[];
@@ -1328,6 +1333,28 @@ export interface components {
             writer?: {
                 [key: string]: unknown;
             } | null;
+            recall?: components["schemas"]["RecallTrace"] | null;
+        };
+        /** RecallTrace */
+        RecallTrace: {
+            /**
+             * Recognition
+             * @enum {string}
+             */
+            recognition: "unknown" | "tentative" | "recognized" | "corrected";
+            /** Cues */
+            cues: string[];
+            /** Context At */
+            context_at?: number | null;
+            /** Memories */
+            memories: string[];
+            /** Audience */
+            audience: ("resident_01" | "resident_02" | "resident_03" | "customer_01" | "resident_12" | "resident_15")[];
+            /**
+             * Rechecked
+             * @default false
+             */
+            rechecked: boolean;
         };
         /** Receipt */
         Receipt: {
@@ -1356,7 +1383,7 @@ export interface components {
              * Id
              * @enum {string}
              */
-            id: "resident_01" | "resident_02" | "resident_03" | "customer_01";
+            id: "resident_01" | "resident_02" | "resident_03" | "customer_01" | "resident_12" | "resident_15";
             /** Name */
             name: string;
             /**
@@ -1427,7 +1454,7 @@ export interface components {
              * Variant
              * @enum {string}
              */
-            variant: "standard" | "entry" | "obscured_entry" | "blender" | "battery" | "noisy_counter" | "sleeping" | "overtime" | "assistance";
+            variant: "standard" | "entry" | "obscured_entry" | "blender" | "battery" | "noisy_counter" | "sleeping" | "overtime" | "assistance" | "reunion" | "teammate";
             /**
              * Clock
              * Format: date-time
@@ -1439,7 +1466,7 @@ export interface components {
              * Actor
              * @enum {string}
              */
-            actor: "resident_01" | "resident_02" | "resident_03" | "customer_01";
+            actor: "resident_01" | "resident_02" | "resident_03" | "customer_01" | "resident_12" | "resident_15";
             /** Tension */
             tension: number;
             /** Setting */
@@ -1736,11 +1763,11 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "say" | "phone" | "draft" | "discard_draft" | "send" | "dial" | "call_speech" | "speaker_on" | "speaker_off" | "hang_up" | "wait" | "move" | "take_key" | "put_away" | "set_address" | "remove_apron" | "wear_apron" | "thought" | "clarify" | "unsupported";
+            kind: "say" | "phone" | "draft" | "discard_draft" | "send" | "dial" | "call_speech" | "speaker_on" | "speaker_off" | "hang_up" | "wait" | "move" | "take_key" | "put_away" | "set_address" | "remove_apron" | "wear_apron" | "unmask" | "thought" | "clarify" | "unsupported";
             /** Source */
             source: string;
             /** Target */
-            target?: ("resident_01" | "resident_02" | "resident_03" | "customer_01") | null;
+            target?: ("resident_01" | "resident_02" | "resident_03" | "customer_01" | "resident_12" | "resident_15") | null;
             /** Zone */
             zone?: ("counter_staff" | "counter_customer" | "kitchen" | "outside" | "remote") | null;
             /**
@@ -1753,9 +1780,9 @@ export interface components {
             /** Basis */
             basis?: string | null;
             /** Stop If Called By */
-            stop_if_called_by?: ("resident_01" | "resident_02" | "resident_03" | "customer_01") | null;
+            stop_if_called_by?: ("resident_01" | "resident_02" | "resident_03" | "customer_01" | "resident_12" | "resident_15") | null;
             /** Stop If Seen */
-            stop_if_seen?: ("resident_01" | "resident_02" | "resident_03" | "customer_01") | null;
+            stop_if_seen?: ("resident_01" | "resident_02" | "resident_03" | "customer_01" | "resident_12" | "resident_15") | null;
         };
         /** Tie */
         Tie: {
@@ -1959,7 +1986,7 @@ export interface operations {
     create_scene_api_scenes_post: {
         parameters: {
             query?: {
-                variant?: "standard" | "entry" | "obscured_entry" | "blender" | "battery" | "noisy_counter" | "sleeping" | "overtime" | "assistance";
+                variant?: "standard" | "entry" | "obscured_entry" | "blender" | "battery" | "noisy_counter" | "sleeping" | "overtime" | "assistance" | "reunion" | "teammate";
             };
             header?: never;
             path?: never;
@@ -2059,7 +2086,7 @@ export interface operations {
             header?: never;
             path: {
                 sid: string;
-                viewer: "resident_01" | "resident_02" | "resident_03" | "customer_01";
+                viewer: "resident_01" | "resident_02" | "resident_03" | "customer_01" | "resident_12" | "resident_15";
             };
             cookie?: never;
         };

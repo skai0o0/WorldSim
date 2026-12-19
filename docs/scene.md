@@ -4,6 +4,17 @@
 
 The browser session controls Vy. Each branch starts independently on July 8, 2026 at 16:06 in Ho Chi Minh City. Dates, outfits, relationship indicators, timing and the opening lines are scenario inputs. The initial conversation is handwritten. M3 adds rule-based decisions and checked Vietnamese dialogue. The local server must be running to write lines. Each person acts on a separate observation. Switching the inspector between residents does not change the clock.
 
+## Meeting an old teammate
+
+Open [Gặp lại bạn cũ](http://127.0.0.1:8781/#reunion). The browser controls Phúc or Dũng in a separate counter branch. **Đổi vai** creates a new visit. Both variants start with a masked visitor, Huy packing meals and cô Sáu at the counter. The existing visit as Vy has its own selector and resume key.
+
+1. Send **Gợi chuyện cũ** or try `"Bữa đó tao phải lục đồ dưới bồn rửa cho mày đỡ cú sút đó." *Tôi đợi 3 giây.*`. Huy remembers borrowing dishwashing gloves from Phúc for a school match. Other teammates saw it too. Huy can ask whether this is Phúc.
+2. Send **Tháo khẩu trang**. Huy can now recognize the visitor. Repeat from a fresh visit as Dũng to hear him correct his guess. A name in speech cannot unlock another resident's private history.
+3. As Phúc, send **Hỏi chuyện riêng**. Huy defers while cô Sáu can hear. Choose **Đợi 12 giây** and ask again. He can now ask about a plan mentioned in a private message four months ago. Its outcome remains unknown. Huy can also recall the last wedding if asked.
+4. Cô Sáu leaves at +12 and returns at +36. These are fixture times. On a new visit as Phúc send `*Tôi tháo khẩu trang.* *Tôi đợi 33 giây.* "Còn nhớ chuyện bữa tao nhắn hông?" *Tôi đợi 3 giây.*`. At +36 the arrival takes priority over the queued reply. Inspect **Phản ứng** for the changed audience and **Góc nhìn** for what cô Sáu heard.
+
+Quoted speech in this exercise addresses Huy. Actions include removing the mask, waiting and thinking privately. Shortcuts prepare editable commands. Speech alone queues an answer two simulated seconds later if Huy chooses to reply. A newer cue supersedes an unanswered bid. The server writes the participant's step, connection to a previous clue, reaction and individual observations with the existing counter transaction. Reloading reads the saved state.
+
 ## Try one turn
 
 1. Choose **Lượt mẫu** and send the prepared turn. **Kế hoạch** shows the ordered speech, phone use and private send. The clock stops at 16:06:24.

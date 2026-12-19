@@ -37,6 +37,8 @@ const names: Record<Person, string> = {
   resident_01: 'Mai',
   resident_02: 'Vy',
   resident_03: 'Huy',
+  resident_12: 'Phúc',
+  resident_15: 'Dũng',
   customer_01: 'Cô Sáu',
 }
 const steps: Record<string, string> = {
@@ -57,6 +59,7 @@ const steps: Record<string, string> = {
   set_address: 'Chọn cách xưng hô',
   remove_apron: 'Tháo tạp dề',
   wear_apron: 'Đeo tạp dề',
+  unmask: 'Tháo khẩu trang',
   thought: 'Nghĩ thầm',
   clarify: 'Xác định người nhận',
   unsupported: 'Xác định hành động',
@@ -77,6 +80,7 @@ const problems: Record<string, string> = {
   unsupported_action: 'Chưa xử lý được bước này. Dùng "…" cho lời nói và *…* cho hành động.',
   out_of_range: 'Người nghe không ở trong tầm nói chuyện của Vy.',
   already_there: 'Vy đang ở đó rồi.',
+  already_unmasked: 'Bạn đã tháo khẩu trang rồi.',
   phone_unavailable: 'Vy không có điện thoại trong tay.',
   service_restart: 'Máy chủ đã khởi động lại. Các bước hoàn tất vẫn được giữ.',
   too_many_steps: 'Mỗi lượt tối đa 24 bước.',
@@ -125,7 +129,9 @@ function describe(e: Evidence) {
     set_address: 'Vy chọn xưng “' + e.self_term + '” với ' + target(e.target) + ' ở quầy.',
     remove_apron: 'Vy treo tạp dề lên móc sau quầy.',
     wear_apron: 'Vy đeo lại tạp dề xanh rêu.',
-    wait: 'Vy đợi ' + e.duration + ' giây.',
+    wait: target(e.actor) + ' đợi ' + e.duration + ' giây.',
+    unmask: (target(e.actor) || 'Khách trước quầy') + ' tháo khẩu trang.',
+    return: 'Cô Sáu quay lại quầy.',
     move:
       e.actor === 'resident_03'
         ? 'Huy từ bếp bước ra quầy.'
@@ -139,7 +145,7 @@ function describe(e: Evidence) {
       ' gật đầu với ' +
       (target(e.target) === 'Cô Sáu' ? 'cô Sáu' : target(e.target)) +
       '.',
-    thought: 'Vy nghĩ thầm.',
+    thought: target(e.actor) + ' nghĩ thầm.',
   }
   return actions[e.kind] ?? e.kind
 }
@@ -205,7 +211,7 @@ function Cast({ scene }: { scene: Scene }) {
               <dd>{r.expression}</dd>
               <dt>Ánh nhìn</dt>
               <dd>{r.gaze}</dd>
-              <dt>Với Vy</dt>
+              <dt>Với {target(scene.actor)}</dt>
               <dd>{r.relationship}</dd>
               {r.speech_terms &&
                 Object.entries(r.speech_terms).map(([id, term]) => (
@@ -217,8 +223,12 @@ function Cast({ scene }: { scene: Scene }) {
                 <>
                   <dt>Xưng hô</dt>
                   <dd>
-                    Xưng “{r.self_term}”, gọi Vy là “{r.address_term}”
+                    Xưng “{r.self_term}”, gọi {target(scene.actor)} là “{r.address_term}”
                   </dd>
+                </>
+              )}
+              {r.closeness != null && (
+                <>
                   <dt>Thân thiết</dt>
                   <dd>{r.closeness} / 100</dd>
                   <dt>Tin tưởng</dt>
@@ -304,7 +314,7 @@ function Perspective({ scene }: { scene: Scene }) {
                     {item.kind === 'speaker_audio'
                       ? 'Giọng nói từ điện thoại của ' + target(item.device_owner)
                       : item.target
-                        ? target(item.actor) + ' → ' + target(item.target)
+                        ? (target(item.actor) || 'Khách trước quầy') + ' → ' + target(item.target)
                         : target(item.actor)}
                   </b>
                   <br />
@@ -399,11 +409,26 @@ function Plans({ scene }: { scene: Scene }) {
 }
 
 function Feed({ scene }: { scene: Scene }) {
+  const guest = scene.actor !== 'resident_02'
   return (
     <div className="scene-feed">
       <div className="setting-line">
-        Vy đứng sau quầy cùng Huy. Cô Sáu cầm túi cơm phía đối diện.
+        {guest
+          ? 'Huy đang xếp hộp cơm. Ba năm rồi bạn mới gặp lại cậu bạn cùng đội bóng hồi cấp ba. Bạn vẫn đeo khẩu trang. Cô Sáu chờ lấy cơm bên cạnh.'
+          : 'Vy đứng sau quầy cùng Huy. Cô Sáu cầm túi cơm phía đối diện.'}
       </div>
+      {guest && !scene.timeline.length && (
+        <div className="reunion-opening">
+          <strong>Liệu Huy có nhận ra bạn?</strong>
+          <p>
+            Hồi đi học, có bữa Huy quên găng. Phúc cho mượn đôi bao tay rửa chén để chụp gôn. Dũng
+            cũng có mặt hôm đó.
+          </p>
+          <p>
+            Thử nhắc lại kỷ niệm đó mà không xưng tên. Mở <b>Phản ứng</b> để xem Huy nhớ được gì.
+          </p>
+        </div>
+      )}
       {scene.timeline.map((item, i) => {
         if (!item.words)
           return (
@@ -532,7 +557,38 @@ function StopNotice({
   )
 }
 
-export default function ScenePlayer({ exit }: { exit: () => void }) {
+function isReunion(variant: Scene['variant']) {
+  return variant === 'reunion' || variant === 'teammate'
+}
+
+function ReunionActions({
+  scene,
+  fill,
+  disabled,
+}: {
+  scene: Scene
+  fill: (text: string) => void
+  disabled: boolean
+}) {
+  const unmasked = scene.timeline.some((e) => e.kind === 'unmask')
+  const examples = [
+    ['Gọi Huy', '"Huy ơi!"'],
+    ['Gợi chuyện cũ', '"Hồi đó mày làm thủ môn mà xài đồ nhà bếp, nhớ hông?"'],
+    ...(unmasked ? [] : [['Tháo khẩu trang', '*Tôi tháo khẩu trang.*']]),
+    ['Hỏi chuyện riêng', '"Còn nhớ chuyện bữa tao nhắn hông?"'],
+  ]
+  return (
+    <>
+      {examples.map(([key, body]) => (
+        <button key={key} disabled={disabled} onClick={() => fill(body + ' *Tôi đợi 3 giây.*')}>
+          {key}
+        </button>
+      ))}
+    </>
+  )
+}
+
+export default function ScenePlayer({ exit, reunion }: { exit: () => void; reunion: boolean }) {
   const [scene, setScene] = useState<Scene>()
   const [branches, setBranches] = useState<Schemas['Branch'][]>([])
   const [busy, setBusy] = useState(true)
@@ -544,6 +600,8 @@ export default function ScenePlayer({ exit }: { exit: () => void }) {
   const scroll = useRef<HTMLDivElement>(null)
   const input = useRef<HTMLTextAreaElement>(null)
   const current = scene?.turns.at(-1)
+  const saveKey = reunion ? 'worldsim.reunion' : 'worldsim.scene'
+  const byMode = (b: Schemas['Branch']) => isReunion(b.variant) === reunion
   useEffect(() => {
     const close = (event: KeyboardEvent) => {
       if (event.key === 'Escape') setDrawer(false)
@@ -553,9 +611,13 @@ export default function ScenePlayer({ exit }: { exit: () => void }) {
   }, [])
   function remember(data: Scene) {
     setScene(data)
-    localStorage.setItem('worldsim.scene', data.id)
+    localStorage.setItem(saveKey, data.id)
   }
-  async function load(id?: string, draft = '', variant: Scene['variant'] = 'standard') {
+  async function load(
+    id?: string,
+    draft = '',
+    variant: Scene['variant'] = reunion ? 'reunion' : 'standard',
+  ) {
     setBusy(true)
     setError('')
     try {
@@ -565,8 +627,8 @@ export default function ScenePlayer({ exit }: { exit: () => void }) {
       remember(data)
       setText(draft)
       setRetry(undefined)
-      setTab('Nhân vật')
-      setBranches(await api<Schemas['Branch'][]>('scenes'))
+      setTab(reunion ? 'Phản ứng' : 'Nhân vật')
+      setBranches((await api<Schemas['Branch'][]>('scenes')).filter(byMode))
     } catch {
       setError('Không mở được cảnh. Hãy thử lại.')
     } finally {
@@ -576,8 +638,9 @@ export default function ScenePlayer({ exit }: { exit: () => void }) {
   useEffect(() => {
     api<Schemas['Branch'][]>('scenes')
       .then((list) => {
-        const id = localStorage.getItem('worldsim.scene')
-        return load(list.find((s) => s.id === id)?.id ?? list[0]?.id)
+        const id = localStorage.getItem(saveKey)
+        const available = list.filter(byMode)
+        return load(available.find((s) => s.id === id)?.id ?? available[0]?.id)
       })
       .catch(() => {
         setError('Chưa kết nối được máy chủ.')
@@ -654,7 +717,7 @@ export default function ScenePlayer({ exit }: { exit: () => void }) {
         <button onClick={exit}>Về trò chuyện</button>
       </div>
     )
-  const vy = scene.residents.find((r) => r.id === scene.actor)!
+  const actor = scene.residents.find((r) => r.id === scene.actor)!
   const waiting = busy || current?.status === 'running'
   const freshExample =
     scene.elapsed > 0 || scene.reactions.length > 0 || scene.variant !== 'standard'
@@ -673,8 +736,10 @@ export default function ScenePlayer({ exit }: { exit: () => void }) {
         <div className="world-title">
           <img src="/shop.svg" alt="" />
           <div>
-            <b>Quán cơm</b>
-            <small>Vai Vy · {zones[vy.zone]}</small>
+            <b>{reunion ? 'Gặp lại bạn cũ' : 'Quán cơm'}</b>
+            <small>
+              Vai {actor.name} · {zones[actor.zone]}
+            </small>
           </div>
         </div>
         <div className="world-clock">
@@ -706,40 +771,55 @@ export default function ScenePlayer({ exit }: { exit: () => void }) {
               {branches.map((b, i) => (
                 <option key={b.id} value={b.id}>
                   Phiên {branches.length - i}
+                  {reunion ? (b.variant === 'reunion' ? ' · Phúc' : ' · Dũng') : ''}
                 </option>
               ))}
             </select>
-            <button onClick={() => load()} disabled={busy || !!retry}>
+            <button
+              onClick={() => load(undefined, '', reunion ? scene.variant : 'standard')}
+              disabled={busy || !!retry}
+            >
               <Plus />
               Phiên mới
             </button>
-            <select
-              aria-label="Thử tình huống mới"
-              disabled={waiting || !!retry}
-              value=""
-              onChange={(e) => {
-                const variant = e.target.value as Scene['variant']
-                if (variant)
-                  void load(
-                    undefined,
-                    variant === 'battery' ? sample : (exercises[variant] ?? entry),
-                    variant,
-                  )
-              }}
-            >
-              <option value="" disabled>
-                Thử tình huống
-              </option>
-              <option value="entry">Thấy Huy bước ra</option>
-              <option value="obscured_entry">Khuất tầm nhìn</option>
-              <option value="blender">Tiếng máy xay</option>
-              <option value="battery">Máy hết pin</option>
-              <option value="noisy_counter">Chỉ nghe loáng thoáng</option>
-              <option value="sleeping">Mai đang ngủ</option>
-              <option value="overtime">Mai đang tăng ca</option>
-              <option value="assistance">Lời hứa năm triệu</option>
-            </select>
-            <span role="status">{waiting ? 'Đang xử lý…' : 'Đến lượt Vy'}</span>
+            {reunion ? (
+              <button
+                disabled={waiting || !!retry}
+                onClick={() =>
+                  load(undefined, '', scene.variant === 'reunion' ? 'teammate' : 'reunion')
+                }
+              >
+                Đổi vai · {scene.variant === 'reunion' ? 'Dũng' : 'Phúc'}
+              </button>
+            ) : (
+              <select
+                aria-label="Thử tình huống mới"
+                disabled={waiting || !!retry}
+                value=""
+                onChange={(e) => {
+                  const variant = e.target.value as Scene['variant']
+                  if (variant)
+                    void load(
+                      undefined,
+                      variant === 'battery' ? sample : (exercises[variant] ?? entry),
+                      variant,
+                    )
+                }}
+              >
+                <option value="" disabled>
+                  Thử tình huống
+                </option>
+                <option value="entry">Thấy Huy bước ra</option>
+                <option value="obscured_entry">Khuất tầm nhìn</option>
+                <option value="blender">Tiếng máy xay</option>
+                <option value="battery">Máy hết pin</option>
+                <option value="noisy_counter">Chỉ nghe loáng thoáng</option>
+                <option value="sleeping">Mai đang ngủ</option>
+                <option value="overtime">Mai đang tăng ca</option>
+                <option value="assistance">Lời hứa năm triệu</option>
+              </select>
+            )}
+            <span role="status">{waiting ? 'Đang xử lý…' : 'Đến lượt ' + actor.name}</span>
           </div>
           <div className="scroll" ref={scroll}>
             <Feed scene={scene} />
@@ -802,7 +882,13 @@ export default function ScenePlayer({ exit }: { exit: () => void }) {
               </details>
             )}
             <div className="scene-shortcuts">
-              {scene.call_mode !== 'off' ? (
+              {reunion ? (
+                <ReunionActions
+                  scene={scene}
+                  fill={fill}
+                  disabled={waiting || !!retry || !!text.trim()}
+                />
+              ) : scene.call_mode !== 'off' ? (
                 <>
                   <strong className="voice-status">
                     <Phone size={15} />
@@ -870,10 +956,10 @@ export default function ScenePlayer({ exit }: { exit: () => void }) {
               )}
               <button
                 disabled={waiting || !!retry || !!text.trim()}
-                onClick={() => submit('*Tôi đợi 30 giây.*')}
+                onClick={() => submit(reunion ? '*Tôi đợi 12 giây.*' : '*Tôi đợi 30 giây.*')}
               >
                 <HourglassSimple />
-                Đợi 30 giây
+                {reunion ? 'Đợi 12 giây' : 'Đợi 30 giây'}
               </button>
             </div>
             <form
@@ -884,11 +970,11 @@ export default function ScenePlayer({ exit }: { exit: () => void }) {
             >
               <textarea
                 ref={input}
-                aria-label="Lượt của Vy"
+                aria-label={'Lượt của ' + actor.name}
                 placeholder={
                   scene.call_mode === 'off'
                     ? '"Lời nói" hoặc *Hành động*'
-                    : vy.zone === 'counter_staff'
+                    : actor.zone === 'counter_staff'
                       ? 'Người ở quầy có thể nghe lời Vy nói'
                       : '"Nói với Mai" hoặc *Hành động*'
                 }
@@ -913,7 +999,9 @@ export default function ScenePlayer({ exit }: { exit: () => void }) {
               </button>
             </form>
             <p className="hint">
-              Thời gian dừng khi bạn nhập. Chọn Đợi 30 giây để người khác có thời gian đáp.
+              {reunion
+                ? 'Nói với Huy trong “…” hoặc dùng *Tôi tháo khẩu trang.* Thêm *Tôi đợi 3 giây.* để nghe Huy đáp.'
+                : 'Thời gian dừng khi bạn nhập. Chọn Đợi 30 giây để người khác có thời gian đáp.'}
             </p>
           </footer>
         </main>
@@ -944,6 +1032,7 @@ export default function ScenePlayer({ exit }: { exit: () => void }) {
               <Perspective scene={scene} />
             ) : tab === 'Phản ứng' ? (
               <Reactions
+                guest={reunion}
                 items={scene.reactions}
                 names={names}
                 clock={(elapsed) => clock(scene, elapsed)}

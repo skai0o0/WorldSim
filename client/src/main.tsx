@@ -4,6 +4,7 @@ import {
   ArrowCounterClockwise,
   ArrowUp,
   BowlFood,
+  ClockCounterClockwise,
   CalendarBlank,
   ChatCircleText,
   Check,
@@ -255,9 +256,11 @@ function App() {
   }
 
   if (route === '#worlds' && profile) return <Neighborhood />
-  if (route === '#counter' && profile)
+  if ((route === '#counter' || route === '#reunion') && profile)
     return (
       <ScenePlayer
+        key={route}
+        reunion={route === '#reunion'}
         exit={() => {
           location.hash = ''
         }}
@@ -295,6 +298,15 @@ function App() {
           </button>
           <button className="enter-scene" disabled={busy || !!pending} onClick={enterScene}>
             <BowlFood size={20} /> Cảnh quán cơm
+          </button>
+          <button
+            className="enter-scene"
+            disabled={busy || !!pending}
+            onClick={() => {
+              location.hash = 'reunion'
+            }}
+          >
+            <ClockCounterClockwise size={20} /> Gặp lại bạn cũ
           </button>
           <button
             className="enter-scene"

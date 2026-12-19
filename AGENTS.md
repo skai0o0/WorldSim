@@ -35,6 +35,7 @@ See [conversation](docs/conversation.md), [turn taking](docs/turn-taking.md), [c
 
 ## Engineering and inference
 
+- Turn product requests into usable, tested increments. Resolve routine design choices independently using the existing rules and the simplest approach that covers common cases. Test likely failure modes before handoff. Reserve questions for consequential product tradeoffs that the requirements cannot resolve.
 - Keep one modular Python FastAPI backend, local PostgreSQL with Alembic migrations, and React with Vite and TypeScript. Keep SQL and model credentials on the server. Use real PostgreSQL for integration tests. Regenerate `client/src/schema.ts` from the running updated API with `npm --prefix client run types`.
 - Deliver small working increments. Preserve persistent chat, its inspector and the playable scene. Show the data flow from input through context, decisions, checks, effects and pause. Keep privileged traces separate from observations. Record safe timing, model, usage, failure and fallback metadata.
 - Live development uses the owner's self-hosted model at `http://127.0.0.1:8765/v1`. Keep `WORLDSIM_ENABLE_HOSTED=0`. Test hosted chat and decision routes with offline fixtures. Never switch providers, endpoints or credentials silently. A missing model or key is an operational issue.
@@ -59,3 +60,4 @@ npm --prefix client run build
 - Before publishing, review the staged file list and diff for secrets and local artifacts. Report the observed result, remaining limits and any assumptions. Keep the [delivery order](README.md#4-delivery-order) current.
 - For creator changes run `node client/tests/worlds.mjs` and `node client/tests/creator.mjs`. Follow the [alpha protocol](docs/alpha-protocol.md). Keep reader keys and returned forms local. Browser automation cannot supply independent human judgments. Missing billing stays unknown.
 - For voice or channel changes run `node client/tests/calls.mjs`. Check handset and speaker audiences, an interrupted connection, delayed attention and the difference between a past claim and a present offer. Verify [contextual address and source attribution](docs/neighborhood.md#one-late-opening) after changing resident communication.
+- For [reunion](docs/scene.md#meeting-an-old-teammate) or memory changes run `node client/tests/reunion.mjs`. Compare the two masked visitors on identical speech. Verify that recognition, private recall and disclosure each require their own evidence.

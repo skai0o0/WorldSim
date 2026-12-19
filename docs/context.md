@@ -48,6 +48,12 @@ At request time, combine relevant entries with the latest observation. Check the
 
 Measure records read, candidates before and after filtering within the allowed scope, tokens per section, omitted essential evidence and compilation latency. If tenfold growth increases unrelated residents' prompts, inspect retrieval boundaries before adding inference capacity.
 
+### Counter memory lookup
+
+The [reunion](scene.md#meeting-an-old-teammate) uses a [personal episode index](../server/memory.py). The three seeded memories belong to Huy. Each has a source, a time and a set of cues. The server partitions by observer and checks time and recognized contact before ranking. It ranks matching episodes by distinct cue coverage, recency and stable key, keeping up to three. The Vietnamese alias vocabulary and episode anchors belong to the [scene](../server/scene/reunion.py). The current implementation handles selected paraphrases without embeddings. Unsupported allusions can prompt a question or silence.
+
+The masked visitor has no name in Huy's evidence. A school anecdote can suggest an identity. Seeing the visitor's face unlocks the appropriate relationship and its address terms. Working memory carries a linked clue for up to 30 simulated seconds. Unrelated speech clears it. An ambiguous reference cannot extend the window. An approved private question requires the referenced contact as the sole listener. An arrival at the reply time can narrow that choice before the local writer receives its packet. The privileged reaction trace stays separate from the writer and each resident's observations.
+
 ## 3. Routing and proposed limits
 
 These are experimental ceilings for simulation tasks from M2 onward. Validate them on Vietnamese examples. Section 6 uses lower assumed averages. The output targets below cover the useful answer. Reserve space and cost for reasoning within the provider's total generation limit, then check the combined request against the model's context window. See [reasoning controls](inference.md#2-reasoning-controls-and-decoding).

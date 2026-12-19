@@ -4,6 +4,16 @@ type Reaction = components['schemas']['Reaction']
 type Person = Reaction['actor']
 
 const choices: Record<string, string> = {
+  answer_guest: 'Đáp tiếng gọi',
+  ask_friend: 'Hỏi xem có phải Phúc',
+  ask_clue: 'Xin thêm manh mối',
+  recall_gloves: 'Trêu bạn về đôi bao tay',
+  recognize_friend: 'Chào Phúc',
+  recognize_teammate: 'Hỏi thăm Dũng',
+  correct_guess: 'Nhận ra mình đoán nhầm',
+  recall_wedding: 'Nhớ lại lần gặp ở đám cưới',
+  ask_about_shop: 'Hỏi xem dự định trước đây ra sao',
+  defer_personal: 'Để lúc khác nói riêng',
   pick_up: 'Bắt máy',
   miss: 'Không bắt máy',
   check_audio: 'Báo nghe rõ',
@@ -29,6 +39,13 @@ const choices: Record<string, string> = {
 }
 
 const reasons: Record<string, string> = {
+  shared_match: 'Phúc cho Huy mượn bao tay. Cả đội cũng biết chuyện này.',
+  insufficient_cue: 'Huy chưa nối được câu này với một kỷ niệm cụ thể.',
+  masked_guest: 'Tiếng gọi chưa đủ để nhận mặt.',
+  face_corrected: 'Huy nhìn rõ mặt Dũng sau khi đã đoán là Phúc.',
+  familiar_face: 'Huy đã thấy rõ mặt bạn cũ.',
+  private_recall: 'Chỉ có người trong cuộc nghe được. Dự định ngày trước có thể đã thay đổi.',
+  past_meeting: 'Huy nhớ lần hai người dự đám cưới.',
   occupied: 'Mai đang bận việc.',
   available: 'Mai có thể nghe điện thoại.',
   audio_check: 'Vy vừa hỏi Mai có nghe rõ không.',
@@ -128,11 +145,56 @@ function wordingLabel(writer: Reaction['writer']) {
   return 'Đã kiểm tra lời thoại'
 }
 
+const labels: Record<string, string> = {
+  unknown: 'Chưa nhận ra',
+  tentative: 'Có thể là Phúc',
+  recognized: 'Nhận ra bạn cũ',
+  corrected: 'Nhận ra Dũng',
+  keeper: 'thủ môn',
+  kitchen: 'đồ bếp',
+  gloves: 'bao tay',
+  school: 'hồi đi học',
+  message: 'tin nhắn',
+  shop: 'tiệm',
+  last_meeting: 'lần gặp cuối',
+  wedding: 'đám cưới',
+  borrowed_gloves: 'Trận bóng hồi cấp ba · Huy trực tiếp tham gia',
+  shop_plan: 'Tin riêng của Phúc · 4 tháng trước',
+  last_wedding: 'Gặp Phúc ở đám cưới · 3 năm trước',
+}
+
+function Recall({ item, clock }: { item: Reaction; clock: (elapsed: number) => string }) {
+  const recall = item.recall
+  if (!recall) return null
+  return (
+    <div className="recall-data">
+      <b>{labels[recall.recognition]}</b>
+      <dl>
+        <dt>Gợi ý</dt>
+        <dd>{recall.cues.map((key) => labels[key]).join(', ') || 'Chưa có từ gợi nhớ'}</dd>
+        {recall.context_at != null && (
+          <>
+            <dt>Liên kết</dt>
+            <dd>Lời đã nghe lúc {clock(recall.context_at)}</dd>
+          </>
+        )}
+        <dt>Ký ức</dt>
+        <dd>{recall.memories.map((key) => labels[key]).join(' · ') || 'Chưa gợi lại được'}</dd>
+        <dt>Tầm nghe</dt>
+        <dd>{recall.audience.includes('customer_01') ? 'Cô Sáu ở cạnh' : 'Chỉ hai người'}</dd>
+      </dl>
+      {recall.rechecked && <small>Đã kiểm tra lại vì người ở quầy thay đổi.</small>}
+    </div>
+  )
+}
+
 export default function Reactions({
+  guest,
   items,
   names,
   clock,
 }: {
+  guest: boolean
   items: Reaction[]
   names: Record<Person, string>
   clock: (elapsed: number) => string
@@ -140,14 +202,18 @@ export default function Reactions({
   if (!items.length)
     return (
       <p className="muted">
-        Thử gửi lượt mẫu để xem mỗi người cân nhắc điều gì sau khi nghe hoặc đọc được lời của Vy.
+        {guest
+          ? 'Gửi một câu cho Huy để xem manh mối, ký ức được gợi lại và lời đáp ở đây.'
+          : 'Thử gửi lượt mẫu để xem mỗi người cân nhắc điều gì sau khi nghe hoặc đọc được lời của Vy.'}
       </p>
     )
   const byId = new Map(items.map((item) => [item.id, item]))
   return (
     <>
       <p className="reaction-note">
-        Góc quản trò · Vy chỉ biết những gì xuất hiện trong cuộc trò chuyện.
+        {guest
+          ? 'Góc quản trò · Chỉ lời đã nói mới đến tai người khác.'
+          : 'Góc quản trò · Vy chỉ biết những gì xuất hiện trong cuộc trò chuyện.'}
       </p>
       {[...items].reverse().map((r) => (
         <section className={'reaction ' + r.status} key={r.id}>
@@ -157,14 +223,17 @@ export default function Reactions({
             <span>{status[r.status]}</span>
           </div>
           <div className="reaction-cue">
-            {r.cue.kind === 'ring'
-              ? 'Cuộc gọi từ '
-              : r.cue.kind === 'read'
-                ? 'Đọc tin của '
-                : 'Nghe '}
-            {r.cue.actor && names[r.cue.actor]}
+            {r.cue.kind === 'unmask'
+              ? 'Thấy khách tháo khẩu trang'
+              : r.cue.kind === 'ring'
+                ? 'Cuộc gọi từ '
+                : r.cue.kind === 'read'
+                  ? 'Đọc tin của '
+                  : 'Nghe '}
+            {r.cue.kind !== 'unmask' && (r.cue.actor ? names[r.cue.actor] : 'khách trước quầy')}
             {r.cue.words && <p>“{r.cue.words}”</p>}
           </div>
+          <Recall item={r} clock={clock} />
           <strong>{choices[r.choice]}</strong>
           <p>{reasons[r.reason]}</p>
           {r.question_stage && (

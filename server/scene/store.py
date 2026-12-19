@@ -8,6 +8,7 @@ from psycopg.types.json import Jsonb
 
 from ..sessions import require
 from ..store import one, run
+from . import reunion
 from .contracts import Step
 from .engine import Blocked, execute
 from .planner import plan
@@ -34,12 +35,14 @@ def branch(conn, owner, sid, lock=False):
     scene = one(
         conn,
         """SELECT id,actor,revision,state,created_at FROM scenes
-        WHERE id=:sid AND owner=:owner AND actor='resident_02'"""
+        WHERE id=:sid AND owner=:owner"""
         + (" FOR UPDATE" if lock else ""),
         sid=sid,
         owner=owner,
     )
     state = scene["state"]
+    if scene["actor"] != reunion.GUESTS.get(state.get("variant"), VY):
+        raise HTTPException(403, "invalid_scene_role")
     if "private_thread" not in state:
         # Older counter saves lack channel continuity. Use only the participant's
         # visible events, never another resident's inbox or unsent text.
@@ -78,6 +81,8 @@ class SceneStore:
 
     def create(self, owner, variant="standard"):
         sid = uuid4()
+        guest = reunion.GUESTS.get(variant)
+        initial = reunion.create(variant) if guest else initial_state(variant)
         with self.engine.begin() as conn:
             require(conn, owner, writing=True)
             run(
@@ -86,10 +91,11 @@ class SceneStore:
                 VALUES (:id,:owner,:actor,:state)""",
                 id=sid,
                 owner=owner,
-                actor=VY,
-                state=Jsonb(initial_state(variant)),
+                actor=guest or VY,
+                state=Jsonb(initial),
             )
-            distribute(conn, sid, 0, opening(variant))
+            if not guest:
+                distribute(conn, sid, 0, opening(variant))
         return self.view(owner, sid)
 
     def branches(self, owner):
@@ -98,7 +104,7 @@ class SceneStore:
             return (
                 run(
                     conn,
-                    """SELECT id,revision,created_at FROM scenes
+                    """SELECT id,revision,created_at,coalesce(state->>'variant','standard') AS variant FROM scenes
                 WHERE owner=:owner ORDER BY created_at DESC""",
                     owner=owner,
                 )
@@ -149,10 +155,14 @@ class SceneStore:
                 "draft_text": state.get("draft_text"),
                 "loan_events": state.get("loan_events", []),
                 "tension": state["tension"],
-                "residents": [state["residents"][pid] for pid in (VY, SAU, HUY, MAI)],
+                "residents": [
+                    state["residents"][pid]
+                    for pid in (result["actor"], SAU, HUY, MAI)
+                    if pid in state["residents"]
+                ],
                 "turns": list(by_id.values()),
                 "reactions": list(reactions.values()),
-                "timeline": evidence(conn, sid, VY),
+                "timeline": evidence(conn, sid, result["actor"]),
             }
 
     def reserve(self, owner, sid, command):
@@ -180,7 +190,11 @@ class SceneStore:
                 sid=sid,
             ).first():
                 raise HTTPException(409, "turn_active")
-            steps = plan(command.text, scene["state"])
+            steps = (
+                plan(command.text, scene["state"])
+                if scene["actor"] == VY
+                else reunion.plan(command.text)
+            )
             if len(steps) > 24:
                 raise HTTPException(422, "too_many_steps")
             run(
@@ -214,7 +228,8 @@ class SceneStore:
         try:
             if turn["base_revision"] + index != scene["revision"]:
                 raise Blocked("stale_revision")
-            events, changes, pause = execute(state, step, writer)
+            apply_step = execute if scene["actor"] == VY else reunion.execute
+            events, changes, pause = apply_step(state, step, writer)
         except Blocked as error:
             status = "clarify" if str(error) == "ambiguous_target" else "blocked"
             with self.engine.begin() as conn:

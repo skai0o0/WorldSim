@@ -38,6 +38,85 @@ SHORT_PERMISSION = re.compile(
 )
 
 LINES = {
+    "answer_guest": (
+        HUY,
+        phrase("answer_guest", ("Dạ, ai kêu vậy", "Dạ, kiếm tui hả"), question=True),
+    ),
+    "ask_friend": (
+        HUY,
+        phrase("ask_friend", ("Ủa, Phúc hả", "Phúc phải hông"), question=True),
+    ),
+    "ask_clue": (
+        HUY,
+        phrase("ask_clue", ("Vụ nào vậy ta", "Nhắc lại chút được hông"), question=True),
+    ),
+    "recall_gloves": (
+        HUY,
+        phrase(
+            "recall_gloves",
+            (
+                "Ủa, mày tới đòi đôi bao tay hả",
+                "Mày tới ăn cơm hay tới đòi đôi bao tay vậy",
+            ),
+            question=True,
+        ),
+    ),
+    "recognize_friend": (
+        HUY,
+        phrase(
+            "recognize_friend",
+            ("Trời, Phúc", "Ủa, Phúc"),
+            ("lâu quá mới gặp mày", "lâu dữ mới gặp lại mày"),
+            comma=True,
+        ),
+    ),
+    "recognize_teammate": (
+        HUY,
+        phrase(
+            "recognize_teammate",
+            ("Ủa, Dũng", "Dũng hả"),
+            ("dạo này mày còn đá banh hông", "mày còn đi đá banh hông"),
+            question=True,
+            comma=True,
+        ),
+    ),
+    "correct_guess": (
+        HUY,
+        phrase(
+            "correct_guess",
+            (
+                "Ủa, Dũng hả. Tao tưởng thằng Phúc",
+                "Trời, Dũng. Tao nhìn lộn thành thằng Phúc",
+            ),
+        ),
+    ),
+    "recall_wedding": (
+        HUY,
+        phrase(
+            "recall_wedding",
+            (
+                "Hình như lần chót tao gặp mày là bữa đám cưới hồi đó",
+                "Bữa đám cưới đó là lần chót tao gặp mày thì phải",
+            ),
+        ),
+    ),
+    "ask_about_shop": (
+        HUY,
+        phrase(
+            "ask_about_shop",
+            (
+                "Bữa mày nói tính sang tiệm, rồi sao rồi",
+                "Vụ mày tính sang tiệm, giờ sao rồi",
+            ),
+            question=True,
+        ),
+    ),
+    "defer_personal": (
+        HUY,
+        phrase(
+            "defer_personal", ("Lát nói riêng nghen mày", "Để lát nói riêng nha mày")
+        ),
+    ),
     "check_audio": (
         MAI,
         phrase("audio", ("Ừ", "A lô"), ("chị nghe đây", "chị nghe rõ rồi"), comma=True),
@@ -181,7 +260,7 @@ def asks_about_swap(body):
 
 def phrasing(choice, observed=""):
     """Select a single compatible set for the model, checker and local fallback."""
-    body = normalize(observed)
+    body = normalize(observed or "")
     if choice == "ask_again":
         if re.search(r"\bcô (?:tính |định )?(?:đem|mang)\b", body):
             return phrase(

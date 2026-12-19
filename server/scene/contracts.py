@@ -4,7 +4,14 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-Person = Literal["resident_01", "resident_02", "resident_03", "customer_01"]
+Person = Literal[
+    "resident_01",
+    "resident_02",
+    "resident_03",
+    "customer_01",
+    "resident_12",
+    "resident_15",
+]
 Zone = Literal["counter_staff", "counter_customer", "kitchen", "outside", "remote"]
 Variant = Literal[
     "standard",
@@ -16,6 +23,8 @@ Variant = Literal[
     "sleeping",
     "overtime",
     "assistance",
+    "reunion",
+    "teammate",
 ]
 
 
@@ -52,6 +61,7 @@ class Step(BaseModel):
         "set_address",
         "remove_apron",
         "wear_apron",
+        "unmask",
         "thought",
         "clarify",
         "unsupported",
@@ -81,6 +91,15 @@ class Evidence(BaseModel):
     outfit: str | None = None
 
 
+class RecallTrace(BaseModel):
+    recognition: Literal["unknown", "tentative", "recognized", "corrected"]
+    cues: list[str]
+    context_at: int | None = None
+    memories: list[str]
+    audience: list[Person]
+    rechecked: bool = False
+
+
 class Reaction(BaseModel):
     id: int
     follows: int | None = None
@@ -98,6 +117,7 @@ class Reaction(BaseModel):
     outcome: str | None = None
     words: str | None = None
     writer: dict[str, object] | None = None
+    recall: RecallTrace | None = None
 
 
 class Resident(BaseModel):
@@ -140,6 +160,7 @@ class Branch(BaseModel):
     id: UUID
     created_at: datetime
     revision: int
+    variant: Variant
 
 
 class LoanEvent(BaseModel):
@@ -153,7 +174,6 @@ class LoanEvent(BaseModel):
 
 
 class Scene(Branch):
-    variant: Variant
     clock: datetime
     elapsed: int
     actor: Person
