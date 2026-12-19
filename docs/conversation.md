@@ -34,6 +34,16 @@ Resolve the relationship **from one speaker toward one addressee in the present 
 4. A change can express distance, teasing, anger, intimacy or a mistake. Record the observed wording once. Change a standing preference only when evidence supports its scope and duration. One person's shift does not force reciprocity.
 5. Validate generated wording against the current speaker, recipient, quoted spans and intent. Allow deliberate departures when selected by the speaker. Preserve participant wording verbatim, including awkward speech. An unusual pronoun cannot transfer control of a character.
 
+### Standing corrections in resident play
+
+[Try a correction](play.md#changing-how-someone-addresses-you) in a resident save. A resolved direct listener can receive one explicit request, withdrawal or question about usage. The parser recognizes Vietnamese self-terms and short names, including capitalized names up to three words. A phone instruction, third-person report, private thought or conditional has no authority to change a pair. Ambiguous listeners require selection before delivery. A conflicting identity or unclear new term can prompt a question.
+
+The recipient can accept, decline, seek clarification or stay silent. An acceptance requires both a decision and a checked complete line. The local writer chooses between phrasings for that meaning. An explicit withdrawal applies when perceived, including when the writer is unavailable. A pending earlier request cannot restore a withdrawn term. A draft or an unread message does not count. Keep the source time and effective time distinct for delayed replies.
+
+Start with the creator's directional usage for the setting. Apply accepted general corrections, then site-specific ones in physical company, then private ones when appropriate, then message-only ones for text. Resolve self and listener terms independently. Use the public form for an audible call or speakerphone. The speaker gets no list of bystanders at the far end. A new rule replaces the same field and scope for that pair. Withdrawing a term removes its active uses, with the resident's name as a fallback if the underlying role would repeat it. Never mutate the package or infer a reciprocal change.
+
+Resolve the active pair before writing. Exclude restricted evidence before ranking. Check conflicting direct vocatives locally so the model never needs a list of private nicknames. Free-form validation covers common uses and cannot settle every ambiguous third-person pronoun. The current implementation handles one explicit change per utterance initiated by the participant. NPC-to-NPC exchanges retain creator-defined directional terms.
+
 ### Short turns in resident play
 
 For [a room exchange](play.md#passing-a-question-around-the-table), distinguish explicit address, a directional title, a recent glance, the previous speaker and an open floor. A title in a resident's name can inform the default pair when the creator supplied no bond. A current directional form takes precedence. A group address reopens the floor. Merely asking someone about a third person keeps the selected listener. A conflicting private address stops delivery, including a saved draft at send time.

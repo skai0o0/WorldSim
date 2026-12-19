@@ -2,6 +2,7 @@
 
 from ..scene.planner import normalize
 from . import (
+    addressing,
     conversation,
     courtship,
     discussion,
@@ -276,9 +277,12 @@ def apply(world: World, step, trace):
         if not conversation.matches_recipient(world, line["target"], raw, remote=True):
             raise Halt("recipient")
         phone.say(world, actor, raw, trace)
+        form = addressing.notice(world, line["target"], raw, kind)
         response = bid(world, line["target"], kind, raw, trace)
         if response:
             phone.scope(world, response)
+            if form:
+                response["form"] = form
     elif kind in phone.CONTROLS:
         pause = phone.control(world, step, trace, Halt)
     elif kind == "unclear_cash":
@@ -381,7 +385,10 @@ def apply(world: World, step, trace):
         elif members is not None:
             response = discussion.schedule(world, address, raw, audience, trace)
         else:
+            form = addressing.notice(world, target, raw, kind)
             response = bid(world, target, kind, raw, trace)
+            if response and form:
+                response["form"] = form
             if response and kind == "room" and address.get("repeat"):
                 response.update(repeat=True, question=address.get("question"))
     elif kind in (
@@ -504,6 +511,8 @@ def apply(world: World, step, trace):
         for person in threads:
             response = bid(world, person, "message", world.due[person]["text"], trace)
             if response:
+                if form := world.due[person].get("form"):
+                    response["form"] = form
                 response["said_at"] = world.due[person].get(
                     "said_at", world.state["at"]
                 )

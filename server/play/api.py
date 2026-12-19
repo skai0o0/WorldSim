@@ -9,7 +9,16 @@ from sqlalchemy import text
 
 from ..sessions import require
 from ..store import one, run
-from . import cognition, conversation, discussion, loans, phone, sightings, space
+from . import (
+    addressing,
+    cognition,
+    conversation,
+    discussion,
+    loans,
+    phone,
+    sightings,
+    space,
+)
 from .actions import Halt, apply
 from .clock import World, fresh
 from .cognition import choose, evaluate, prepare
@@ -185,15 +194,17 @@ def react(engine, user, sid, rev, world, choice, trace, settings, generator):
             pause_requested = cognition.pause_requested(world, choice)
             shared = conversation.shared_question(conn, sid, world, choice)
             missing_topic = choice.get("repeat") and not shared
-            loan = loans.topic(conn, sid, world, choice)
+            form = choice.get("form")
+            loan = None if form else loans.topic(conn, sid, world, choice)
             trip = (
                 None
-                if loan or pause_requested
+                if loan or pause_requested or form
                 else sightings.recall(conn, sid, world, choice)
             )
             memories = (
                 []
                 if trip
+                or form
                 or loan
                 or pause_requested
                 or choice.get("repeat")
@@ -205,6 +216,9 @@ def react(engine, user, sid, rev, world, choice, trace, settings, generator):
                 # The previous answer is never evidence of their experience.
                 memories = candidates(world, {**choice, "text": shared["text"]}, [])
         packet = prepare(world, choice, memories)
+        if form:
+            packet["form"] = {k: form[k] for k in ("kind", "field", "value", "scope")}
+            packet["address"] = addressing.active(world, choice)
         if choice.get("group"):
             packet["group"] = choice["group"]
             if choice["earlier"]:
@@ -267,16 +281,16 @@ def react(engine, user, sid, rev, world, choice, trace, settings, generator):
             channel=choice["channel"],
             memories=0,
             audience=choice["audience"],
-            address=world.terms(
-                choice["speaker"],
-                choice["listener"],
-                choice["channel"] in ("message", "call"),
-            ),
+            address=addressing.active(world, choice),
         )
         if failure:
+            if form:
+                addressing.settle(world, choice, trace, None, None, failure)
             trace["decision"] = "failure"
             return failure
         entry["proposed"] = decision.move
+        if form and form["kind"] == "unclear" and decision.move == "reply":
+            decision = decision.model_copy(update={"move": "clarify"})
         if missing_topic and decision.move == "reply":
             decision = decision.model_copy(update={"move": "clarify", "memory": 0})
             entry["resolution"] = "missing_topic"
@@ -296,6 +310,7 @@ def react(engine, user, sid, rev, world, choice, trace, settings, generator):
         evidence, chosen = supporting(memories, decision)
         if (
             decision.move in ("reply", "clarify")
+            and not form
             and not loan
             and not packet["numbered_report"]
             and needs_evidence(shared["text"] if shared else choice["text"], evidence)
@@ -326,6 +341,8 @@ def react(engine, user, sid, rev, world, choice, trace, settings, generator):
             trace["decision"] = "action"
             return None
         if decision.move == "quiet":
+            if form:
+                addressing.settle(world, choice, trace, decision.move, None, None)
             trace["decision"] = "silence"
             if not choice["alternate"]:
                 return None
@@ -367,7 +384,11 @@ def react(engine, user, sid, rev, world, choice, trace, settings, generator):
                     "channel": "shared_question",
                     "source": packet["listener"],
                 }
-        if loan:
+        if form:
+            writing = addressing.wording(writing, form, decision.move)
+            entry["resolution"] = "address_form"
+            trace["checks"].append("address_scope")
+        elif loan:
             writing = loans.wording(writing, loan, decision.move)
             entry["resolution"] = "loan"
             trace["checks"].append("loan")
@@ -412,9 +433,12 @@ def react(engine, user, sid, rev, world, choice, trace, settings, generator):
         writing["numbered_report"] = (
             packet["numbered_report"] if decision.move == "reply" else None
         )
-        line, failure, calls = write(settings, generator, writing)
+        guard = None if form else partial(addressing.permits, world, choice)
+        line, failure, calls = write(settings, generator, writing, guard)
         trace["calls"].extend(calls)
         trace["decision"] = "failure" if failure else "reply" if line else "silence"
+        if form:
+            addressing.settle(world, choice, trace, decision.move, line, failure)
         if (
             line
             and decision.move in ("agree_loan", "counter_loan")

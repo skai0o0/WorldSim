@@ -581,6 +581,49 @@ export interface components {
             /** Other */
             other: string;
         };
+        /** AddressUsage */
+        AddressUsage: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "request" | "withdraw";
+            /**
+             * Field
+             * @enum {string}
+             */
+            field: "self_term" | "address_term";
+            /** Value */
+            value: string;
+            /**
+             * Scope
+             * @enum {string}
+             */
+            scope: "general" | "private" | "message" | "place";
+            /**
+             * Channel
+             * @enum {string}
+             */
+            channel: "room" | "whisper" | "message" | "call";
+            /** Site */
+            site?: string | null;
+            /** At */
+            at: number;
+        };
+        /** AddressView */
+        AddressView: {
+            /** Self Term */
+            self_term: string;
+            /** Address Term */
+            address_term: string;
+            /**
+             * Channel
+             * @enum {string}
+             */
+            channel: "room" | "message" | "call";
+            /** Rules */
+            rules: components["schemas"]["AddressUsage"][];
+        };
         /** Advance */
         Advance: {
             /**
@@ -1770,6 +1813,7 @@ export interface components {
             relationship?: {
                 [key: string]: unknown;
             } | null;
+            address?: components["schemas"]["AddressView"] | null;
             /** Connections */
             connections: components["schemas"]["Connection"][];
             development: components["schemas"]["Development"] | null;

@@ -5,7 +5,16 @@ from datetime import datetime, time, timedelta, timezone
 
 from ..life.engine import Day
 from ..life.state import describe, initial
-from . import courtship, development, loans, phone, relationships, routines, space
+from . import (
+    addressing,
+    courtship,
+    development,
+    loans,
+    phone,
+    relationships,
+    routines,
+    space,
+)
 from .contracts import PlayerCard, PlayEvent
 
 VISIBLE = {
@@ -349,9 +358,21 @@ class World(Day):
                     "since": self.due.get(target, {}).get("since", self.state["at"]),
                     "said_at": message.get("said_at", self.state["at"]),
                     "text": message["text"],
+                    "form": addressing.notice(self, target, message["text"], "message"),
                 }
 
-    def terms(self, speaker, target, remote):
+    def terms(self, speaker, target, remote, *, private=None, channel=None):
+        return addressing.resolve(
+            self,
+            speaker,
+            target,
+            self.base_terms(speaker, target, remote),
+            private=remote if private is None else private,
+            remote=remote,
+            channel=channel or ("message" if remote else "room"),
+        )
+
+    def base_terms(self, speaker, target, remote):
         if target in self.residents[speaker]["ties"]:
             return self.address(speaker, target, message=remote)
         name = self.people[speaker].name.split()[0].lower()
@@ -426,10 +447,31 @@ class World(Day):
             return recent["mood"], recent["until"]
         return "neutral", None
 
+    def address_view(self, speaker):
+        if speaker == self.actor:
+            return None
+        remote = not relationships.together(self, speaker, self.actor)
+        channel = "message" if remote else "room"
+        private = remote
+        line = phone.current(self)
+        if line and line["phase"] == "connected" and line["target"] == speaker:
+            channel = "call"
+            remote = True
+            private = not line["speaker"] and not any(phone.listeners(self, speaker))
+        return {
+            **self.terms(speaker, self.actor, remote, private=private, channel=channel),
+            "channel": channel,
+            "rules": addressing.preferences(self, speaker),
+        }
+
     def cards(self):
         for i, p in self.people.items():
             r = self.residents[i]
             mood, until = self.disposition(i, self.actor)
+            forms = self.address_view(i)
+            tie = r["ties"].get(self.actor)
+            if tie and forms:
+                tie = {**tie, "own": forms["self_term"], "other": forms["address_term"]}
             yield PlayerCard(
                 id=i,
                 zone=space.zone(self, i),
@@ -438,7 +480,8 @@ class World(Day):
                 age=p.age,
                 job=p.job,
                 **self.appearance(i),
-                relationship=r["ties"].get(self.actor),
+                relationship=tie,
+                address=forms,
                 connections=list(relationships.connections(self, i)),
                 development=r.get("growth"),
                 progress=r["progress"],

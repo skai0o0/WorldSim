@@ -103,6 +103,10 @@ def prepare(world, choice, memories):
 
 def request_for(model, packet):
     moves = dict(MOVES)
+    if packet.get("form", {}).get("kind") == "request":
+        moves["reply"] = (
+            "Accept this form of address within the proposed scope. This changes no relationship."
+        )
     if lending := loan_options(packet.get("loan", {})):
         moves = lending
     elif packet.get("can_refill"):
@@ -186,6 +190,10 @@ async def appraise(settings, generator, packet):
                 else:
                     moves = list(MOVES)
                     instruction = SYSTEM
+                    if packet.get("form"):
+                        instruction += """\nThis is about Vietnamese forms of address. For a request, reply means
+you accept the proposed usage, not a relationship. Decline if unwilling or it crosses a boundary.
+For ask or withdraw, reply simply answers or acknowledges. Use memory 0. Silence is allowed."""
                     if packet.get("group"):
                         instruction += """\nThis is a question to several people in public. Choose for this resident alone.
 For group=each you may add your own answer even if someone else spoke. For group=one avoid redundancy.

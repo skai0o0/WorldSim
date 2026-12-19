@@ -4,6 +4,25 @@
 
 For a ready-to-play example, click **Chơi ngay · Bữa mưa ở quán**. Start at the shop as Vy with one glass on the table. Mai has three private memories and a boundary about her diary. **Soạn thử câu hỏi về bữa mắc mưa** fills the composer for a conversation in the room. After the first step, **Soạn thử lời nói nhỏ với Mai** prepares a whisper. You can edit or discard either example. Nothing is sent until you submit. The same engine, local inference and storage handle both custom worlds and this example. No reply or reaction is prewritten.
 
+## Changing how someone addresses you
+
+Start with **Vào vai Vy** at the rice shop. Choose **Huy** under **Người nghe**, then **Thao tác → Xưng hô với Huy**. Enter **Út**, select where to use it and choose **Soạn lời đề nghị**. Review the editable line and send it. You can type these sentences directly instead. Use **Thẻ** for Huy's current usage and **Luồng xử lý** to see the result of a particular exchange.
+
+| Participant input | What to check |
+|---|---|
+| `"Anh Huy ơi, từ giờ anh gọi em là Út nha."` | A direct request. Only an accepted reply changes Huy's term for Vy. His self-term and Mai's terms stay independent. |
+| `"Anh Huy ơi, anh gọi em là gì?"` | Huy can answer with the current term. Reloading preserves it. |
+| `"Bữa nay anh mấy giờ tan ca?"` | The writer can omit the vocative. A direct address uses Huy's active term for Vy and his answer still uses his own shift. |
+| `"Anh Huy ơi, đừng gọi em là Út nữa nha."` | Hearing the withdrawal stops that usage even if Huy stays silent. |
+| `"Từ nay cứ gọi em là Hạt Dẻ nha."` | Whisper this to Huy. Ask him the same question by message and again in front of the group. The private nickname stays out of the public answer. |
+| `"Anh Huy ơi, khi nhắn tin cứ gọi em là Út nha."` | An explicit message-only preference is narrower than private speech. Compare a text and a whisper. |
+| `"Anh Huy ơi, ở đây cứ gọi em là Vy nha."` | The current place ID limits the form to face-to-face contact at this site. |
+| `"Anh Huy ơi, từ giờ anh xưng tui nha."` | A self-term request affects only how Huy refers to himself with Vy. |
+
+**Soạn lời ngừng dùng** prepares a withdrawal of the entered term. **Hỏi cách xưng hô** prepares a question. Neither shortcut sends words. People nearby can hear a request made aloud even if the requested usage is private. To keep the request itself private, whisper or send a direct message.
+
+The card shows the current room usage for nearby residents, message usage when apart and the actual call context on a connected line. The owner can inspect confirmed rules separately, including the source channel and time. The command trace records the forms for the actual response. A change affects neither identity, kinship nor the reverse direction. The [address rules](conversation.md#standing-corrections-in-resident-play) describe how the engine handles incomplete evidence.
+
 ## Group questions
 
 Choose **Vào vai Vy** at 12:05 in the default setting. Keep **Nói trực tiếp** and **Mọi người** selected. Open **Thao tác** and choose **Soạn câu hỏi cả nhóm**. Edit the text or send it with **Thực hiện lượt**. The shortcut never submits a turn or replaces a draft. The same rule applies to questions typed directly in any playable save.

@@ -149,6 +149,7 @@ async def local(monkeypatch):
             return calls.voice_lines.pop(0)
         if packet.get("task") in (
             "shift_time",
+            "address_form",
             "table_check",
             "recent_trip",
             "missing_topic",

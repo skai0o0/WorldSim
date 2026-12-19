@@ -29,7 +29,11 @@ def relationship(world, a, b, *, private):
 def connections(world, a):
     for b, tie in sorted(world.residents[a]["ties"].items()):
         state = bond(world, a, b)
-        terms = world.terms(a, b, not together(world, a, b))
+        terms = (
+            world.address_view(a)
+            if b == world.actor
+            else world.terms(a, b, not together(world, a, b))
+        )
         source = tie["source"]
         yield {
             "target": b,
@@ -63,7 +67,7 @@ def attach(world, a, b):
     for actor, target in [(a, b), (b, a)]:
         ties = world.residents[actor]["ties"]
         if target not in ties:
-            terms = world.terms(actor, target, False)
+            terms = world.base_terms(actor, target, False)
             ties[target] = {
                 "kind": "acquaintance",
                 "trust": 40,

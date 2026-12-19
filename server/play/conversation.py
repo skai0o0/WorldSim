@@ -5,7 +5,7 @@ import re
 from ..memory import terms
 from ..scene.planner import normalize
 from ..store import run
-from . import discussion, space
+from . import addressing, discussion, space
 from .plan import lookup, vocative
 
 WINDOW = 5
@@ -79,6 +79,9 @@ def resolve(world, step):
         return {"basis": "floor", "target": None}
     follow = NEXT.fullmatch(text) if not vocative else None
     reference = (follow[1] or follow[2]) if follow else vocative
+    form = addressing.parse(step["raw"])
+    if form and not reference and not selected:
+        reference = form["title"]
     if not reference and (direct := DIRECT.match(text)):
         reference = direct[1]
     named = lookup(world.people.values(), reference, person=True) if follow else None
@@ -114,8 +117,19 @@ def resolve(world, step):
             target, basis = previous, "recent"
         else:
             return {"basis": "ambiguous", "target": None, "choices": candidates}
-    elif vocative or (follow and reference in TITLES):
+    elif vocative or (follow and reference in TITLES) or (form and reference):
         return {"basis": "conflict", "target": None}
+    elif form:
+        if facing or previous:
+            return {
+                "target": facing or previous,
+                "basis": "gaze" if facing else "recent",
+            }
+        return (
+            {"basis": "ambiguous", "target": None, "choices": nearby}
+            if nearby
+            else {"basis": "conflict", "target": None}
+        )
     elif facing and CONTINUE.match(text):
         target, basis = facing, "gaze"
     elif previous and (
@@ -209,7 +223,7 @@ def finish(world, step, trace):
     ):
         subject = trace["revision"]
     last_move = trace.get("last_move") or trace["considered"][-1]["move"]
-    if trace.get("loan") or last_move != "reply":
+    if trace.get("loan") or trace.get("form") or last_move != "reply":
         subject = None
     world.state["room_turn"] = {
         "speaker": trace["speaker"],

@@ -499,6 +499,52 @@
   margin-bottom: 10px;
   flex-wrap: wrap;
 }
+.address-card {
+  padding: 7px 0;
+  border-block: 1px solid #dae1d7;
+}
+.address-card small {
+  display: block;
+  color: var(--fade);
+}
+.address-card p {
+  margin: 4px 0;
+  overflow-wrap: anywhere;
+}
+.address-draft {
+  margin-bottom: 12px;
+  font-size: 14px;
+}
+.address-draft summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--deep);
+}
+.address-draft > div {
+  display: flex;
+  flex-wrap: wrap;
+  margin-top: 9px;
+  gap: 7px;
+}
+.play-columns .address-draft select {
+  width: auto;
+  max-width: 100%;
+  flex: 1 1 145px;
+  padding: 7px 8px;
+  font-size: 13px;
+}
+.play-actions:has(.address-draft[open]) {
+  max-height: min(41dvh, 340px);
+}
+.address-draft p {
+  font-size: 13px;
+  color: var(--fade);
+  margin: 8px 0;
+}
+.play-columns .play-actions .address-draft input {
+  width: 132px;
+  flex-grow: 1;
+}
 .play-columns .play-actions input {
   width: 78px;
   font-size: 13px;
@@ -712,6 +758,16 @@
   }
 }
 @media (max-width: 760px) {
+  .address-draft > div:last-child {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .address-draft > div:last-child button:last-child {
+    grid-column: 1 / -1;
+  }
+  .address-draft p {
+    font-size: 12px;
+  }
   .play-home {
     display: flex;
     flex-direction: column;

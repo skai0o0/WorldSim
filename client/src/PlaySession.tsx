@@ -22,6 +22,7 @@ import { Growth, Network, SocialTrace } from './Relationships'
 import { useFeed } from './useFeed'
 import { PersonalActions } from './Courtship'
 import { LoanBook, LoanDraft, LoanTrace } from './Loans'
+import { AddressCard, AddressTrace, AddressDraft } from './AddressForms'
 import { area, LocationBar, ObjectActions, SpaceTrace } from './PlaySpaces'
 import type { components } from './schema'
 
@@ -438,6 +439,7 @@ function Inspector({
               </b>
               <SpaceTrace v={v} step={t} />
               <RoomTrace v={v} step={t} />
+              <AddressTrace v={v} step={t} />
               <LoanTrace v={v} step={t} />
               {t.speaker && !(t.addressing as RoomAddress | undefined)?.members ? (
                 <p>
@@ -636,11 +638,7 @@ function Inspector({
                   </div>
                 ))}
               </div>
-              {tie && (
-                <p>
-                  Với {who(v, v.actor)} · xưng “{String(tie.own)}”, gọi “{String(tie.other)}”
-                </p>
-              )}
+              <AddressCard v={v} r={r} />
               {r.until != null && (
                 <p className="play-episode">
                   {feelings[r.disposition]} khi nói chuyện với {who(v, v.actor)}
@@ -1261,6 +1259,16 @@ export default function PlaySession({ id, example }: { id: string; example?: str
               )}
               {open && !line && channel !== 'call' && (
                 <div className="play-actions">
+                  {recipient && (
+                    <AddressDraft
+                      key={recipient + channel}
+                      v={v}
+                      person={recipient}
+                      channel={channel ?? 'room'}
+                      locked={locked || !!text}
+                      draft={draftQuestion}
+                    />
+                  )}
                   {channel === 'room' && !recipient && nearby.length >= 2 && (
                     <div>
                       {lastAddress?.members &&

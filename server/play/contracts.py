@@ -156,6 +156,23 @@ class PlayEvent(BaseModel):
     text: str
 
 
+class AddressUsage(BaseModel):
+    kind: Literal["request", "withdraw"]
+    field: Literal["self_term", "address_term"]
+    value: str
+    scope: Literal["general", "private", "message", "place"]
+    channel: Literal["room", "whisper", "message", "call"]
+    site: str | None = None
+    at: int
+
+
+class AddressView(BaseModel):
+    self_term: str
+    address_term: str
+    channel: Literal["room", "message", "call"]
+    rules: list[AddressUsage]
+
+
 class PlayerCard(BaseModel):
     id: str
     name: str
@@ -176,6 +193,7 @@ class PlayerCard(BaseModel):
     hunger: int
     cash: int
     relationship: dict | None = None
+    address: AddressView | None = None
     connections: list[Connection]
     development: Development | None
     progress: int
