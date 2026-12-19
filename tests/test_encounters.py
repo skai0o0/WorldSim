@@ -605,6 +605,16 @@ async def test_reconstruct_choice_from_the_selected_package_and_day(url, market)
             result["elapsed"] == 1200 and result["cards"][actor]["activity"] != "meal"
         )
         assert not calls and not result["ended"]
+        if market:
+            assert not result["can_continue"]
+            limit = schedule_command(result, "start")
+            assert (await c.post(path + "/schedule", json=limit)).status_code == 409
+        else:
+            resumed = await advance_day(c, path, result, "start")
+            tomorrow = await until_pause(c, path, resumed)
+            assert tomorrow["schedule"]["day"] == 2
+            assert tomorrow["schedule"]["minute"] == 1260
+            assert not calls
         assert (await c.get(world + "/replay")).json() == before
 
 
@@ -1006,6 +1016,256 @@ async def test_legacy_lunch_branch_recovers_an_unanswered_invitation(url):
         assert final["cards"][VY]["activity"] == "meal" and not calls
 
 
+def schedule_command(data, action):
+    return {"id": str(uuid4()), "expected_revision": data["revision"], "action": action}
+
+
+async def advance_day(c, path, data, action):
+    result = await c.post(path + "/schedule", json=schedule_command(data, action))
+    assert result.status_code == 200, result.text
+    return result.json()
+
+
+async def until_pause(c, path, data, kind=None, day=2):
+    for _ in range(25):
+        schedule = data["schedule"]
+        prompt = schedule["question"]
+        if schedule["day"] == day and (prompt or {}).get("kind") == kind:
+            return data
+        assert prompt
+        data = await advance_day(c, path, data, prompt["actions"][0])
+    pytest.fail("The bounded schedule failed to reach a pause")
+
+
+@pytest.mark.parametrize("attend", [True, False])
+async def test_branch_commitment_survives_the_night_and_requires_attendance(
+    url, attend
+):
+    async with open_conversation(url, 724, actor=HUY, listener=VY) as (
+        c,
+        world,
+        _,
+        path,
+        calls,
+        _,
+        _,
+    ):
+        parent = (await c.get(world)).json()
+        blind = await play(c, path, 0, "*Đợi 15 phút.*")
+        assert not blind["can_continue"]
+        assert (
+            await c.post(path + "/schedule", json=schedule_command(blind, "start"))
+        ).status_code == 409
+        opened = await select(c, path, blind, "open")
+        accepted = await select(c, path, opened, "accept_cover")
+        decided = await select(c, path, accepted, "resume")
+        assert decided["can_continue"] and decided["elapsed"] == 900
+        start = schedule_command(decided, "start")
+        first = (await c.post(path + "/schedule", json=start)).json()
+        assert first["ended"] == "schedule" and not first["can_continue"]
+        assert first["schedule"]["question"]["kind"] == "order"
+        assert first["schedule"]["commitment"] == "confirmed"
+        assert (await c.post(path + "/schedule", json=start)).json() == first
+        assert (
+            await c.post(path + "/schedule", json={**start, "action": "skip"})
+        ).status_code == 409
+        assert (
+            await c.post(path + "/schedule", json=schedule_command(first, "go_work"))
+        ).status_code == 409
+        assert (
+            await c.post(path + "/turns", json=turn(first["revision"], ASK))
+        ).status_code == 409
+        commute = await until_pause(c, path, first, "commute")
+        point = commute["schedule"]
+        assert (point["day"], point["minute"], point["cash"]) == (2, 708, 195000)
+        assert (point["question"]["start"], point["question"]["finish"]) == (720, 1140)
+        assert point["question"]["other"] == MAI
+        assert (await c.get(path)).json() == commute
+        assert (await c.get(world + "/encounters")).json()[0]["schedule_day"] == 2
+        assert (
+            await c.post(path + "/schedule", json=schedule_command(first, "buy"))
+        ).status_code == 409
+        next_step = await advance_day(
+            c, path, commute, "go_work" if attend else "stay_home"
+        )
+        if attend:
+            assert next_step["schedule"]["commitment"] == "working"
+            assert next_step["schedule"]["body"]["activity"] == "work"
+        final = await until_pause(c, path, next_step)
+        result = final["schedule"]
+        assert (
+            result["day"] == 2 and result["minute"] == 1260 and not result["question"]
+        )
+        assert result["commitment"] == ("kept" if attend else "missed")
+        rows = [r for r in result["records"] if r["day"] == 2]
+        assert [r["worked"] for r in rows if r["kind"] == "wages"] == (
+            [405] if attend else []
+        )
+        assert [r["minute"] for r in rows if r["kind"] == "kept"] == (
+            [1140] if attend else []
+        )
+        assert any(r["kind"] == "missed" for r in rows) != attend
+        manager = (await c.get(path + "/schedule/" + MANAGER)).json()
+        assert [r["kind"] for r in manager if r["kind"].startswith("cover_")] == (
+            ["cover_present"] if attend else ["cover_missing"]
+        )
+        assert any(r["kind"] == "present" for r in manager) == attend
+        assert alley().exchange.reason not in str(manager)
+        coworker = (await c.get(path + "/schedule/" + VY)).json()
+        assert not {r["kind"] for r in coworker} & {
+            "cover_present",
+            "cover_missing",
+            "kept",
+            "missed",
+        }
+        assert (await c.get(world)).json() == parent
+        assert not calls and (await c.get(path)).json() == final
+        assert (
+            await c.post(path + "/schedule", json=schedule_command(final, "start"))
+        ).status_code == 409
+
+
+@pytest.mark.parametrize("action", ["unread", "decline_cover"])
+async def test_schedule_does_not_borrow_the_preview_confirmation(url, action):
+    async with open_conversation(url, 724, actor=HUY, listener=VY) as (
+        c,
+        _,
+        _,
+        path,
+        calls,
+        _,
+        _,
+    ):
+        pending = await play(c, path, 0, "*Đợi 15 phút.*")
+        if action != "unread":
+            pending = await select(c, path, pending, "open")
+        reply = await select(c, path, pending, action)
+        meeting = await select(c, path, reply, "resume")
+        first = await advance_day(c, path, meeting, "start")
+        result = (await until_pause(c, path, first))["schedule"]
+        assert result["unread"] == (action == "unread")
+        assert result["commitment"] is None and not calls
+        assert not any(a["action"] == "go_work" for a in result["actions"])
+        assert not any(
+            r["kind"] in {"wages", "cover_started", "missed"} and r["day"] == 2
+            for r in result["records"]
+        )
+        if action == "unread":
+            assert alley().exchange.reason not in str(result)
+
+
+@pytest.mark.parametrize("choice", ["wait_gate", "turn_back"])
+async def test_schedule_gate_is_unknown_until_arrival(url, choice):
+    p = alley()
+    next(r for r in p.people if r.id == MAI).start = 480
+    p.gate = GateDelay(site="rice_shop", day=2, opens=496, relay="named")
+    async with open_conversation(url, 739, p, HUY, VY) as (c, _, _, path, calls, _, _):
+        first = await advance_day(c, path, (await c.get(path)).json(), "start")
+        commute = await until_pause(c, path, first, "commute")
+        assert "gate" not in str(commute["schedule"])
+        arrived = await advance_day(c, path, commute, "go_work")
+        snapshot = arrived["schedule"]
+        assert snapshot["question"]["kind"] == "locked"
+        assert snapshot["minute"] == 480 and snapshot["body"]["activity"] == "waiting"
+        assert snapshot["commitment"] == "confirmed"
+        assert "gate_open" not in str(snapshot)
+        answer = await advance_day(c, path, arrived, choice)
+        if choice == "wait_gate":
+            assert answer["schedule"]["question"]["kind"] == "gate_report"
+            answer = await advance_day(c, path, answer, "quiet")
+        final = (await until_pause(c, path, answer))["schedule"]
+        assert final["commitment"] == ("kept" if choice == "wait_gate" else "missed")
+        assert [
+            r["worked"]
+            for r in final["records"]
+            if r["kind"] == "wages" and r["day"] == 2
+        ] == ([629] if choice == "wait_gate" else [])
+        assert "gate_shared" not in str(final["records"]) and not calls
+
+
+async def test_schedule_pending_speech_must_be_resolved_and_no_lunch_repeats(url):
+    async with open_conversation(url, 759) as (c, _, _, path, calls, _, _):
+        cue = await play(c, path, 0, ASK)
+        assert cue["due"] == 2 and not cue["can_continue"]
+        assert (
+            await c.post(path + "/schedule", json=schedule_command(cue, "start"))
+        ).status_code == 409
+        order = await play(c, path, cue["revision"], "*Đợi 1 phút.*")
+        offer = await select(c, path, order, "buy")
+        meal = await select(c, path, offer, "accept")
+        result = await advance_day(c, path, meal, "start")
+        assert result["schedule"]["question"]["kind"] == "return"
+        assert not any(r["kind"] == "buy" for r in result["schedule"]["records"])
+        assert result["schedule"]["cash"] == 220000
+        assert len(calls) == 1
+
+
+async def test_manager_controls_thanks_without_learning_the_private_reason(url):
+    async with open_conversation(url, 739, actor=MANAGER, listener=HUY) as (
+        c,
+        _,
+        _,
+        path,
+        calls,
+        _,
+        _,
+    ):
+        first = await advance_day(c, path, (await c.get(path)).json(), "start")
+        pending = await until_pause(c, path, first, "thanks")
+        assert pending["schedule"]["question"]["other"] == HUY
+        assert alley().exchange.reason not in str(pending)
+        before = (await c.get(path + "/schedule/" + HUY)).json()
+        assert "kept" in {r["kind"] for r in before}
+        quiet = await advance_day(c, path, pending, "quiet")
+        await until_pause(c, path, quiet)
+        after = (await c.get(path + "/schedule/" + HUY)).json()
+        assert "thanks" not in {r["kind"] for r in after}
+        assert not calls
+
+
+async def test_personal_day_is_bound_to_its_session_and_verified_prefix(url):
+    async with open_conversation(url, 739, actor=HUY, listener=VY) as (
+        c,
+        _,
+        origin,
+        path,
+        calls,
+        _,
+        _,
+    ):
+        active = await advance_day(c, path, (await c.get(path)).json(), "start")
+        paid = await advance_day(c, path, active, "buy")
+        assert paid["schedule"]["cash"] == 60000
+        cmd = schedule_command(paid, "share")
+        engine = create_engine(url)
+        with engine.begin() as conn:
+            conn.execute(
+                text("""
+                UPDATE encounters SET state=jsonb_set(state,'{schedule,events,0,kind}',to_jsonb('altered'::text))
+                WHERE id=:id
+            """),
+                {"id": origin["id"]},
+            )
+        refused = await c.post(path + "/schedule", json=cmd)
+        assert (
+            refused.status_code == 409
+            and refused.json()["detail"] == "decision_changed"
+        )
+        with engine.connect() as conn:
+            assert (
+                conn.scalar(
+                    text("SELECT revision FROM encounters WHERE id=:id"),
+                    {"id": origin["id"]},
+                )
+                == paid["revision"]
+            )
+        engine.dispose()
+        c.cookies.clear()
+        await c.get("/api/profiles")
+        assert (await c.post(path + "/schedule", json=cmd)).status_code == 404
+        assert (await c.get(path + "/schedule/" + HUY)).status_code == 404 and not calls
+
+
 async def test_other_scheduled_actions_still_require_control(url):
     async with open_conversation(url, 899, actor=HUY, listener=VY) as (
         c,
@@ -1175,6 +1435,8 @@ async def test_no_publication_after_revocation(conversation, url):
     await asyncio.wait_for(entered.wait(), 3)
     retry = (await c.post(path + "/turns", json=cmd)).json()
     assert retry["revision"] == 1 and retry["due"] == 2 and len(calls) == 1
+    blocked = await c.post(path + "/schedule", json=schedule_command(retry, "start"))
+    assert blocked.status_code == 409 and blocked.json()["detail"] == "turn_active"
     assert (await c.post(path + "/turns", json=turn(1, WAIT))).status_code == 409
     engine = create_engine(url)
     with engine.begin() as conn:

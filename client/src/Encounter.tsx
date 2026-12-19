@@ -3,6 +3,7 @@ import { ArrowLeft, ChatCircleText, CaretDown, PaperPlaneRight } from '@phosphor
 import { api, ApiError, issue } from './api'
 import { activity, at, money, name, place, type View } from './lifeText'
 import { describeMeal, describeNotice, EncounterChoice, Receipts } from './EncounterChoice'
+import { ContinueDay, DaySchedule } from './DaySchedule'
 import type { components } from './schema'
 import './encounter.css'
 
@@ -21,6 +22,8 @@ const reasons: Record<string, string> = {
   minute_boundary: 'Đã chạm giới hạn của phút này. Hãy chọn một mốc khác trong khu phố.',
   listener_left: 'Người nghe đã rời chỗ. Cuộc trò chuyện dừng ở đây.',
   actor_required: 'Đã dừng trước hành động tiếp theo của bạn. Nhánh này không tự quyết thay bạn.',
+  schedule: 'Đã khép lại cuộc trò chuyện để tiếp tục sinh hoạt.',
+  schedule_unavailable: 'Chưa thể đi tiếp. Hãy giải quyết lượt đang chờ trước.',
   day_end: 'Đã đến cuối ngày.',
   encounter_ended: 'Cuộc trò chuyện này đã kết thúc. Bạn có thể mở lại để xem.',
   decision_changed: 'Diễn biến không khớp với dữ liệu đã lưu. Lựa chọn chưa được áp dụng.',
@@ -263,10 +266,13 @@ function Conversation({ v, initial, leave }: { v: View; initial: Exchange; leave
   const [busy, setBusy] = useState(false)
   const [inspect, setInspect] = useState(false)
   const [retry, setRetry] = useState<Schema['SceneCommand']>()
+  const [dayRetry, setDayRetry] = useState<Schema['ScheduleCommand']>()
+  const [history, setHistory] = useState(false)
+  const panel = useRef<HTMLDivElement>(null)
   const feed = useRef<HTMLDivElement>(null)
   const path = 'encounters/' + c.id
   const running = c.turns.some((t) => t.status === 'running')
-  const locked = busy || running
+  const locked = busy || running || !!dayRetry
   const terms = c.address[c.listener]
   const own = c.address[c.actor]
   const others = c.audience.filter((id) => id !== c.actor && id !== c.listener)
@@ -275,7 +281,7 @@ function Conversation({ v, initial, leave }: { v: View; initial: Exchange; leave
   const unspent = latest?.steps.at(-1)?.unspent
   useEffect(() => {
     if (feed.current) feed.current.scrollTop = feed.current.scrollHeight
-  }, [c])
+  }, [c, history])
   useEffect(() => {
     if (!running || busy || error) return
     let active = true
@@ -293,6 +299,33 @@ function Conversation({ v, initial, leave }: { v: View; initial: Exchange; leave
       window.clearTimeout(timer)
     }
   }, [path, running, busy, c, error])
+  async function continueDay(action: string) {
+    if (busy || running || retry || draft.trim()) return
+    const command = dayRetry ?? { id: crypto.randomUUID(), expected_revision: c.revision, action }
+    setBusy(true)
+    setError('')
+    try {
+      const data = await api<Exchange>(path + '/schedule', command)
+      setC(data)
+      setDayRetry(undefined)
+      requestAnimationFrame(() =>
+        panel.current?.querySelector('.meal-choice')?.scrollIntoView({ block: 'nearest' }),
+      )
+    } catch (e) {
+      if (e instanceof ApiError && e.status < 500) {
+        setDayRetry(undefined)
+        if (e.status === 409) setC(await api<Exchange>(path).catch(() => c))
+      } else setDayRetry(command)
+      setError(message(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+  const retryDay = dayRetry && (
+    <button type="button" disabled={busy} onClick={() => void continueDay(dayRetry.action)}>
+      Thử lại lựa chọn
+    </button>
+  )
   async function send(text: string) {
     if (locked || !text.trim()) return
     const cmd = retry ?? { id: crypto.randomUUID(), expected_revision: c.revision, text }
@@ -313,12 +346,28 @@ function Conversation({ v, initial, leave }: { v: View; initial: Exchange; leave
       setBusy(false)
     }
   }
+  if (c.schedule && !history)
+    return (
+      <div className="meet-chat" ref={panel}>
+        <DaySchedule
+          v={v}
+          c={c}
+          disabled={locked}
+          choose={(action) => void continueDay(action)}
+          leave={leave}
+          history={() => setHistory(true)}
+        />
+        {error && <p role="alert">{error}</p>}
+        {retryDay}
+      </div>
+    )
   return (
-    <div className="meet-chat">
+    <div className="meet-chat" ref={panel}>
       <div className="meet-row">
         <button disabled={busy} onClick={leave}>
           <ArrowLeft /> Các cuộc trò chuyện
         </button>
+        {c.schedule && <button onClick={() => setHistory(false)}>Trở lại sinh hoạt</button>}
         <span>
           Nhánh riêng · Ngày {c.day} · <time>{c.clock.slice(11, 19)}</time> · {place(v, c.place)}
         </span>
@@ -457,6 +506,14 @@ function Conversation({ v, initial, leave }: { v: View; initial: Exchange; leave
         </div>
       </form>
       {inspect && <Inspect v={v} c={c} />}
+      {c.can_continue && (
+        <ContinueDay
+          day={c.day}
+          disabled={locked || !!draft.trim() || !!retry}
+          choose={(action) => void continueDay(action)}
+        />
+      )}
+      {retryDay}
     </div>
   )
 }
@@ -595,8 +652,11 @@ function Picker({
           <b>Mở lại cuộc trò chuyện</b>
           {list.map((item, i) => (
             <button key={item.id} disabled={busy} onClick={() => void open(item.id)}>
-              {identify(v, item)} · Ngày {item.day} · {clock(item, item.elapsed)} · #
-              {list.length - i}
+              {identify(v, item)} · Ngày {item.schedule_day ?? item.day} ·{' '}
+              {item.schedule_minute == null
+                ? clock(item, item.elapsed)
+                : at(item.schedule_minute) + ' · Sinh hoạt'}{' '}
+              · #{list.length - i}
             </button>
           ))}
         </div>

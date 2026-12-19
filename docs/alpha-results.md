@@ -4,6 +4,22 @@
 
 **Scope.** This is the local M4 and M5 engineering trial. The week, month, creator editor, private counter and replay paths ran on this workstation. Reader scores, an independent creator session and a comparative routing cost remain open. These results do not establish readiness for public release.
 
+## Overnight attendance on the participant branch
+
+The [Chrome exercise](../client/tests/encounters.mjs) continued after Huy's delayed acceptance in the day-one alley. The original preview had run only one day. After the first lunch and a paid shift, Huy went home and rested. Reloading on day two restored the 11:48 departure decision, the confirmed commitment and 195,000 đồng. Choosing to travel brought him to work at noon. The 12:40 meal cost 25,000 đồng and took 15 minutes. At 19:00 the journal contained 405 worked minutes, one payment of 135,000 đồng, a completed commitment and 305,000 đồng in cash. The card showed rest before the walk home. The queue stopped after the 21:00 choice. The earlier speech and board observations remained readable.
+
+Another branch started at 12:19 on day one with the same approved assignment. Huy stayed home on day two. The lunch question at 12:40 still showed a confirmed commitment. He skipped lunch. Only at 19:00 did the missed shift become final. His cash remained 195,000 đồng. The manager observed the empty post at noon without learning where Huy was. The two paths differ in both attendance and lunch spending.
+
+| Additional [PostgreSQL check](../tests/test_encounters.py) | Observed result |
+|---|---|
+| Move the assigned start to 08:00 and open the gate at 08:16 | No advance warning. Waiting yielded 629 worked minutes after the meal and delay. Turning back yielded no pay. |
+| Decline the request or leave it unread | Neither branch inherited the parent preview's confirmation. An unopened request stayed private overnight. |
+| Choose the manager and decline to thank the substitute | The completed shift remained in the record. No words of thanks were attributed to the manager. |
+| Retry a command, change an earlier event or change sessions | The duplicate did not repeat an effect. The changed prefix and unauthorized session could not advance the branch. |
+| Continue the rehearsal setting or reach day 30 in the market | The rehearsal branch reached day two without changing its parent. Day 30 could not start an extra day. |
+
+The [bounded schedule](neighborhood.md#follow-the-next-shift) used no model calls. It shares schema `0006_encounters` with the room. The weekday, travel times, wage and opportunities depend on the package. These are engineering checks on fictional data.
+
 ## Private shift decisions on a participant branch
 
 The [Chrome exercise](../client/tests/encounters.mjs) used a fresh local session, the day-one alley and schema `0006_encounters`. Huy queued a 20-minute wait, a question to Vy and another three seconds. The phone sounded at 12:01. The first prompt at 12:05 disclosed neither sender nor reason. After a five-minute deferral and a reload, Huy opened the message at 12:10. Accepting and continuing led to a 12:11 send, a 12:16 read by Mai, a 12:18 confirmation and a 12:21 board observation by Vy.
@@ -17,7 +33,7 @@ The self-hosted endpoint reported `gemma-4-26b-a4b-hauhaucs-balanced`. Both call
 
 On two additional branches the participant played Mai and then chị Lan. Mai opened Huy's acceptance and withheld the proposal after a reload. In the second branch chị Lan declined a submitted proposal. Vy received no update in either case. The [database suite](../tests/test_encounters.py) also varied the private reason while holding the decisions fixed. The two notification records, manager records, Vy's receipts and Vy's wording packets matched across the runs. The tests distinguish an unread request, no reply, a negative reply, an incompatible shift and a prior autonomous reply still waiting to be sent.
 
-The branch supports a single creator-defined exchange inside one day. It cannot establish whether the substitute actually turns up tomorrow. The independent [week exercise](neighborhood.md) covers attendance on the autonomous schedule.
+The room supports one creator-defined exchange. The [overnight exercise](#overnight-attendance-on-the-participant-branch) checks attendance after the participant closes the room. The independent [week exercise](neighborhood.md) covers the autonomous schedule.
 
 ## Lunch decisions on a participant branch
 

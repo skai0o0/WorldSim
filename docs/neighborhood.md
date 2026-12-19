@@ -52,7 +52,26 @@ Under **Luồng dữ liệu**, compare the records for Huy, Vy and chị Lan. Th
 
 Try two other roles on **separate branches** of the original day. As Mai with Vy at 12:06, wait 15 minutes. Opening the reply leaves the decision to submit it to management with you. As chị Lan with Huy at 12:12, wait five minutes. The review can be refused. Neither withholding nor refusing changes the schedule. To decide whether to send the initial request, use a package where the worker is already in the room before noon.
 
-These are [scheduled shift decisions](../server/encounters/shifts.py) for the creator's exchange. The engine records meaning and directional address forms. It invents no private dialogue. Selecting a resident never rewrites the original day, and this conversation ends within that day. Future attendance remains outside this branch.
+These are [scheduled shift decisions](../server/encounters/shifts.py) for the creator's exchange. The engine records meaning and directional address forms. It invents no private dialogue. Selecting a resident never rewrites the original day. The conversation stays anchored to that day. The same participant can [continue into tomorrow](#follow-the-next-shift) after closing the conversation.
+
+### Follow the next shift
+
+Finish the delayed shift example above. In Huy's conversation, expand **Tiếp tục sinh hoạt cùng nhân vật** and choose **Khép lại trò chuyện và đi tiếp**. This closes the room for speech. **Xem lại lời thoại** reopens the record for inspection. The speaker, roles and decisions stay on the same private branch. The original preview retains its own schedule.
+
+Each selection authorizes the queue to run until the next decision or 21:00 the following day. Closing the tab or inspecting a record uses zero simulated time. The option appears from noon on days 1 through 29, after resolving outstanding replies, choices and unfinished instructions. A conversation already stopped by a departure can continue into the schedule. A draft must be cleared or sent first.
+
+| When | Try this | Check |
+|---|---|---|
+| Day 1, 12:40 | Buy lunch and offer to share | One portion costs 25,000 đồng. Earlier orders remain settled. |
+| 15:00 to 22:30 | Go home, rest and sleep | Huy receives the first day's pay once. His balance is 195,000 đồng. |
+| Day 2, 11:48 | Reload, then choose **Đi làm** | Mai's shift starts at noon. Huy needs 12 minutes to walk to the shop. Approval alone does not start the shift. |
+| 12:40 | Buy lunch and offer to share | Huy is covering the shift. A meal takes 15 minutes. |
+| 19:00 | Check the receipt and choose **Về nhà** | The day records 405 minutes of work, a completed commitment and 135,000 đồng in wages. The balance is 305,000 đồng. |
+| 21:00 | Choose an evening activity | The queue stops. Compare the records for Huy, Vy and chị Lan under **Luồng dữ liệu**. |
+
+For the other outcome, start at 12:19 on day one as Huy with Vy. Continue with the same lunch and evening choices. At the next departure choose **Ở nhà**. The lunch decision at home still happens. The commitment remains open until the end of the assigned shift. There is no substitute pay. An on-duty manager checking the workplace can observe that Huy is missing at the start. That check reveals neither his location nor his reason.
+
+A delayed opening is discovered only on arrival. At a locked gate the participant can wait or walk back. A later opening reduces worked minutes. A completed shift still pays the fixed wage. Earlier messages left unread stay private. The bounded schedule handles work, meals, appointments, personal time and the existing shift exchange. It does not restart room dialogue, assign a second substitute or extend past the following evening.
 
 ### Choose at lunch
 

@@ -9,7 +9,7 @@ type Observation = Schema['MealObservation']
 type Notice = Schema['ShiftObservation']
 type Exchange = Schema['Encounter']
 
-const labels: Record<string, string> = {
+export const labels: Record<string, string> = {
   open: 'Đọc tin',
   later: 'Nhắc sau 5 phút',
   unread: 'Để nguyên chưa đọc',

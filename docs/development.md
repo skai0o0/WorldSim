@@ -8,6 +8,10 @@ Migration `0006_encounters` adds two tables for [participant conversations at a 
 
 The [shift](neighborhood.md#decide-about-a-shift) and [lunch](neighborhood.md#choose-at-lunch) decisions share one branch in the existing JSONB state. The server accepts earlier lunch-only saves. It replays the original prefix, committed answers and bounded events before applying the next decision. The per-resident shift inspector reads only the saved branch receipts. Run `./.venv/Scripts/python.exe -m pytest -q tests/test_encounters.py tests/test_life.py` to check the queue, including two different private reasons with identical bystander packets, a deferred request followed by lunch, and a departure before delivery. The browser exercise uses fictional decisions and the local model for subsequent speech.
 
+The [overnight schedule](neighborhood.md#follow-the-next-shift) uses `POST /api/encounters/{id}/schedule` with a fresh `id`, the current `expected_revision` and `action`. Start with `start`, then use only actions from the current question. The owner and role are fixed by the encounter. A single transaction locks the session and branch, checks the authenticated day and committed event prefixes, and stores the action, personal snapshot, journal and next pause. This queue uses local rules and no inference. Duplicate commands return the latest state. A changed question, command payload, revision or journal prefix cannot authorize a new effect.
+
+The room clock and cards remain the archived conversation frame. `schedule.day`, `schedule.minute` and `schedule.body` describe the participant at the new pause. `GET /api/encounters/{id}/schedule/{person}` selects that person's receipts and physical actions from the committed continuation only. No read advances the queue. Check the private encounter and parent replay separately, including a parent that has run only one day.
+
 ## Start on this workstation
 
 The prepared workspace includes a virtual environment, npm dependencies, a built client and a separate PostgreSQL cluster. In PowerShell at the project root, run this command when the app is stopped.

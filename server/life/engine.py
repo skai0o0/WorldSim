@@ -116,12 +116,15 @@ class Day(Social, Access):
         if any(
             r["place"] != self.people[i].home
             or r["activity"] != "sleep"
-            or r["message"]
+            or self.pending_message(i)
             for i, r in self.residents.items()
         ):
             raise ValueError("unfinished_day")
         self.record("pause")
         return self.events
+
+    def pending_message(self, actor):
+        return self.residents[actor]["message"]
 
     def wake(self, actor):
         p, r = self.people[actor], self.residents[actor]
@@ -478,16 +481,21 @@ class Day(Social, Access):
             },
         )
 
-    def personal_time(self, actor):
+    def evening_plan(self, actor):
         p, r = self.people[actor], self.residents[actor]
         pursuit = p.pursuit
-        options = [pursuit, "rest"]
         if r["place"] != p.home or r["energy"] < 30 or r["hunger"] >= 85:
             pursuit, reason = "rest", "fatigue"
         elif pursuit == "savings" and r["cash"] < self.package.meal_price + 20000:
             pursuit, reason = "rest", "reserve"
         else:
             reason = "goal"
+        return pursuit, reason
+
+    def personal_time(self, actor):
+        p, r = self.people[actor], self.residents[actor]
+        options = [p.pursuit, "rest"]
+        pursuit, reason = self.evening_plan(actor)
         amount = 20000 if pursuit == "savings" else 0
         self.record(
             pursuit,

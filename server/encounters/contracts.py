@@ -30,6 +30,58 @@ class EncounterRef(BaseModel):
     created_at: datetime
     revision: int
     elapsed: int
+    schedule_day: int | None = None
+    schedule_minute: int | None = None
+
+
+class ScheduleCommand(Record):
+    id: UUID
+    expected_revision: int = Field(ge=0, strict=True)
+    action: Key
+
+
+class ScheduleQuestion(BaseModel):
+    kind: str
+    actions: list[str]
+    other: str | None = None
+    start: int | None = None
+    finish: int | None = None
+    site: str | None = None
+    due: int | None = None
+    worker: str | None = None
+    reason: str | None = None
+
+
+class ScheduleRecord(BaseModel):
+    day: int
+    minute: int
+    kind: str
+    site: str | None = None
+    receipt: dict | None = None
+    worked: int | None = None
+
+
+class ScheduleAction(BaseModel):
+    day: int
+    minute: int
+    action: str
+    other: str | None = None
+
+
+class ScheduleView(BaseModel):
+    day: int
+    minute: int
+    question: ScheduleQuestion | None
+    body: Appearance
+    place: str | None
+    destination: str | None
+    commitment: str | None
+    cash: int
+    energy: int
+    hunger: int
+    unread: bool
+    actions: list[ScheduleAction]
+    records: list[ScheduleRecord]
 
 
 class Spoken(BaseModel):
@@ -139,3 +191,5 @@ class Encounter(EncounterRef):
     choice: Choice | None
     remainder: list[dict]
     meal_cash: int | None
+    can_continue: bool
+    schedule: ScheduleView | None

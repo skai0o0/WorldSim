@@ -27,7 +27,8 @@ export const status: Record<string, string> = {
   confirmed: 'Đã duyệt',
   unconfirmed: 'Chưa được duyệt',
   working: 'Đang làm thay',
-  kept: 'Đã làm đủ ca',
+  kept: 'Đã làm xong ca thay',
+  missed: 'Lỡ ca đã nhận',
 }
 export const basis: Record<string, string> = {
   free: 'Có thời gian',
@@ -137,6 +138,10 @@ export function recall(v: View, r: Record<string, unknown>) {
     loan_report: 'Lời kể về khoản vay ' + money(Number(r.amount)),
     cover_request: 'Nhờ đổi ca ngày ' + r.due + ' · ' + r.reason,
     kept: 'Đã làm xong ca thay',
+    missed: 'Hết ca mà chưa vào làm thay',
+    cover_present: name(v, r.target) + ' có mặt lúc bắt đầu ca',
+    cover_missing: 'Chưa thấy ' + name(v, r.target) + ' lúc bắt đầu ca',
+    skipped: 'Không mua cơm',
     cover_started: 'Bắt đầu ca thay',
     accept_cover: 'Nhận đổi ca',
     decline_cover: 'Từ chối đổi ca',

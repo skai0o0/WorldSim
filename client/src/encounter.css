@@ -77,6 +77,84 @@
   max-width: 815px;
   margin: auto;
 }
+.day-start {
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+  margin-top: 16px;
+}
+.day-start summary,
+.day-panel summary {
+  color: var(--pine);
+  cursor: pointer;
+  font-weight: 600;
+}
+.day-heading {
+  margin: 18px 0 16px;
+  border-bottom: 1px solid var(--line);
+  padding: 0 0 14px;
+}
+.day-heading > div,
+.day-facts span {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+.day-heading > div:first-child {
+  color: #8e5422;
+  font-weight: 650;
+}
+.life .day-panel .day-heading h3 {
+  margin: 7px 0 10px;
+}
+.day-panel h3 span {
+  color: #58745c;
+}
+.day-panel .day-facts {
+  column-gap: 18px;
+  margin-bottom: 10px;
+  color: var(--pine);
+  font-variant-numeric: tabular-nums;
+}
+.day-panel details {
+  font-size: 13px;
+}
+.day-events {
+  padding: 0;
+  list-style: none;
+  margin: 8px 0 17px;
+  font-size: 13px;
+}
+.day-events li {
+  display: grid;
+  grid-template-columns: 116px 1fr;
+  align-items: baseline;
+  gap: 6px;
+  padding: 5px 0;
+}
+.day-events time {
+  font-variant-numeric: tabular-nums;
+  color: #536951;
+}
+.day-panel .meal-choice {
+  scroll-margin: 18px;
+}
+.day-panel .meet-inspect label {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  margin: 12px 0;
+}
+.day-panel .meet-inspect select {
+  max-width: 100%;
+}
+@media (max-width: 480px) {
+  .day-events li {
+    grid-template-columns: 99px 1fr;
+    font-size: 12px;
+  }
+}
 .life .meet-chat h3 {
   font: 550 29px var(--serif);
   margin: 22px 0 4px;

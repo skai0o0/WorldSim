@@ -262,6 +262,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/encounters/{eid}/schedule/{person}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Personal Records */
+        get: operations["personal_records_api_encounters__eid__schedule__person__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/encounters/{eid}/schedule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Continue Schedule */
+        post: operations["continue_schedule_api_encounters__eid__schedule_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/encounters/{eid}/turns": {
         parameters: {
             query?: never;
@@ -639,6 +673,10 @@ export interface components {
             revision: number;
             /** Elapsed */
             elapsed: number;
+            /** Schedule Day */
+            schedule_day?: number | null;
+            /** Schedule Minute */
+            schedule_minute?: number | null;
             /**
              * Clock
              * Format: date-time
@@ -675,6 +713,9 @@ export interface components {
             }[];
             /** Meal Cash */
             meal_cash: number | null;
+            /** Can Continue */
+            can_continue: boolean;
+            schedule: components["schemas"]["ScheduleView"] | null;
         };
         /** EncounterRef */
         EncounterRef: {
@@ -705,6 +746,10 @@ export interface components {
             revision: number;
             /** Elapsed */
             elapsed: number;
+            /** Schedule Day */
+            schedule_day?: number | null;
+            /** Schedule Minute */
+            schedule_minute?: number | null;
         };
         /** EncounterStep */
         EncounterStep: {
@@ -1324,6 +1369,94 @@ export interface components {
             expected_revision: number;
             /** Text */
             text: string;
+        };
+        /** ScheduleAction */
+        ScheduleAction: {
+            /** Day */
+            day: number;
+            /** Minute */
+            minute: number;
+            /** Action */
+            action: string;
+            /** Other */
+            other?: string | null;
+        };
+        /** ScheduleCommand */
+        ScheduleCommand: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Expected Revision */
+            expected_revision: number;
+            /** Action */
+            action: string;
+        };
+        /** ScheduleQuestion */
+        ScheduleQuestion: {
+            /** Kind */
+            kind: string;
+            /** Actions */
+            actions: string[];
+            /** Other */
+            other?: string | null;
+            /** Start */
+            start?: number | null;
+            /** Finish */
+            finish?: number | null;
+            /** Site */
+            site?: string | null;
+            /** Due */
+            due?: number | null;
+            /** Worker */
+            worker?: string | null;
+            /** Reason */
+            reason?: string | null;
+        };
+        /** ScheduleRecord */
+        ScheduleRecord: {
+            /** Day */
+            day: number;
+            /** Minute */
+            minute: number;
+            /** Kind */
+            kind: string;
+            /** Site */
+            site?: string | null;
+            /** Receipt */
+            receipt?: {
+                [key: string]: unknown;
+            } | null;
+            /** Worked */
+            worked?: number | null;
+        };
+        /** ScheduleView */
+        ScheduleView: {
+            /** Day */
+            day: number;
+            /** Minute */
+            minute: number;
+            question: components["schemas"]["ScheduleQuestion"] | null;
+            body: components["schemas"]["Appearance"];
+            /** Place */
+            place: string | null;
+            /** Destination */
+            destination: string | null;
+            /** Commitment */
+            commitment: string | null;
+            /** Cash */
+            cash: number;
+            /** Energy */
+            energy: number;
+            /** Hunger */
+            hunger: number;
+            /** Unread */
+            unread: boolean;
+            /** Actions */
+            actions: components["schemas"]["ScheduleAction"][];
+            /** Records */
+            records: components["schemas"]["ScheduleRecord"][];
         };
         /** ShiftObservation */
         ShiftObservation: {
@@ -2166,6 +2299,73 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ShiftObservation"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    personal_records_api_encounters__eid__schedule__person__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                eid: string;
+                person: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScheduleRecord"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    continue_schedule_api_encounters__eid__schedule_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                eid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScheduleCommand"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Encounter"];
                 };
             };
             /** @description Validation Error */

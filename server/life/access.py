@@ -20,6 +20,9 @@ def gate_news(person, day):
 
 
 class Access:
+    def share_gate_news(self, actor, listener):
+        return True
+
     def wait_outside(self, actor, destination):
         self.delayed[actor] = self.gate.opens - self.minute
         receipt = self.observe(actor, "gate_locked", actor, site=destination)
@@ -62,7 +65,7 @@ class Access:
                 ),
                 None,
             )
-            if evidence is None:
+            if evidence is None or not self.share_gate_news(actor, listener):
                 continue
             direct = evidence["kind"] == "gate_locked"
             origin = (

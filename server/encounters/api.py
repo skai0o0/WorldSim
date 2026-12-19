@@ -17,6 +17,8 @@ from .contracts import (
     Encounter,
     EncounterRef,
     MealObservation,
+    ScheduleCommand,
+    ScheduleRecord,
     ShiftObservation,
     Spoken,
     StartEncounter,
@@ -30,6 +32,7 @@ from .decisions import (
 )
 from .decisions import observations as meal_observations
 from .dialogue import advance, make_frame
+from .schedule import advance_schedule, available, records, schedule_view
 from .shifts import observations as shift_observations
 from .timeline import changes_during_wait, checked_source
 
@@ -47,6 +50,7 @@ def branch(conn, user, eid, *, lock=False):
 
 def summary(row):
     origin = row["origin"]
+    schedule = row["state"].get("schedule", {}).get("view", {})
     return {
         "id": row["id"],
         "world_id": row["world_id"],
@@ -57,6 +61,8 @@ def summary(row):
         "minute": origin["minute"],
         "revision": row["revision"],
         "elapsed": row["state"]["elapsed"],
+        "schedule_day": schedule.get("day"),
+        "schedule_minute": schedule.get("minute"),
     }
 
 
@@ -110,6 +116,9 @@ def view(conn, user, eid):
         else None,
         remainder=row["state"].get("remainder", []),
         meal_cash=saved.get("cash"),
+        can_continue=available(row)
+        and not any(t["status"] == "running" for t in turns),
+        schedule=schedule_view(row["state"], origin["actor"]),
         turns=turns,
     )
 
@@ -288,7 +297,10 @@ def encounter_router(engine, owner, settings, generator):
             get_world(conn, user, wid)
             rows = run(
                 conn,
-                """SELECT id,world_id,origin,state,created_at,revision FROM encounters
+                """SELECT id,world_id,origin,
+                   jsonb_build_object('elapsed', state->'elapsed',
+                   'schedule',jsonb_build_object('view',COALESCE(state#>'{schedule,view}', '{}'::jsonb))) AS state,
+                   created_at,revision FROM encounters
                 WHERE owner=:owner AND world_id=:wid ORDER BY created_at DESC,id""",
                 owner=user,
                 wid=wid,
@@ -333,6 +345,55 @@ def encounter_router(engine, owner, settings, generator):
             row = branch(conn, owner(request), eid)
             events = ledger(row["state"]).get("events", [])
             return list(shift_observations(events, person))
+
+    @router.get("/encounters/{eid}/schedule/{person}", response_model_exclude_none=True)
+    def personal_records(
+        eid: UUID, person: str, request: Request
+    ) -> list[ScheduleRecord]:
+        with engine.begin() as conn:
+            row = branch(conn, owner(request), eid)
+            return list(
+                records(row["state"].get("schedule", {}).get("events", []), person)
+            )
+
+    @router.post("/encounters/{eid}/schedule")
+    def continue_schedule(
+        eid: UUID, command: ScheduleCommand, request: Request
+    ) -> Encounter:
+        user = owner(request)
+        # A bounded local queue needs no inference. Commit action, outcomes and pause together.
+        with engine.begin() as conn:
+            row = branch(conn, user, eid, lock=True)
+            state = row["state"]
+            for old in state.get("schedule", {}).get("commands", []):
+                if old["id"] == str(command.id):
+                    if (old["action"], old["expected_revision"]) != (
+                        command.action,
+                        command.expected_revision,
+                    ):
+                        raise HTTPException(409, "key_reused")
+                    return view(conn, user, eid)
+            if row["revision"] != command.expected_revision:
+                raise HTTPException(409, "stale_revision")
+            if run(
+                conn,
+                """SELECT 1 FROM encounter_turns WHERE encounter_id=:eid
+                   AND (id=:tid OR status='running')""",
+                eid=eid,
+                tid=command.id,
+            ).first():
+                raise HTTPException(409, "turn_active")
+            source = checked_source(conn, user, row)
+            saved = advance_schedule(row, source, command)
+            run(
+                conn,
+                """UPDATE encounters SET revision=revision+1, state=:state
+                         WHERE id=:eid AND revision=:rev""",
+                eid=eid,
+                rev=row["revision"],
+                state=Jsonb({**state, "ended": "schedule", "schedule": saved}),
+            )
+            return view(conn, user, eid)
 
     @router.post("/encounters/{eid}/turns")
     def play(eid: UUID, command: SceneCommand, request: Request) -> Encounter:
