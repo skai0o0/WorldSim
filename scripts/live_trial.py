@@ -195,7 +195,7 @@ async def trial():
     parser = argparse.ArgumentParser()
     parser.add_argument(
         "--mode",
-        choices=["baseline", "probe", "assessment", "language"],
+        choices=["baseline", "counter", "probe", "assessment", "language"],
         default="baseline",
     )
     mode = parser.parse_args().mode
@@ -208,8 +208,14 @@ async def trial():
         raise RuntimeError("Missing local key")
     if mode == "language":
         return await language_trial(settings)
-    if mode != "baseline":
+    if mode not in {"baseline", "counter"}:
         return await retest(settings, mode == "probe")
+    target = ROOT / ".local"
+    target.mkdir(exist_ok=True)
+    repeat = mode == "counter"
+    destination = target / (
+        "counter-" + uuid4().hex + ".json" if repeat else "turn-trial.json"
+    )
     url = database_url(test=True)
     cfg = Config(str(ROOT / "alembic.ini"))
     cfg.attributes["database_url"] = url
@@ -247,10 +253,24 @@ async def trial():
                 expected, r["words"], r["cue"]["words"]
             ):
                 raise RuntimeError("Rejected text became visible")
-            record(turns, status, start, metrics, intent=expected)
-    target = ROOT / ".local"
-    target.mkdir(exist_ok=True)
-    (target / "turn-trial.json").write_text(json.dumps(turns), encoding="utf-8")
+            record(
+                turns,
+                status,
+                start,
+                metrics,
+                intent=expected,
+                requested_model=settings.model,
+                inference_ms=metrics.get("duration_ms"),
+                selected=metrics.get("selected"),
+                rejection_reason=metrics.get("rejection_reason"),
+                prompt_tokens=metrics.get("prompt_tokens"),
+                completion_tokens=metrics.get("completion_tokens"),
+            )
+    with destination.open("x" if repeat else "w", encoding="utf-8") as output:
+        json.dump(turns, output)
+    if repeat:
+        print("Counter run", destination.name, flush=True)
+        return
     for i in range(500):
         messages, expected = structured_case(i)
         metrics = {}

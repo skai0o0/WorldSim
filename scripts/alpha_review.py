@@ -2,13 +2,15 @@
 
 import argparse
 import json
+import math
+from collections import Counter
 from pathlib import Path
 from typing import Literal
 
 from pydantic import Field, ValidationError
 
-from scripts.compare_routes import Hash, Key, Record, from_files, read_json
-from scripts.live_trial import language_cases, summary
+from scripts.compare_routes import Hash, Key, Model, Record, from_files, read_json
+from scripts.live_trial import CASES, language_cases, summary
 from scripts.reader_trial import ROUNDS, score_files
 from server.config import ROOT
 
@@ -60,6 +62,56 @@ def creator(data):
     }
 
 
+class CounterTurn(Record):
+    status: Literal["local_model", "approved_line", "outage"]
+    ms: int = Field(ge=0)
+    intent: Key
+    requested_model: Model
+    reported_model: Model | None = None
+    inference_ms: int | None = Field(ge=0)
+    selected: bool | None
+    rejection_reason: Literal["format", "punctuation", "wording"] | None
+    prompt_tokens: int | None = Field(ge=0)
+    completion_tokens: int | None = Field(ge=0)
+    total_tokens: int | None = Field(default=None, ge=0)
+    cost_usd: float | None = Field(default=None, ge=0)
+
+
+def counter_summary(rows):
+    if not isinstance(rows, list) or len(rows) != 200:
+        raise ValueError("Expected 200 counter commands")
+    turns = [CounterTurn.model_validate(r) for r in rows]
+    for i, turn in enumerate(turns):
+        if turn.intent != CASES[i % len(CASES)][1]:
+            raise ValueError("Unexpected counter scenario order")
+        if (
+            (turn.status == "local_model") != (turn.selected is not None)
+            or (turn.status == "approved_line") != (turn.rejection_reason is not None)
+            or (turn.status == "outage") != (turn.inference_ms is None)
+            or (turn.inference_ms or 0) > turn.ms
+        ):
+            raise ValueError("Inconsistent counter result")
+    if len({t.requested_model for t in turns}) != 1:
+        raise ValueError("Mixed counter configurations")
+    result = summary([t.model_dump(exclude_none=True) for t in turns])
+    complete = [t for t in turns if t.inference_ms is not None]
+    result.update(
+        requested_model=turns[0].requested_model,
+        by_intent=dict(Counter(t.intent for t in turns)),
+        selected=sum(t.selected is True for t in turns),
+        fallback_reasons=dict(
+            Counter(t.rejection_reason for t in turns if t.rejection_reason)
+        ),
+        timed_replies=len(complete),
+        within_latency_target=len(complete) == 200 and result["p95_ms"] < 4000,
+    )
+    if complete:
+        rank = math.ceil(len(complete) * 0.95) - 1
+        result["inference_p95_ms"] = sorted(t.inference_ms for t in complete)[rank]
+        result["other_p95_ms"] = sorted(t.ms - t.inference_ms for t in complete)[rank]
+    return result
+
+
 def measurements(folder):
     reports = {}
     for name, n in (
@@ -107,6 +159,7 @@ def report(
     routes=None,
     adjudication=None,
     reader_round="original",
+    counter=None,
 ):
     if adjudication and not readers:
         raise ValueError("Adjudication requires the original responses")
@@ -116,6 +169,8 @@ def report(
         "creator": {"status": "awaiting_return"},
         "routing": {"holdout": "unverified"},
     }
+    if counter is not None:
+        results["measurements"]["counter_repeat"] = counter_summary(read_json(counter))
     if readers:
         scored = score_files(
             folder / ROUNDS[reader_round], readers, adjudication=adjudication
@@ -139,6 +194,7 @@ if __name__ == "__main__":
     parser.add_argument("--round", choices=ROUNDS, default="original")
     parser.add_argument("--adjudication", type=Path)
     parser.add_argument("--creator", type=Path)
+    parser.add_argument("--counter", type=Path)
     parser.add_argument(
         "--routes", nargs=3, type=Path, metavar=("RUBRIC", "BASELINE", "ROUTED")
     )
@@ -151,6 +207,7 @@ if __name__ == "__main__":
             args.routes,
             args.adjudication,
             args.round,
+            args.counter,
         )
     except (ValueError, KeyError, TypeError, AttributeError, OSError, ValidationError):
         parser.error(

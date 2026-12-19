@@ -13,6 +13,14 @@ The trial is local and uses fictional data. Keep the deadlines and thresholds in
 - Run the frozen assessment on the six UTF-8 TSV files in alphabetical filename order within each partition. Each scenario has a unique ID, a Vietnamese cue, a proposed inference and a human-readable reference label. True means the cue supports that particular inference. A negative label includes uncertainty. Limit scoring to the stated inference. No rule forces the resident to act. Never send labels, IDs, partition names, sibling cases or answer keys. Report schema errors, outages and false inferences. No post-hoc score threshold or prompt tuning on holdout.
 - In each topic, cases 01–20 are development, 21–30 calibration and 31–40 holdout. Keep new variants together with their parent. The source set is manually authored for the project and has no independent adjudication yet. The 500 generated controls and the 240 independent situations are different tests. The latter is an evidence test, separate from blind review of language generation.
 
+### Repeat the latency sample
+
+Run `./.venv/Scripts/python.exe -m scripts.live_trial --mode counter` from the repository root with the local inference service running. The command uses `worldsim_test` and the same seven counter commands as the original baseline. Let it finish before running other integration tests. It prints a unique filename under `.local` and preserves the baseline. This mode skips the 500 structured controls.
+
+Pass that file to `./.venv/Scripts/python.exe -m scripts.alpha_review --counter <path>`. Compare `measurements.counter_repeat` with `measurements.turn`. The repeat must cover all 200 commands in the specified order with one requested model. A failed attempt stays in the elapsed-time sample and prevents a pass. An abort after three consecutive outages leaves no completed report.
+
+For each completed reply the writer records its call duration. The remaining duration is the same turn's elapsed time minus the writer duration, including API handling, database work, validation and serialization. Each p95 uses its own sorted sample. Adding these two percentiles does not reproduce total p95. Missing prices remain unknown.
+
 ## External evidence
 
 The [original 60 counter cues](../examples/reader-scenes.tsv) informed an editorial revision. Keep their archived forms intact and reuse these cues for regression checks. The [new reading set](../examples/reader-holdout.tsv) was frozen in `c329ebc` before generation. It has a separate fingerprint, shuffle and archive. Do not use these cues for tuning while assessing this build. Keep editorial approvals separate from the three individual responses.

@@ -4,6 +4,22 @@
 
 **Scope.** This is the local M4 and M5 engineering trial. The week, month, creator editor, private counter and replay paths ran on this workstation. Reader scores, an independent creator session and a comparative routing cost remain open. These results do not establish readiness for public release.
 
+## Counter latency after adding follow-up turns
+
+The [repeat](alpha-protocol.md#repeat-the-latency-sample) used the counter code at `37f0b09`, schema `0005_sessions`, isolated PostgreSQL and the same local Windows host with an Intel Core i5-13400F and NVIDIA GeForce RTX 4070 SUPER. The requested model was `google/gemma-4-26B-A4B-it` and all 200 calls reported `gemma-4-26b-a4b-hauhaucs-balanced`. Each of the first four intents occurred 29 times and each of the other three occurred 28 times. Each command started in a fresh session. This exercise measures ordinary commands with the revised software. It does not measure how response time grows in a long branch.
+
+| Measure | Original 200 | Repeat 200 |
+|---|---:|---:|
+| p50 from ASGI send through response | 662 ms | 651 ms |
+| p95 | 788 ms | 752 ms |
+| Maximum | 1,165 ms | 833 ms |
+| Validated local fallbacks | 1 | 0 |
+| Transport errors | 0 | 0 |
+| Reported tokens | 52,181 | 52,905 |
+| Calls with billing data | 0 | 0 |
+
+All 200 replies matched an offered line. The repeat had 50,592 input tokens and 2,313 output tokens. The writer's p95 was 727 ms and other work had a separate p95 of 28 ms. The observed total p95 met the four-second target. The two runs used different builds at different times. The 36 ms difference cannot be attributed to a particular change. Token use rose by 724 and cost remains unknown.
+
 ## Second offline reader round
 
 The [frozen inputs](../examples/reader-holdout.tsv) contain 60 new scenes and 24 coworker tasks. None matched an original cue after normalization. Each of the seven scene intents appears eight or nine times. The project authored the prompts and supplied the intended action to the writer. The trial measures expression conditional on that action. Human scores are pending.

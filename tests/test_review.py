@@ -4,8 +4,68 @@ from tempfile import TemporaryDirectory
 
 import pytest
 
-from scripts.alpha_review import creator, report
+from scripts.alpha_review import counter_summary, creator, report
 from scripts.compare_routes import Arm, Case, compare, read_json
+from scripts.live_trial import CASES
+
+
+def counter_turns():
+    return [
+        {
+            "status": "local_model",
+            "intent": CASES[i % len(CASES)][1],
+            "requested_model": "local/fixture",
+            "reported_model": "fixture",
+            "ms": 1000 + i,
+            "inference_ms": 900 + i,
+            "selected": True,
+            "rejection_reason": None,
+            "prompt_tokens": 150,
+            "completion_tokens": 20,
+            "total_tokens": 170,
+        }
+        for i in range(200)
+    ]
+
+
+def test_counter_repeat_separates_latency_and_preserves_unknown_cost():
+    rows = counter_turns()
+    rows[1].update(status="approved_line", selected=None, rejection_reason="wording")
+    result = counter_summary(rows)
+    assert result["within_latency_target"] and result["p95_ms"] == 1189
+    assert result["inference_p95_ms"] == 1089 and result["other_p95_ms"] == 100
+    assert result["fallback_reasons"] == {"wording": 1}
+    assert result["selected"] == 199 and result["cost_usd"] is None
+    rows[2].update(status="outage", inference_ms=None, selected=None, ms=10_000)
+    result = counter_summary(rows)
+    assert result["timed_replies"] == 199 and not result["within_latency_target"]
+    assert result["max_ms"] == 10_000
+    for row in rows[:11]:
+        row.update(ms=4000)
+    assert counter_summary(rows)["p95_ms"] == 4000
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"requested_model": "other"},
+        {"inference_ms": 2000},
+        {"intent": "other"},
+        {"selected": None},
+        {"status": "outage"},
+        {"cost_usd": -1},
+        {"rejection_reason": "format"},
+        {"ms": False},
+        {"draft": "private"},
+    ],
+)
+def test_counter_repeat_rejects_inconsistent_evidence(change):
+    rows = counter_turns()
+    with pytest.raises(ValueError):
+        counter_summary(rows[:-1])
+    rows[2].update(change)
+    with pytest.raises(ValueError):
+        counter_summary(rows)
 
 
 def trial(n=3, evidence="fixture"):
