@@ -131,8 +131,8 @@ def test_recheck_audience_before_writing_sensitive_words():
     assert all(e.actor != MAI or not e.words for _, e in events)
     events, packets, _, stop = play(state, "*Tôi tắt loa ngoài.*" + DEPOSIT + WAIT)
     assert not stop and packets[0]["intent"] == "remind"
-    assert "khoan" not in str(seen(events, HUY))
-    assert "khoan" in seen(events, VY)[-2].words
+    assert "khoan" not in str(seen(events, HUY)).casefold()
+    assert "khoan" in seen(events, VY)[-2].words.casefold()
 
 
 def test_partial_audio_has_only_the_perceived_fragment():

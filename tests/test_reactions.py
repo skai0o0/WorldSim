@@ -27,9 +27,9 @@ CONDITION = "*Nếu cô Sáu gọi thì tôi dừng gõ.*"
 LINES = {
     "handoff": "Ừ, chiều mai cô gửi Huy nghen.",
     "call_back": "Vy ơi, cho cô hỏi một chút.",
-    "decline_help": "Thôi, để anh xếp cho.",
+    "decline_help": "Thôi, anh tự xếp được mà.",
     "ask_again": "Vậy cô gửi cái cà mèn cho Huy được không con?",
-    "remind": "Ừ, tiền cọc em khoan chuyển nha.",
+    "remind": "Khoan chuyển cọc nha em.",
     "accept_callback": "Ừ em, lát gọi chị nha.",
     "confirm_shift": "Ừ, chiều mai anh đứng thay nha.",
 }

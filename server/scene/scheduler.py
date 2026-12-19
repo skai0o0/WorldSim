@@ -88,14 +88,15 @@ def perform(state, item, events, history, writer):
         reaction.status, reaction.outcome = "failed", str(error)
         return
     reaction.writer.update(metrics)
-    body = validate_line(choice, draft)
+    body = validate_line(choice, draft, reaction.cue.words)
     if body:
         reaction.writer["source"] = "local_model"
     else:
         # A completed but unsafe draft is discarded. Never retry the model or
         # turn a transport failure into a resident action.
         reaction.writer.update(source="approved_line", rejected="invalid_line")
-        body = validate_line(choice, approved_line(choice))
+        fallback = approved_line(choice, reaction.cue.words)
+        body = validate_line(choice, fallback, reaction.cue.words)
     if not body:
         reaction.status, reaction.outcome = "failed", "invalid_line"
         return

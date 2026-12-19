@@ -15,6 +15,8 @@ The trial is local and uses fictional data. Keep the deadlines and thresholds in
 
 ## External evidence
 
+The original 60 counter cues have informed an editorial revision. Keep their archived forms intact and reuse these cues for regression checks. For an independent assessment of the revised writer, freeze a fresh set of unseen cues before generating new forms. Keep editorial approvals separate from the three individual responses. A comparison on known cues only measures changes on those examples.
+
 Use 60 held-out scenes and 24 additional voice comparisons for the independent Vietnamese reader review. Keep the three readers separate. Two must know the local setting. Keep source labels hidden. Record disagreement and require adjudication on any two-point gap. Do not infer a naturalness rating from response time, schema validity or an automatic classifier.
 
 Use the [reading prompts](../examples/reader-scenes.tsv) and [form builder](../scripts/reader_trial.py). The 60 scenes cover seven intents with new cues and the same validated production vocabulary. These are conditional wording tests with a given intent. They exclude decision selection. The 24 separate passages use three anonymized coworker profiles with the same role and similar age. The builder removes optional personal references from those comparisons and randomizes question and candidate order. For each of the 60 scenes count a pass for naturalness and role only if both medians reach 4, and count intent preservation when median fidelity reaches 4. Keep the other scores and notes for review.

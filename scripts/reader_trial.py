@@ -191,8 +191,10 @@ async def prepare():
         draft = await writer.request(
             packet(person, choice, cue, 8 if actor == MAI else 2), metrics
         )
-        accepted = validate_line(choice, draft)
-        line = accepted or validate_line(choice, approved_line(choice))
+        accepted = validate_line(choice, draft, cue.words)
+        line = accepted or validate_line(
+            choice, approved_line(choice, cue.words), cue.words
+        )
         if line is None:
             raise ValueError("Invalid wording")
         context = {
@@ -221,7 +223,7 @@ async def prepare():
         messages = [
             {
                 "role": "system",
-                "content": "Write one very short, natural spoken Vietnamese line at a neighborhood rice shop. "
+                "content": "Write one very short, natural Southern Vietnamese line at a Ho Chi Minh City rice shop. Keep regional speech consistent without forcing slang. "
                 + VOICES[idx % 3]
                 + " No name, title, personal pronoun, quote marks, narration, or explanation. Address a coworker of similar age.",
             },

@@ -243,7 +243,9 @@ async def trial():
             r = writes[0]
             metrics = r["writer"]
             status = metrics.get("source", "outage")
-            if status != "outage" and not validate_line(expected, r["words"]):
+            if status != "outage" and not validate_line(
+                expected, r["words"], r["cue"]["words"]
+            ):
                 raise RuntimeError("Rejected text became visible")
             record(turns, status, start, metrics, intent=expected)
     target = ROOT / ".local"

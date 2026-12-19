@@ -4,6 +4,22 @@
 
 **Scope.** This is the local M4 and M5 engineering trial. The week, month, creator editor, private counter and replay paths ran on this workstation. Reader scores, an independent creator session and a comparative routing cost remain open. These results do not establish readiness for public release.
 
+## Counter voice revision
+
+The [voice rules](scene.md#counter-voices) were exercised against the same 60 fictional cues as the original reading forms. The earlier round supplied a fixed intent to the writer. In the new run each cue used a fresh scene, an explicit listener or message thread, then a 30-second wait. The running FastAPI service selected the reaction and used its loopback Gemma route. The service reported `gemma-4-26b-a4b-hauhaucs-balanced`. The 60 selected intents matched the intended tasks. The run tests contextual wording with known recipients. It does not test addressee inference on these cues.
+
+| Observation | Archived wording | Revised live run |
+|---|---:|---:|
+| Replies pairing “Thế” with “hông” | 8 | 0 |
+| Distinct word sequences across 60 replies | 21 | 39 |
+| Distinct sequences for cô Sáu, Huy and Mai | 9, 8, 4 | 16, 11, 12 |
+| Occurrences of the most frequent sequence | 8 | 4 |
+| Model wording / validated fallback | 59 / 1 | 55 / 5 |
+
+Counts ignore punctuation and case. The revised run had 40 distinct strings before normalization. The three constrained callbacks retained evening, a quiet shop and the end of service respectively. Huy confirmed his known shift without inventing the earlier date of the swap. An initial development run required eight fallbacks. Five remained after tightening the instructions and adjusting phrase boundaries. These comparisons describe observed samples. The cues informed the revision and cannot establish new independent language scores.
+
+Ruff, 208 Python tests with isolated PostgreSQL, API type generation and the client build passed. Chrome covered the counter, calls, chat, profiles, neighborhood and archived offline reader forms. The [regression tests](../tests/test_phrasing.py) check both accepted wording and the separately validated fallback on all 60 cues, including negation, counterpart address and time constraints.
+
 ## Private message drafts
 
 The [counter exercise](scene.md#unsent-messages) previously treated composing as dispatch. A mismatched trailing asterisk could also ring Mai before the planner stopped. The corrected build kept a draft in the owning branch at +24 and +54 seconds. A later explicit send released the original words once. In the loan test, the report first appeared at +54. The alert arrived at +55 and Mai read at +70. Vy received no read receipt. The malformed dial produced no call or time advance.

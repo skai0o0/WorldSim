@@ -4,6 +4,7 @@ import re
 
 from .contracts import Reaction
 from .loans import past_report, relative_day
+from .phrasing import callback_window
 from .planner import normalize
 from .seed import HUY, MAI, SAU, VY
 
@@ -64,19 +65,27 @@ def choose(actor, cue, memory):
         ):
             return "check_audio", "audio_check", ["wait"]
         if "cọc" in body:
-            if re.search(r"\b(?:khoan|chưa|không|tạm ngưng|đợi|chờ)\b", body):
+            # Scope negation to the transfer. A question ending in "không"
+            # or a question about coming home does not acknowledge a hold.
+            if re.search(
+                r"\b(?:(?:khoan|chưa|không|tạm ngưng|chưa có) (?:chuyển|đưa|đặt|cọc)"
+                r"|cọc (?:thì )?(?:em )?(?:đợi|chờ|để đó)"
+                r"|(?:đợi|chờ) (?:thêm |chị )?(?:rồi |mới )?chuyển)\b",
+                body,
+            ):
                 memory["holding"] = True
-            if (
-                "chuyển" in body
-                and "rồi" in body
-                and not re.search(r"\b(?:chưa|không|khoan)\b", body)
+            elif any(
+                re.fullmatch(
+                    r"(?:(?:chị|chị ơi)[ ,]+)?(?:em (?:đã )?)?(?:chuyển|đưa) (?:tiền )?(?:đặt )?cọc (?:xong )?rồi(?: chị| nha chị| nha| đó)?",
+                    normalize(clause),
+                )
+                for clause in re.split(r"(?<=[.!?;…])", cue.words)
+                if not clause.endswith("?")
             ):
                 memory["reported_paid"] = True
         if memory.get("reported_paid"):
             return "defer", "payment_reported", ["acknowledge"]
-        callback = bool(
-            re.search(r"\b(?:lát|tí|xíu|sau|tối)\b.*\bgọi\b|\bgọi\b.*\bsau\b", body)
-        )
+        callback = callback_window(body)
         if memory.get("holding") or memory.get("remind"):
             if callback and not memory.get("accept_callback"):
                 return "accept_callback", "callback_offered", ["defer"]

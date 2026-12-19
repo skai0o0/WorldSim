@@ -85,12 +85,27 @@ Choose **Lời hứa năm triệu**. The [loan record](../server/scene/loans.py)
 
 The [executor](../server/scene/engine.py) uses fixed demo timings. Speech is an instantaneous event, phone handling takes one second, composing and sending takes 23 seconds, and a zone change takes five. Each send from Vy schedules a notification after one second and a read attempt after 16 seconds. Typing in the browser, reloading and viewing a card never move the clock. Statements remain attributed reports. The simulation makes no claim about Vy's intent to deceive.
 
+## Counter voices
+
+The register belongs to each speaker in this setting. Cô Sáu speaks to a younger regular in familiar Southern Vietnamese. Both “được không con?” and “được hông con?” fit. The counter does not mix “Thế” with “hông”. Someone else's words, including Vy's own use of “Thế”, remain intact. Huy speaks briefly while packing meals. Mai can caution her sister without sounding as though she first agreed to the transfer.
+
+| Observed cue | Example of permitted wording | Constraint |
+|---|---|---|
+| “Cô ơi, con chưa biết sáng mai chị ấy có ghé không.” | “Vậy cô gửi Huy cái cà mèn được hông con?” | Ask permission. Avoid implying that Vy has already suggested Huy. |
+| “Con phải đi rồi cô Sáu, trễ chuyến mất.” | “Vy ơi, cô hỏi nhanh một câu được hông con?” | Ask for a moment without deciding that Vy stays. |
+| “Mai ai vào ca chiều vậy anh?” | “Chiều mai anh đứng thay.” | State the known shift. Never invent when it was arranged. |
+| “Em làm giùm mấy cái nắp này cho anh được không?” | “Khỏi em, mấy cái nắp để anh lo.” | Mention the lids only if Huy heard about them. |
+| “Giờ em chuyển cọc luôn được không chị?” | “Khoan em ơi, đừng chuyển vội.” | A question ending in “không” supplies no evidence that Vy agreed to wait. |
+| “Em chưa đưa cọc. Hết giờ bán em gọi lại sau nhé chị.” | “Ừ, bán xong gọi chị nha.” | Preserve the stated condition. Other cases distinguish evening, a quiet shop and a short delay. |
+
+Use **Phản ứng** to inspect `writer.packet.voice`, `phrasing`, `observed` and `groups`. The generator, final check and fallback use the same observed cue. The service rederives the legal combinations before publication. No global word replacement runs on the transcript. These rules cover the counter's bounded intents and leave the original reader forms unchanged.
+
 ## Follow a reaction
 
 1. The [resident rules](../server/scene/reactions.py) take the current observer's speech or read event and their own follow-up flags. A phone alert contains no text. Cô Sáu can ask again, Huy can decline help or remain quiet, and Mai can defer. A speech-only command ends at the current instant. Advance time with a wait to see queued actions.
 2. The [scheduler](../server/scene/scheduler.py) checks eligibility again before execution. A more recent direct cue can supersede a bid. Leaving the counter cancels bids that need Vy within earshot. Equal timestamps use evidence first, then urgency, direct address, cue time and stable sequence. Counter speech reserves three seconds. Nods and private messages use separate channels. Bids older than 12 seconds expire.
-3. The [writer](../server/scene/writer.py) receives one authorized line, the speaker's physical state, local time, address pair, channel, intent and approved phrase groups. Ten verbal intents use constrained combinations of phrases. It never sees the entire command, another person's observations, or a pending message. Silent decisions and gestures make no model calls.
-4. The backend buffers the full response and validates it against the selected intent. A completed draft outside the allowed wording is discarded. A separately validated local phrase preserves the intent, with `writer.source = approved_line` and a visible notice. A valid model draft uses `local_model`. An outage or budget limit records a technical failure without speech. The limit per command is four generation calls with 96 output tokens and a ten-second timeout each. Only the owner model at `127.0.0.1:8765/v1` is eligible. Chat settings never redirect scene data.
+3. The [writer](../server/scene/writer.py) receives one authorized line, the speaker's physical state, local time, address pair, voice, channel, intent and approved phrase groups. The [phrasing rules](../server/scene/phrasing.py) select compatible groups for the current cue. The writer never sees the entire command, another person's observations, or a pending message. Silent decisions and gestures make no model calls.
+4. The backend buffers the full response and validates it against the selected intent and the original observed words. A completed draft outside the allowed wording is discarded. A separately validated local phrase preserves the same contextual constraints, with `writer.source = approved_line` and a visible notice. A valid model draft uses `local_model`. An outage or budget limit records a technical failure without speech. The limit per command is four generation calls with 96 output tokens and a ten-second timeout each. Only the owner model at `127.0.0.1:8765/v1` is eligible. Chat settings never redirect scene data.
 5. The owner can inspect choices, timing, decisions and the actual writer packet in **Phản ứng**. **Góc nhìn** shows what a resident perceived. When Vy has put the phone away, a new message gives her only an alert. Taking out the phone reveals its contents.
 
 ## Data and recovery

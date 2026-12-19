@@ -8,6 +8,7 @@ These instructions apply to the whole repository. Preserve the decisions below a
 - The participant controls one resident's intentions. Never invent that resident's motives, feelings, replies or consent. Treat affection, trust, attraction and friction separately. A score, silence or prior closeness cannot authorize intimacy. Respect present boundaries and withdrawal.
 - Write project files, documentation, comments, technical prompts, identifiers, enum values and JSON keys in English. Use short English kebab-case document and fixture names, snake_case data fields and stable IDs. Keep names in display data. Never transliterate Vietnamese phrases into code or filenames.
 - Keep the user interface, resident voices, dialogue examples and language fixtures in natural Vietnamese with diacritics. Preserve participant wording. Use context-appropriate pronouns, omissions and regional speech. Avoid canned gestures, mind reading and exposition. Use original UI and prose. Reference images describe information needs only.
+- Keep each resident's regional register consistent across a line, including fallback wording. At the rice shop, use coherent Southern Vietnamese for cô Sáu, Huy and Mai. Avoid pairing “Thế” with “hông” in cô Sáu's voice. Preserve quoted speech and participant input. A different setting can have different voices.
 
 ## World authority and knowledge
 
