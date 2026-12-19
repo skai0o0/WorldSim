@@ -12,6 +12,7 @@ from ..config import LOCAL
 from ..inference import StreamError
 from ..memory import terms
 from ..store import run
+from . import space
 from .relationships import relationship
 
 SYSTEM = """Write ONE short live line as the named resident in natural Vietnamese.
@@ -28,6 +29,8 @@ Respect the channel, audience, current work, boundaries and the privacy of other
 Only a private relationship record can establish dating. Never infer mutual attraction, accept
 an invitation or give permission for physical contact in free dialogue. These require separate actions.
 Only the listed public places exist. Do not add shops, landmarks, products, appointments or prices.
+The visible table is local to your own area. Do not assume another area has the same items.
+Treat the current visible table as authoritative over older reports or claims about objects.
 If unsure where to find something say you don't know or suggest checking a known place.
 The listener may be elsewhere during a message. Do not assume they are with you or doing what you are doing.
 Do not turn a reported action into a witnessed fact. Answer just what was asked.
@@ -72,7 +75,8 @@ def recall(conn, sid, world, choice):
         WHERE session_id=:sid AND viewer=:speaker
         AND audience @> CAST(:audience AS text[])
         AND event->>'kind' IN ('room','whisper','message','read','gesture','movement','offer','decline','meal',
-                               'call','phone_side','speaker_voice')
+                               'call','phone_side','speaker_voice','pick_item','put_item','take','take_empty',
+                               'take_drink','put','drink','pour','refill')
         AND (NOT :public OR event->>'kind' NOT IN ('whisper','message','read','call'))
         ORDER BY revision DESC,ordinal DESC LIMIT 100""",
             sid=sid,
@@ -230,6 +234,7 @@ def build_packet(world, choice, memories, decision, chosen):
         "setting": world.spec.setting,
         "local_time": world.clock.isoformat(),
         "place": world.sites[here].name if here else None,
+        "visible_table": space.visible(world, speaker),
         "public_places": [site.name for site in world.package.places],
         "shift": {
             "from_minute": world.shifts[speaker].start,
@@ -268,6 +273,52 @@ def build_packet(world, choice, memories, decision, chosen):
         "intent": "open" if choice["initiative"] else "respond_or_decline",
         "numbered_report": None,
         "heard": "" if decision.move == "decline" else choice["text"],
+    }
+
+
+def water_question(world, choice):
+    """Only local questions about the current table support a direct count."""
+    if choice["channel"] not in ("room", "whisper") or not choice["addressed"]:
+        return None
+    words = terms(choice["text"]).strip()
+    if not re.fullmatch(
+        r"(?:[\w ]{1,32} ơi )?(?:trên bàn(?: này)? |ở đây )?"
+        r"(?:(?:còn|có) (?:mấy |bao nhiêu |cái )?(?:ly|cốc) nước(?: nào)?"
+        r"|(?:còn|có) nước(?: uống)?)(?: trên bàn)?(?: nữa)?"
+        r"(?: không| hông| hổng| vậy| thế| không vậy| hông vậy)?(?: ạ| anh| chị| cô| em)?",
+        words,
+    ) or not (
+        "?" in choice["text"]
+        or re.search(r"\b(?:không|hông|hổng|mấy|bao nhiêu)\b", words)
+    ):
+        return None
+    table = space.table(world, choice["speaker"])
+    return {"full": table.water, "refills": table.refills, "empty": table.empty}
+
+
+def water_packet(packet, facts):
+    count = facts["full"]
+    if count:
+        lines = [
+            f"Trên bàn còn {count} ly nước.",
+            f"Còn {count} ly nước trên bàn đó.",
+            f"Còn {count} ly nước nè.",
+        ]
+    elif facts["refills"]:
+        lines = [
+            "Trên bàn hết ly nước rồi, trong bình vẫn còn.",
+            "Chưa có ly nào rót sẵn. Trong bình còn nước.",
+        ]
+    else:
+        lines = ["Trên bàn hết nước rồi.", "Không còn ly nước nào trên bàn hết."]
+    return {
+        **{
+            k: packet[k]
+            for k in ("resident", "listener", "voice", "address", "channel", "heard")
+        },
+        "task": "table_check",
+        "visible_listener": {"hands": packet["visible_listener"]["hands"]},
+        "alternatives": lines,
     }
 
 
@@ -390,7 +441,7 @@ def personal_packet(world, speaker, listener, intent):
 
 def validate(raw, packet):
     line = raw.strip().strip('“”"').strip()
-    if packet.get("task") == "shift_time" and line == "SILENCE":
+    if packet.get("task") in ("shift_time", "table_check") and line == "SILENCE":
         return ""
     if "alternatives" in packet and line not in packet["alternatives"]:
         return None

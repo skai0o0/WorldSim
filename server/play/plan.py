@@ -96,10 +96,15 @@ def action(source, package):
     if re.fullmatch(PHONE, value) and value:
         return {"kind": "phone"}
     if m := re.fullmatch(
-        r"(?:đi bộ|đi|qua|sang|tới|đến|về|ra|vào)(?: tới| đến| sang| qua| chỗ)? (.+)",
+        r"(?:đi bộ|đi|bước|qua|sang|tới|đến|về|ra|vào)(?: tới| đến| sang| qua| chỗ| vào| ra)? (.+)",
         value,
     ):
-        return {"kind": "walk", "place": lookup(package.places, m[1])}
+        place = lookup(package.places, m[1])
+        if not place and any(
+            normalize(z.name) == m[1] for site in package.places for z in site.zones
+        ):
+            return {"kind": "move_zone", "destination": m[1]}
+        return {"kind": "walk", "place": place}
     if m := re.fullmatch(
         r"(?:chờ|đợi) (\d{1,4}) phút[, ]+nếu (.+?) (?:rời đi|đi khỏi đây|ra về) thì dừng(?: lại)?",
         value,
@@ -128,8 +133,16 @@ def action(source, package):
             r"(?:cầm|lấy|nhấc) (?:cái )?(?:ly|cốc) nước(?: trên bàn)?(?: lên)?(?: rồi| và)? uống",
         ),
         ("take", r"(?:cầm|lấy|nhấc) (?:cái )?(?:ly|cốc) nước(?: trên bàn)?(?: lên)?"),
+        (
+            "take_empty",
+            r"(?:cầm|lấy|nhấc) (?:cái )?(?:ly|cốc) (?:rỗng|không)(?: trên bàn)?(?: lên)?",
+        ),
+        ("pour", r"(?:rót|châm)(?: thêm)? nước(?: từ bình)?(?: vào (?:ly|cốc))?"),
         ("drink", r"uống(?: một ngụm| ly)? nước"),
-        ("put", r"(?:đặt|để) (?:ly|cốc)(?: nước)? (?:xuống|lên bàn|lại)"),
+        (
+            "put",
+            r"(?:đặt|để) (?:ly|cốc)(?: nước| rỗng)? (?:xuống|lên bàn|lại|xuống bàn)",
+        ),
         ("eat", r"(?:mua |ăn |mua và ăn )(?:một phần |một suất )?cơm|ăn trưa"),
         ("look", r"(?:nhìn|ngó|quan sát)(?: xung)? quanh"),
         ("work", r"(?:làm việc|làm)(?: tới| đến)? hết ca"),
@@ -138,6 +151,15 @@ def action(source, package):
     ):
         if re.fullmatch(pattern, value):
             return {"kind": kind}
+    for kind, pattern in (
+        ("examine", r"(?:xem kỹ|xem|quan sát) (.+)"),
+        ("pick_item", r"(?:nhấc|cầm|lấy) (.+?)(?: trên bàn)?(?: lên)?"),
+        ("put_item", r"(?:đặt|để) (.+?) (?:xuống|lên bàn|lại|xuống bàn)"),
+    ):
+        if (m := re.fullmatch(pattern, value)) and any(
+            site.zones for site in package.places
+        ):
+            return {"kind": kind, "item": m[1]}
     return {"kind": "unknown"}
 
 

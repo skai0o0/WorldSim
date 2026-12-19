@@ -116,6 +116,12 @@ At the end of a visit either autonomous resident may initiate. Defaults require 
 
 These mechanisms run on the playable branch. The versioned neighborhood preview keeps its existing schedule and replay semantics.
 
+### Indoor reach in resident play
+
+Each optional place layout is an undirected graph. The first zone is the public entrance. The compiler validates identity, reachability, references, station uniqueness and display-name ambiguity. Access filters the graph before path search. The participant's current zone overrides the default entrance after a move. An autonomous resident's assigned station applies only if reachable under that resident's own access. See [rooms and objects](play.md#rooms-and-objects).
+
+Only the current table and the speaker's own surroundings can enter a local model packet. Authored descriptions are inspection data. Picking up a portable item gives its stable ID a mutable location in the save. The original world definition stays intact. For each successful glass action, full and empty glasses on all tables plus the held glass conserve the starting glass count. Drinking consumes one serving. Pouring transfers one serving from the current pitcher. The service checks supplies and authorization, records evidence per recipient and commits the resulting snapshot at one revision.
+
 ### Affection and intimacy
 
 In playable saves [courtship](../server/play/courtship.py) keeps a private directional interest separate from a shared dating status. Only adult non-family pairs qualify. A creator can supply a starting attraction and allow initiative, allow consideration only when invited or disallow dating. Each resident evaluates their own state, schedule, interest, familiarity and recent experiences. The first person may ask despite the other person's undisclosed lack of interest. A shared status requires both decisions. Offers expire. A refusal or breakup suppresses further automatic approaches. Only the person who drew the boundary can reopen the topic with a new explicit proposal. After an unanswered offer, a participant may raise the topic themselves.

@@ -59,9 +59,13 @@ export function placeInUse(d: Package, id: string) {
 export function personInUse(d: Package, id: string) {
   const { exchange: x, report: r, prior_message: m } = d
   return (
+    d.places.some((p) =>
+      p.zones?.some((z) => z.allowed?.includes(id) || z.stations?.includes(id)),
+    ) ||
     [x?.worker, x?.cover, x?.manager, r?.speaker, r?.listener, m?.author, m?.recipient].includes(
       id,
-    ) || d.bonds.some((b) => b.actor === id || b.target === id)
+    ) ||
+    d.bonds.some((b) => b.actor === id || b.target === id)
   )
 }
 
@@ -77,6 +81,13 @@ export function downloadJson(filename: string, data: unknown) {
 }
 
 const messages: Record<string, string> = {
+  entry_access: 'Lối vào đầu tiên phải mở cho mọi người.',
+  invalid_zone: 'Đặt tên riêng cho từng khu. Tránh trùng tên địa điểm, dấu sao và dấu ngoặc kép.',
+  disconnected_zones: 'Mỗi khu phải có đường nối về lối vào. Kiểm tra các lối đi hai chiều.',
+  invalid_link: 'Kiểm tra lối đi bị lặp, nối vào chính nó hoặc nối tới khu không có thật.',
+  invalid_station: 'Mỗi người chỉ có một vị trí thường ở trong mỗi địa điểm.',
+  invalid_furnishing:
+    'Đặt tên riêng cho từng đồ vật. Ly, bình nước và điện thoại đã có sẵn quy tắc riêng.',
   stale_revision: 'Nhánh gốc vừa thay đổi. Tải lại để xem phiên bản mới.',
   conflicting_board_rules: 'Hai luật bảng ca có cùng mức ưu tiên ở một nơi.',
   invalid_commute: 'Nơi ở và nơi làm phải khác nhau và có trong danh sách.',
@@ -105,6 +116,11 @@ const messages: Record<string, string> = {
 }
 
 const fields: Record<string, string> = {
+  zones: 'Khu',
+  objects: 'Đồ vật',
+  description: 'Mô tả',
+  refills: 'Lượng nước trong bình',
+  water: 'Ly nước',
   people: 'Cư dân',
   places: 'Địa điểm',
   bonds: 'Quan hệ',

@@ -4,7 +4,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field
 
-from ..life.package import Key, Package, Record
+from ..life.package import Furnishing, Key, Package, Record
 
 
 class PlayMemory(Record):
@@ -149,6 +149,7 @@ class PlayEvent(BaseModel):
     source: str
     target: str | None = None
     place: str | None = None
+    zone: str | None = None
     text: str
 
 
@@ -158,6 +159,7 @@ class PlayerCard(BaseModel):
     age: int
     job: str
     place: str | None
+    zone: str | None
     destination: str | None
     activity: str
     posture: str
@@ -177,6 +179,14 @@ class PlayerCard(BaseModel):
     until: int | None
 
 
+class TableView(BaseModel):
+    water: int
+    empty: int
+    refills: int
+    objects: list[Furnishing]
+    held: Furnishing | None
+
+
 class PlayView(PlaySave):
     clock: datetime
     elapsed: int
@@ -185,6 +195,8 @@ class PlayView(PlaySave):
     residents: list[PlayerCard]
     meals: dict[str, int]
     water: dict[str, int]
+    table: TableView | None
+    paths: dict[str, list[str]]
     glass: Literal["full", "empty"] | None
     feed: list[PlayEvent]
     command_id: UUID | None

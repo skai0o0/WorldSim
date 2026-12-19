@@ -1185,6 +1185,23 @@ export interface components {
              */
             cooldown_days: number;
         };
+        /** Furnishing */
+        Furnishing: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            /**
+             * Portable
+             * @default false
+             */
+            portable: boolean;
+        };
         /** GateDelay */
         GateDelay: {
             /** Site */
@@ -1453,6 +1470,8 @@ export interface components {
             meals: number;
             /** Walk */
             walk: number;
+            /** Zones */
+            zones?: components["schemas"]["Zone"][];
         };
         /** PlayCommand */
         PlayCommand: {
@@ -1486,6 +1505,8 @@ export interface components {
             target?: string | null;
             /** Place */
             place?: string | null;
+            /** Zone */
+            zone?: string | null;
             /** Text */
             text: string;
         };
@@ -1618,6 +1639,11 @@ export interface components {
             water: {
                 [key: string]: number;
             };
+            table: components["schemas"]["TableView"] | null;
+            /** Paths */
+            paths: {
+                [key: string]: string[];
+            };
             /** Glass */
             glass: ("full" | "empty") | null;
             /** Feed */
@@ -1673,6 +1699,8 @@ export interface components {
             job: string;
             /** Place */
             place: string | null;
+            /** Zone */
+            zone: string | null;
             /** Destination */
             destination: string | null;
             /** Activity */
@@ -2284,6 +2312,18 @@ export interface components {
             /** Stop If Seen */
             stop_if_seen?: ("resident_01" | "resident_02" | "resident_03" | "customer_01" | "resident_12" | "resident_15") | null;
         };
+        /** TableView */
+        TableView: {
+            /** Water */
+            water: number;
+            /** Empty */
+            empty: number;
+            /** Refills */
+            refills: number;
+            /** Objects */
+            objects: components["schemas"]["Furnishing"][];
+            held: components["schemas"]["Furnishing"] | null;
+        };
         /** Temperament */
         Temperament: {
             /**
@@ -2476,6 +2516,37 @@ export interface components {
             runs: components["schemas"]["Run"][];
             /** State Hash */
             state_hash: string;
+        };
+        /** Zone */
+        Zone: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Links */
+            links?: string[];
+            /**
+             * Access
+             * @default public
+             * @enum {string}
+             */
+            access: "public" | "staff" | "home" | "listed" | "closed";
+            /** Allowed */
+            allowed?: string[];
+            /** Stations */
+            stations?: string[];
+            /**
+             * Water
+             * @default 0
+             */
+            water: number;
+            /**
+             * Refills
+             * @default 0
+             */
+            refills: number;
+            /** Objects */
+            objects?: components["schemas"]["Furnishing"][];
         };
     };
     responses: never;

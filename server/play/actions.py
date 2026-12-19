@@ -1,7 +1,7 @@
 """Effects, evidence and eligible speakers for one ordered step."""
 
 from ..scene.planner import normalize
-from . import courtship, phone, relationships
+from . import courtship, phone, relationships, space
 from .clock import World
 from .development import experience, traits
 
@@ -80,7 +80,7 @@ def meal(world, target):
         customer.update(activity="rest")
 
 
-def walk(world, place):
+def walk(world, place, trace):
     here = world.me["place"] or world.me["destination"]
     if not place:
         raise Halt("place")
@@ -89,6 +89,9 @@ def walk(world, place):
     duration = world.sites[here].walk + world.sites[place].walk if here != place else 0
     if duration and world.me["energy"] < 4:
         raise Halt("tired")
+    if failure := space.exit_site(world, trace):
+        raise Halt(failure)
+    world.state.pop("zone", None)
     if duration:
         world.state.pop("posture", None)
         world.state.pop("facing", None)
@@ -199,34 +202,13 @@ def bid(world, target, channel, text, trace, *, initiative=False):
     }
 
 
-def water(world, kind, raw):
-    site = world.me["place"]
-    held = world.state["glass"]
-    supply = world.state["water"]
-    if kind in ("take", "take_drink"):
-        if held:
-            raise Halt("hands")
-        if not supply.get(site):
-            raise Halt("no_water")
-        supply[site] -= 1
-        world.state["glass"] = "full"
-    if kind in ("drink", "take_drink"):
-        if world.state["glass"] != "full":
-            raise Halt("empty")
-        world.state["glass"] = "empty"
-    if kind == "put":
-        if not held:
-            raise Halt("no_glass")
-        if held == "full":
-            supply[site] = supply.get(site, 0) + 1
-        world.state["glass"] = None
-    world.emit(kind, world.actor, raw)
-
-
 def apply(world: World, step, trace):
     kind, target, raw = step["kind"], step.get("target"), step["raw"]
     actor, me = world.actor, world.me
     present = world.present(me["place"])
+    if me["place"] in world.zones:
+        trace["zone"] = space.zone(world, actor)
+        trace["present"] = present
     response, pause = None, None
     if (
         not me["place"]
@@ -243,7 +225,12 @@ def apply(world: World, step, trace):
         )
     ):
         raise Halt("outside")
-    if world.state["glass"] and kind in ("work", "eat", "sleep", "walk"):
+    if (world.state["glass"] or space.held(world)) and kind in (
+        "work",
+        "eat",
+        "sleep",
+        "walk",
+    ):
         raise Halt("hands")
     if kind == "interpretation_failed":
         raise Halt(kind)
@@ -256,6 +243,9 @@ def apply(world: World, step, trace):
         target = hand["target"]
     if hand and kind in (
         "walk",
+        "move_zone",
+        "pick_item",
+        "take_empty",
         "sleep",
         "work",
         "take",
@@ -344,8 +334,19 @@ def apply(world: World, step, trace):
             trace["decision"] = "stopped_contact"
         else:
             response = bid(world, target, kind, raw, trace)
-    elif kind in ("take", "take_drink", "drink", "put"):
-        water(world, kind, raw)
+    elif kind in (
+        "take",
+        "take_drink",
+        "take_empty",
+        "drink",
+        "put",
+        "pour",
+        "pick_item",
+        "put_item",
+        "examine",
+    ):
+        if failure := space.handle(world, step, trace):
+            raise Halt(failure)
     elif kind in ("phone", "gesture", "thought"):
         if kind == "gesture":
             value = normalize(raw)
@@ -356,14 +357,20 @@ def apply(world: World, step, trace):
         world.emit(kind, actor, raw, audience=[actor] if kind == "thought" else present)
     elif kind == "look":
         names = [world.people[i].name for i in present if i != actor]
+        people = (
+            ("Có " + ", ".join(names) + " ở đây.") if names else "Không thấy ai ở gần."
+        )
         world.emit(
             kind,
             actor,
-            ("Có " + ", ".join(names) + " ở đây.") if names else "Không thấy ai ở gần.",
+            people + " " + space.describe(world, actor),
             audience=[actor],
         )
+    elif kind == "move_zone":
+        if failure := space.crossing(world, step["destination"], trace):
+            raise Halt(failure)
     elif kind == "walk":
-        pause = walk(world, step["place"])
+        pause = walk(world, step["place"], trace)
     elif kind == "work":
         work(world)
     elif kind in (

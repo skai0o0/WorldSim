@@ -21,6 +21,7 @@ import { at, money, activity } from './lifeText'
 import { Growth, Network, SocialTrace } from './Relationships'
 import { useFeed } from './useFeed'
 import { PersonalActions } from './Courtship'
+import { area, LocationBar, ObjectActions, SpaceTrace } from './PlaySpaces'
 import type { components } from './schema'
 
 type Schema = components['schemas']
@@ -70,7 +71,15 @@ const reasons: Record<string, string> = {
   outside: 'Bạn đang ở ngoài cửa. Có thể chờ, nhắn tin hoặc chọn nơi đến.',
   condition: 'Đã thấy người được nhắc tới rời đi nên dừng chờ.',
   no_water: 'Trên bàn không có sẵn ly nước.',
-  hands: 'Cần đặt ly xuống trước.',
+  hands: 'Cần đặt vật đang cầm xuống trước.',
+  zone_restricted: 'Không có lối đi được phép vào khu này.',
+  unknown_zone: 'Không tìm thấy khu này tại đây.',
+  object_missing: 'Không thấy món đó trên bàn ở đây.',
+  fixed_object: 'Món này chỉ để xem, không thể cầm lên.',
+  no_empty: 'Không có ly rỗng ở đây.',
+  no_pitcher: 'Không còn nước trong bình tại đây.',
+  need_empty: 'Cần cầm một ly rỗng trước khi rót.',
+  not_held: 'Bạn không cầm món đó.',
   empty: 'Bạn cần cầm một ly còn nước.',
   no_glass: 'Bạn không cầm ly nào.',
   local_unavailable: 'Không kết nối được model tại máy. Chưa có lời đáp.',
@@ -82,6 +91,7 @@ const reasons: Record<string, string> = {
   interrupted: 'Lượt bị gián đoạn. Những bước đã lưu vẫn còn.',
 }
 const moves: Record<string, string> = {
+  refill: 'Rót nước',
   reply: 'Trả lời',
   quiet: 'Im lặng',
   decline: 'Từ chối',
@@ -122,6 +132,12 @@ const channels: Record<string, string> = {
   read: 'Tin đã đọc',
 }
 const stepNames: Record<string, string> = {
+  move_zone: 'Chuyển khu',
+  take_empty: 'Cầm ly rỗng',
+  pour: 'Rót nước',
+  pick_item: 'Cầm đồ vật',
+  put_item: 'Đặt đồ vật xuống',
+  examine: 'Xem kỹ',
   dial: 'Gọi điện',
   discard_unsaid: 'Bỏ câu chưa nói',
   hang_up: 'Cúp máy',
@@ -209,6 +225,11 @@ function Log({ v, events, actor }: { v: View; events: Event[]; actor: string }) 
                   'time',
                   'enter',
                   'look',
+                  'examine',
+                  'pick_item',
+                  'put_item',
+                  'take_empty',
+                  'pour',
                   'pay',
                   'wait',
                   'rest',
@@ -291,14 +312,17 @@ function Inspector({
                   : ''}
                 {stamp(Number(t.at))}
               </b>
+              <SpaceTrace v={v} step={t} />
               {t.speaker ? (
                 <p>
                   {who(v, t.speaker)} ·{' '}
                   {t.decision === 'silence'
                     ? 'Im lặng'
-                    : t.decision === 'failure'
-                      ? 'Lỗi sinh lời'
-                      : 'Phản hồi'}{' '}
+                    : t.decision === 'action'
+                      ? 'Rót nước vào ly trên bàn'
+                      : t.decision === 'failure'
+                        ? 'Lỗi sinh lời'
+                        : 'Phản hồi'}{' '}
                   · {String(t.memories)} ký ức
                 </p>
               ) : null}
@@ -306,6 +330,14 @@ function Inspector({
                 <p>
                   {t.channel === 'call' ? 'Có thể nghe lời đáp' : 'Người trong cuộc'} ·{' '}
                   {t.audience.map((a) => who(v, a)).join(', ')}
+                </p>
+              )}
+              {Array.isArray((t.surface as { witnesses?: string[] } | undefined)?.witnesses) && (
+                <p>
+                  Thấy hành động ·{' '}
+                  {(t.surface as { witnesses: string[] }).witnesses
+                    .map((id) => who(v, id))
+                    .join(', ')}
                 </p>
               )}
               {Array.isArray(t.hearing) &&
@@ -339,6 +371,7 @@ function Inspector({
                     <p>
                       {moves[a.move] ?? 'Chưa quyết định'} · {a.eligible} ký ức có thể dùng
                     </p>
+                    {a.resolution === 'table' && <p>Đã kiểm tra ly và bình nước ngay tại bàn.</p>}
                     {a.resolution === 'unverified' && (
                       <p>Chưa có bằng chứng để xác nhận chuyện cũ.</p>
                     )}
@@ -443,6 +476,7 @@ function Inspector({
               </p>
               <small>
                 {r.destination ? 'Đang tới ' + where(v, r.destination) : where(v, r.place)} ·{' '}
+                {r.zone && area(v, r.place, r.zone) + ' · '}
                 {r.condition}
               </small>
               <div className="play-stats">
@@ -553,7 +587,12 @@ export default function PlaySession({ id, example }: { id: string; example?: str
   const me = v.residents.find((p) => p.id === v.actor)!
   const here = v.package.places.find((p) => p.id === (me.place ?? me.destination))!
   const nearby = v.residents.filter(
-    (p) => me.place && p.id !== me.id && p.place === here.id && p.activity !== 'sleep',
+    (p) =>
+      me.place &&
+      p.id !== me.id &&
+      p.place === here.id &&
+      p.zone === me.zone &&
+      p.activity !== 'sleep',
   )
   const line = v.phone_call
   const contacts =
@@ -603,10 +642,10 @@ export default function PlaySession({ id, example }: { id: string; example?: str
         setText('')
         focus()
       }
+      const nextMe = next.residents.find((r) => r.id === next.actor)!
       if (
-        !next.residents.find(
-          (r) =>
-            r.id === target && r.place === next.residents.find((a) => a.id === next.actor)?.place,
+        !next.residents.some(
+          (r) => r.id === target && r.place === nextMe.place && r.zone === nextMe.zone,
         ) &&
         channel !== 'message' &&
         channel !== 'call'
@@ -678,16 +717,25 @@ export default function PlaySession({ id, example }: { id: string; example?: str
                 ) : (
                   <>
                     <PersonSimpleWalk />
-                    {here.walk + p.walk} phút
+                    {here.walk +
+                      p.walk +
+                      (me.zone && here.zones?.length
+                        ? (v.paths[here.zones[0].id]?.length ?? 0)
+                        : 0)}{' '}
+                    phút
                   </>
                 )}{' '}
                 · {v.meals[p.id]} phần ăn
-                {v.water[p.id] ? ' · ' + v.water[p.id] + ' ly nước' : ''}
+                {p.zones?.length
+                  ? ' · ' + p.zones.length + ' khu'
+                  : v.water[p.id]
+                    ? ' · ' + v.water[p.id] + ' ly nước'
+                    : ''}
               </small>
               <span>
                 {v.residents
                   .filter((r) => r.place === p.id)
-                  .map((r) => r.name)
+                  .map((r) => (r.zone ? r.name + ' (' + area(v, r.place, r.zone) + ')' : r.name))
                   .join(', ') || 'Vắng người'}
               </span>
             </button>
@@ -729,6 +777,7 @@ export default function PlaySession({ id, example }: { id: string; example?: str
               <UsersThree size={21} />
             </button>
           </div>
+          <LocationBar key={here.id} v={v} site={here} locked={locked} send={send} />
           <div className="play-scroll" ref={log} role="log">
             <Log v={v} events={v.feed} actor={me.id} />
             {revision === 0 && (
@@ -1004,17 +1053,10 @@ export default function PlaySession({ id, example }: { id: string; example?: str
                     </button>
                   </div>
                   <div>
-                    <button onClick={() => void send('*Tôi nhìn quanh*')}>Nhìn quanh</button>
-                    {!v.glass && (
-                      <button onClick={() => void send('*Tôi cầm ly nước trên bàn lên*')}>
-                        Cầm ly nước
-                      </button>
-                    )}
-                    {v.glass === 'full' && (
-                      <button onClick={() => void send('*Tôi uống nước*')}>Uống nước</button>
-                    )}
-                    {v.glass && (
-                      <button onClick={() => void send('*Tôi đặt ly xuống*')}>Đặt ly xuống</button>
+                    {me.zone ? (
+                      <small>Mở mục Trên bàn để dùng đồ vật ở đây.</small>
+                    ) : (
+                      <ObjectActions v={v} send={send} />
                     )}
                     {recipient && channel === 'message' && (
                       <button

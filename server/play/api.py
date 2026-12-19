@@ -8,7 +8,7 @@ from sqlalchemy import text
 
 from ..sessions import require
 from ..store import one, run
-from . import phone
+from . import phone, space
 from .actions import Halt, apply
 from .clock import World, fresh
 from .cognition import choose, evaluate, prepare
@@ -23,6 +23,8 @@ from .dialogue import (
     shift_packet,
     shift_question,
     supporting,
+    water_packet,
+    water_question,
     write,
 )
 from .interpret import interpret
@@ -115,7 +117,9 @@ def view(conn, user, sid):
         private_circle=spec.private_circle,
         residents=list(world.cards()),
         meals=world.state["meals"],
-        water=world.state["water"],
+        water=space.supply(world),
+        paths=space.paths(world),
+        table=space.table(world, world.actor),
         glass=world.state["glass"],
         feed=observations(conn, sid, spec.actor),
         command_id=last["id"] if last else None,
@@ -177,6 +181,17 @@ def react(engine, user, sid, rev, world, choice, trace, settings, generator):
             memories = recall(conn, sid, world, choice)
         packet = prepare(world, choice, memories)
         schedule = shift_question(world, choice)
+        water = water_question(world, choice)
+        if space.requested(choice):
+            table = space.table(world, choice["speaker"])
+            water = {
+                "full": table.water,
+                "empty": table.empty,
+                "refills": table.refills,
+            }
+            packet["can_refill"] = space.can_refill(world, choice)
+        if water:
+            packet["table_now"] = water
         if schedule:
             packet["today_shift"] = schedule
         packet["numbered_report"] = numbered_report(
@@ -244,6 +259,15 @@ def react(engine, user, sid, rev, world, choice, trace, settings, generator):
             else None,
         )
         trace["memories"] = len(evidence)
+        if decision.move == "refill":
+            trace["checks"].extend(["reach", "vessel", "supply"])
+            if not space.refill(world, choice, trace):
+                trace["decision"] = "failure"
+                return "decision_invalid"
+            entry["recalled"] = None
+            trace["memories"] = 0
+            trace["decision"] = "action"
+            return None
         if decision.move == "quiet":
             trace["decision"] = "silence"
             if not choice["alternate"]:
@@ -260,10 +284,14 @@ def react(engine, user, sid, rev, world, choice, trace, settings, generator):
             if session(conn, user, sid)["revision"] != rev:
                 raise HTTPException(409, "stale_revision")
         writing = build_packet(world, choice, evidence, decision, chosen)
-        if schedule and decision.move == "reply":
-            writing = shift_packet(writing, schedule)
-            trace["checks"].append("schedule")
-            entry["resolution"] = "schedule"
+        if (schedule or water) and decision.move == "reply":
+            writing = (
+                shift_packet(writing, schedule)
+                if schedule
+                else water_packet(writing, water)
+            )
+            entry["resolution"] = "schedule" if schedule else "table"
+            trace["checks"].append(entry["resolution"])
             entry["recalled"] = None
             trace["memories"] = 0
         if decision.move == "decline" or entry.get("resolution") == "unverified":
@@ -461,6 +489,7 @@ def play_router(engine, owner, settings, generator):
             )
             or any(sum(m.owner == i for m in spec.memories) > 12 for i in people)
             or spec.water.keys() - {s.id for s in spec.package.places}
+            or any(s.zones and spec.water.get(s.id, 0) for s in spec.package.places)
             or any(
                 len(v) > 400
                 for v in [

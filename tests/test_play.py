@@ -133,7 +133,7 @@ async def local(monkeypatch):
         calls.append(packet)
         if packet["channel"] == "call" and calls.voice_lines:
             return calls.voice_lines.pop(0)
-        if packet.get("task") == "shift_time":
+        if packet.get("task") in ("shift_time", "table_check"):
             return packet["alternatives"][0]
         if "thu hồi phiên" in packet["heard"]:
             engine = create_engine(url)
@@ -424,6 +424,232 @@ async def test_changed_shift_and_day_off_are_not_template_times(local):
         assert v["feed"][-1]["text"] == (
             "Hôm nay chị không có ca." if day_off else "Chị vô ca lúc 1 giờ 15 trưa."
         )
+
+
+def interior(minute=725, actor=VY):
+    from server.life.package import Furnishing, Zone
+
+    spec = setup(minute=minute, actor=actor)
+    spec.package.places[0].zones = [
+        Zone(id="door", name="Cửa quán", links=["store", "aisle"]),
+        Zone(
+            id="store",
+            name="Kho riêng",
+            access="listed",
+            allowed=[MAI],
+            links=["window"],
+            water=3,
+            stations=[MAI],
+            objects=[
+                Furnishing(
+                    id="case",
+                    name="Hộp thư",
+                    description="Lịch gặp riêng chiều thứ bảy.",
+                )
+            ],
+        ),
+        Zone(id="aisle", name="Lối giữa", links=["window"]),
+        Zone(
+            id="window",
+            name="Bàn sát cửa",
+            water=1,
+            refills=1,
+            stations=[HUY],
+            objects=[
+                Furnishing(
+                    id="menu",
+                    name="Thực đơn",
+                    description="Có món canh chua.",
+                    portable=True,
+                ),
+                Furnishing(id="lamp", name="Đèn bàn"),
+            ],
+        ),
+    ]
+    return spec
+
+
+GO_WINDOW = "*Tôi qua Bàn sát cửa.*"
+GO_BACK = "*Tôi về Cửa quán.*"
+DRINK = "*Tôi cầm ly nước trên bàn lên uống.*"
+
+
+async def test_site_graph_controls_presence_paths_and_voice(local):
+    client, calls = local
+    v = await begin(client, interior())
+    assert v["table"]["water"] == 0 and v["water"]["rice_shop"] == 4
+    assert v["paths"] == {"door": [], "aisle": ["aisle"], "window": ["aisle", "window"]}
+    assert [p["zone"] for p in v["residents"][:3]] == ["store", "door", "window"]
+    v = await submit(client, v, DRINK)
+    assert v["reason"] == "no_water" and not v["glass"]
+    v = await submit(client, v, '*Tôi vào Kho riêng.* "Câu chưa nói."')
+    assert v["reason"] == "zone_restricted" and not v["revision"] and not calls
+    v = await submit(client, v, '"Anh Huy ơi, em đứng đây."')
+    assert v["reason"] == "out_of_range" and not calls
+    v = await submit(client, v, GO_WINDOW + ' "Anh Huy ơi, em đứng đây."')
+    assert v["trace"][0]["route"]["zones"] == ["door", "aisle", "window"]
+    assert v["elapsed"] == 728 and v["residents"][1]["zone"] == "window"
+    assert calls[-1]["audience"] == ["Vy"]
+    assert calls[-1]["visible_table"]["water_glasses"] == 1
+    assert calls[-1]["visible_table"]["zone"] == "Bàn sát cửa"
+    assert "Hộp thư" not in str(calls[-1]) and "Kho riêng" not in str(calls[-1])
+    assert all("em đứng đây" not in e["text"] for e in await heard_by(client, v, MAI))
+    v = await submit(client, v, DIAL + ' "Chị nghe rõ hông?"')
+    assert calls[-1]["visible_table"]["zone"] == "Kho riêng"
+    assert not calls[-1]["visible_listener"]
+    assert HUY not in v["trace"][-1]["hearing"][-1]["nearby"]
+    v = await submit(client, v, SPEAKER + '"Chị nghe em nói không?"')
+    assert HUY in v["trace"][-1]["hearing"][-1]["playback"]
+    v = await submit(client, v, HANG_UP + "*Tôi đi đến Chợ đầu hẻm.*")
+    assert v["trace"][-1]["route"]["zones"] == ["window", "aisle", "door"]
+    assert v["elapsed"] == 742 and v["residents"][1]["zone"] is None
+    v = await submit(client, v, "*Tôi về Quán cơm.*")
+    assert v["residents"][1]["zone"] == "door" and v["table"]["water"] == 0
+
+
+async def test_table_moves_conserve_real_items_and_control_inspection(local):
+    client, calls = local
+    v = await begin(client, interior())
+    v = await submit(client, v, GO_WINDOW + ' "Anh Huy ơi, trên bàn còn mấy ly nước?"')
+    assert v["trace"][-1]["considered"][0]["resolution"] == "table"
+    assert "1 ly nước" in v["feed"][-1]["text"]
+    v = await submit(client, v, DRINK + " *Tôi đặt ly xuống.*")
+    assert v["table"]["empty"] == 1 and v["table"]["water"] == 0
+    v = await submit(client, v, "*Tôi cầm ly rỗng.* *Tôi rót thêm nước vào ly.*")
+    assert v["glass"] == "full" and v["table"]["empty"] == v["table"]["refills"] == 0
+    v = await submit(client, v, '*Tôi uống nước.* *Tôi rót nước vào ly.* "Chưa nói."')
+    assert (
+        v["reason"] == "no_pitcher"
+        and v["glass"] == "empty"
+        and len(v["remaining"]) == 2
+    )
+    v = await submit(client, v, GO_BACK + "*Tôi đặt ly xuống.*")
+    assert v["table"]["empty"] == 1 and v["water"]["rice_shop"] == 3
+    v = await submit(client, v, GO_WINDOW + "*Tôi cầm đèn bàn lên.*")
+    assert v["reason"] == "fixed_object" and not v["table"]["held"]
+    for wording in ("*Tôi xem thực đơn.*", "*Tôi xem kỹ thực đơn.*"):
+        v = await submit(client, v, wording)
+        assert "canh chua" in v["feed"][-1]["text"]
+    assert "canh chua" not in str(await heard_by(client, v, HUY))
+    v = await submit(client, v, "*Tôi cầm thực đơn lên.*")
+    assert v["table"]["held"]["id"] == "menu" and len(v["table"]["objects"]) == 1
+    v = await submit(client, v, "*Tôi đi đến Chợ đầu hẻm.*")
+    assert v["reason"] == "hands"
+    v = await submit(client, v, GO_BACK + "*Tôi đặt thực đơn lên bàn.*")
+    assert v["table"]["objects"][0]["id"] == "menu"
+    v = await submit(client, v, GO_WINDOW + "*Tôi cầm thực đơn.*")
+    assert v["reason"] == "object_missing" and not v["table"]["held"]
+    v = await submit(client, v, "“Anh Huy ơi, trên bàn còn ly nước nào không?”")
+    assert "hết nước" in v["feed"][-1]["text"]
+    assert calls.decisions[-1]["table_now"] == {"full": 0, "empty": 0, "refills": 0}
+
+
+async def test_departure_condition_only_triggers_in_same_zone(local):
+    client, _ = local
+    wait = "*Tôi chờ 5 phút, nếu anh Huy rời đi thì dừng.*"
+    for near in (False, True):
+        v = await begin(client, interior(minute=896))
+        if near:
+            v = await submit(client, v, GO_WINDOW)
+        v = await submit(client, v, wait)
+        assert v["reason"] == ("condition" if near else None)
+        assert v["elapsed"] == (900 if near else 901)
+        assert (
+            any(e["kind"] == "depart" and e["source"] == HUY for e in v["feed"]) == near
+        )
+
+
+async def test_layout_compilation_rejects_invalid_data_and_enforces_priorities(local):
+    client, _ = local
+    for mutation in (
+        {"id": "door"},
+        {"links": ["ghost"]},
+        {"name": "Cửa quán"},
+        {"stations": ["ghost"]},
+        {"stations": [HUY]},
+    ):
+        request = interior().model_dump(mode="json")
+        request["package"]["places"][0]["zones"][1].update(mutation)
+        assert (await client.post("/api/play", json=request)).status_code == 422
+    for restricted in ("staff", "home", "listed", "closed"):
+        spec = interior()
+        room = spec.package.places[0].zones[1]
+        room.access = restricted
+        room.allowed = [VY, MAI]
+        v = await begin(client, spec)
+        access = restricted in ("listed", "staff")
+        assert ("store" in v["paths"]) == access
+        assert v["residents"][0]["zone"] == ("store" if access else "door")
+        assert v["paths"]["window"] == (
+            ["store", "window"] if access else ["aisle", "window"]
+        )
+    v = await begin(client, interior(actor=MAI))
+    assert v["paths"]["window"] == ["store", "window"]
+
+
+async def test_whispered_request_drives_separate_visible_refill(local):
+    client, calls = local
+    spec = interior()
+    spec.package.places[0].zones[-1].stations.append("resident_04")
+    v = await begin(client, spec)
+    v = await submit(client, v, GO_WINDOW + DRINK + "*Tôi đặt ly xuống.*")
+    prompt = '"Anh Huy ơi, rót giùm em ly nước nha?"'
+    calls.planned.append({"move": "quiet", "reaction": "neutral", "memory": 0})
+    quiet = await submit(client, v, prompt, channel="whisper", target=HUY)
+    assert quiet["table"] == v["table"] and quiet["trace"][0]["decision"] == "silence"
+    calls.planned.append({"move": "refill", "reaction": "neutral", "memory": 0})
+    done = await submit(client, quiet, prompt, channel="whisper", target=HUY)
+    assert calls.decisions[-1]["can_refill"] and not calls
+    assert (
+        done["table"]["water"] == 1
+        and done["table"]["empty"] == done["table"]["refills"] == 0
+    )
+    assert done["glass"] is None and done["trace"][0]["decision"] == "action"
+    assert done["trace"][0]["audience"] == sorted((VY, HUY))
+    assert "resident_04" in done["trace"][0]["surface"]["witnesses"]
+    seen = await heard_by(client, done, "resident_04")
+    assert "giùm em" not in str(seen)
+    assert [(e["source"], e["target"]) for e in seen if e["kind"] == "refill"] == [
+        (HUY, None)
+    ]
+    assert not any(e["kind"] == "refill" for e in await heard_by(client, done, MAI))
+    calls.planned.extend([{"move": "refill", "reaction": "neutral", "memory": 0}] * 2)
+    invalid = await submit(client, done, prompt, channel="whisper", target=HUY)
+    assert not calls.decisions[-1]["can_refill"]
+    assert invalid["reason"] == "decision_invalid" and invalid["table"] == done["table"]
+
+
+async def test_requests_need_reachable_supplies_and_an_explicit_choice(local):
+    from server.play.cognition import request_for
+
+    client, calls = local
+    v = await begin(client, interior())
+    v = await submit(client, v, GO_WINDOW + DRINK)
+    ask = '"Anh Huy ơi, rót nước giùm em với."'
+    v = await submit(client, v, ask)
+    assert not calls.decisions[-1]["can_refill"] and v["glass"] == "empty"
+    assert not v["table"]["empty"]
+    v = await submit(client, v, "*Tôi đặt ly xuống.*")
+    for other in (
+        '"Anh Huy ơi, đừng rót nước giùm em."',
+        '"Anh Huy ơi, bữa trước anh rót nước giùm em."',
+    ):
+        v = await submit(client, v, other)
+        assert "can_refill" not in calls.decisions[-1]
+    v = await submit(client, v, ask, channel="message", target=HUY)
+    assert "can_refill" not in calls.decisions[-1] and v["table"]["empty"] == 1
+    assert (
+        "refill"
+        not in request_for("fixture", calls.decisions[-1]).questions["move"].criteria
+    )
+    calls.planned.append({"move": "decline", "reaction": "neutral", "memory": 0})
+    v = await submit(client, v, ask)
+    assert v["table"]["empty"] == 1 and v["table"]["refills"] == 1
+    assert calls.decisions[-1]["can_refill"]
+    assert (
+        "refill"
+        in request_for("fixture", calls.decisions[-1]).questions["move"].criteria
+    )
 
 
 async def test_own_world_address_claim_and_privacy(local):

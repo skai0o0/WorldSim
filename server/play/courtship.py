@@ -137,7 +137,9 @@ def wants_date(world, actor, other, *, initiate):
 
 def note(world, actor, other, kind, words, *, visible=False):
     audience = (
-        world.present(world.residents[actor]["place"]) if visible else [actor, other]
+        world.present(world.residents[actor]["place"], actor)
+        if visible
+        else [actor, other]
     )
     world.emit(
         "contact" if visible else "personal", actor, words, other, audience=audience
@@ -327,7 +329,7 @@ def hand(world, kind, target):
             return "no_touch"
         cancel_contact(world, a, target)
         return
-    if world.state["glass"]:
+    if world.state["glass"] or world.state.get("held_item"):
         return "hands"
     if kind == "hold_hand" and (
         not current

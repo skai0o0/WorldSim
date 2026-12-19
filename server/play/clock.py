@@ -5,7 +5,7 @@ from datetime import datetime, time, timedelta, timezone
 
 from ..life.engine import Day
 from ..life.state import describe, initial
-from . import courtship, development, phone, relationships
+from . import courtship, development, phone, relationships, space
 from .contracts import PlayerCard, PlayEvent
 
 VISIBLE = {
@@ -37,7 +37,9 @@ def fresh(spec):
     world = World(spec, state)
     world.advance(spec.minute)
     world.me.update(place=spec.place)
-    world.emit("enter", spec.actor, f"Đang ở {world.sites[spec.place].name}.")
+    area = space.label(world, spec.actor)
+    site = world.sites[spec.place].name
+    world.emit("enter", spec.actor, f"Đang ở {site}" + (f" · {area}." if area else "."))
     return world
 
 
@@ -63,6 +65,7 @@ class World(Day):
         if schedule is not None:
             state["day"] -= 1
         super().__init__(package, state)
+        space.initialize(self)
         development.initialize(self)
         courtship.initialize(self)
         self.me = self.residents[self.actor]
@@ -153,11 +156,18 @@ class World(Day):
             if self.actor in ids:
                 ids.remove(self.actor)
 
-    def present(self, place):
+    def same_area(self, a, b):
+        return super().same_area(a, b) and space.zone(self, a) == space.zone(self, b)
+
+    def present(self, place, observer=None):
+        area = space.zone(self, observer or self.actor, place)
         return sorted(
             i
             for i, r in self.residents.items()
-            if place and r["place"] == place and r["activity"] != "sleep"
+            if place
+            and r["place"] == place
+            and r["activity"] != "sleep"
+            and space.zone(self, i) == area
         )
 
     def emit(self, kind, source, text, target=None, *, audience=None, place=None):
@@ -183,13 +193,14 @@ class World(Day):
         if not remote:
             place = place or self.residents[source]["place"]
         if audience is None:
-            audience = self.present(place)
+            audience = self.present(place, source)
         event = PlayEvent(
             at=self.state["at"],
             kind=kind,
             source=source,
             target=target,
             place=place,
+            zone=space.zone(self, source or self.actor, place) if place else None,
             text=text,
         )
         self.receipts.append((event.model_dump(), sorted(set(audience))))
@@ -316,6 +327,10 @@ class World(Day):
             other = self.actor if actor != self.actor else hand["target"]
             body["hands"] = "Nắm tay " + self.people[other].name
         if actor == self.actor:
+            if item := space.held(self):
+                body["hands"] = (
+                    ("Cầm điện thoại · " if line else "") + "Cầm " + item["name"]
+                )
             if self.state.get("posture") and self.me["activity"] == "rest":
                 body["posture"] = self.state["posture"]
             facing = self.state.get("facing")
@@ -345,6 +360,7 @@ class World(Day):
             mood, until = self.disposition(i, self.actor)
             yield PlayerCard(
                 id=i,
+                zone=space.zone(self, i),
                 name=p.name,
                 age=p.age,
                 job=p.job,

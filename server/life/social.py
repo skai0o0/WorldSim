@@ -19,13 +19,13 @@ class Social:
             context = "message"
         else:
             site = person["place"]
-            if not site or self.residents[target]["place"] != site:
+            if not site or not self.same_area(actor, target):
                 raise ValueError("out_of_range")
             # Each place has a shared room. Outdoors and sleeping residents
             # cannot count as visible company in this setting.
             if any(
                 i not in (actor, target)
-                and r["place"] == site
+                and self.same_area(actor, i)
                 and r["activity"] != "sleep"
                 for i, r in self.residents.items()
             ):

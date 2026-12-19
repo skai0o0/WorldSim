@@ -4,6 +4,39 @@
 
 For a ready-to-play example, click **Chơi ngay · Bữa mưa ở quán**. Start at the shop as Vy with one glass on the table. Mai has three private memories and a boundary about her diary. **Soạn thử câu hỏi về bữa mắc mưa** fills the composer for a conversation in the room. After the first step, **Soạn thử lời nói nhỏ với Mai** prepares a whisper. You can edit or discard either example. Nothing is sent until you submit. The same engine, local inference and storage handle both custom worlds and this example. No reply or reaction is prewritten.
 
+## Rooms and objects
+
+Open **Chơi ngay · Bàn sát cửa**. Vy enters at 12:05. Mai is at the counter, Huy by the window. The owner can inspect all cards. At the entrance, trying to drink from the table fails even though a glass exists elsewhere in the shop.
+
+| Action | What to check |
+|---|---|
+| `*Tôi đi đến Bàn sát cửa.*` | Vy crosses the counter area in two one-minute steps. Mai sees the passage. Huy can now hear Vy. |
+| `"Anh Huy ơi, trên bàn còn mấy ly nước?"` | The current table holds one full glass. A direct answer uses the current count. Huy can still decline or stay quiet. |
+| `*Tôi cầm ly nước trên bàn lên uống.* *Tôi đặt ly xuống.*` | The full glass becomes empty. The empty glass stays on this table across a reload. |
+| `"Anh Huy ơi, rót giùm em ly nước nha?"` | If Huy chooses to help, a serving leaves the pitcher and fills the empty glass. The glass stays on the table. A whisper reaches only Huy. Others nearby can witness the action. |
+| `*Tôi cầm ly rỗng.* *Tôi rót nước vào ly.*` | Requires a reachable empty glass and one remaining pitcher serving. If the pitcher is empty, Vy keeps the empty glass. |
+| `*Tôi cầm thực đơn.* *Tôi qua Quầy cơm.* *Tôi đặt thực đơn xuống.*` | The menu moves once. Huy sees the pickup. Mai sees where Vy puts it down. |
+| `*Tôi xem thực đơn.*` | Vy sees the description. This does not read it aloud. A fixed lamp can be inspected but cannot be carried. |
+| `*Tôi vào Kho riêng.* "Có ai ở đây không?"` | The access rule blocks Vy before the quote. The earlier steps stay committed. |
+
+The location strip shows travel time from the current area. Open **Trên bàn** to inspect the visible items or act on them without typing. Review **Luồng xử lý** for the route, before and after counts and the witnesses to a physical response. The map and character panels are owner views.
+
+### Creating a layout
+
+Choose **Tạo thế giới → Địa điểm và đường đi** and select a place. Expand **Chia khu và đặt đồ**. Create the public entrance, then add another area. New areas initially connect to the selected area. Toggle connections to add shortcuts or create separate paths. Every area must be connected to the entrance. Each link takes a minute and works in both directions. A place supports up to twelve areas and twelve objects per area.
+
+Set access to public, employees of that place, people living there, an explicit list, or closed. A closed area takes precedence over assigned stations. Assign residents to their usual area at home or work. When their route is unavailable they stay at the public entrance. The participant enters through the entrance and controls their own movements. The service chooses the shortest accessible path and uses the package order to break ties. Leaving the site includes the walk back to the entrance.
+
+Add glasses, pitcher servings, a named object and an inspection detail. **Chỉ để xem** keeps an object fixed. **Có thể cầm** allows carrying it between areas within that site. Object names must be unique per place. The original layout is retained in the world package. Two saves start with independent inventories. The daily neighborhood preview continues to simulate at site level. Enter a resident save to play inside the layout.
+
+### Scope
+
+An area is one shared visual and acoustic space. Links support movement only. Nearby checks apply to speech, handset and speaker playback, conditional departures, direct interaction, address selection, shared meals and social visits. An NPC appears at the assigned station on arrival and leaves it on departure. NPCs do not yet navigate indoor errands. Meals remain a site-level service. Time passes in whole minutes for movement and dialogue. Handling a table item takes no simulated minutes.
+
+Directly asking a nearby resident for a refill offers one optional physical choice when they can act. The service uses the existing decision request and rechecks the local empty glass, pitcher and speaker before making the change. No writer call is needed for the physical act. A spoken reply alone cannot move an item or consume water. A request by phone or text cannot trigger this local action. The general language interpreter does not create inventory from unrecognized text.
+
+Run `node client/tests/spaces.mjs` to exercise the example, build a new layout through the editor, inspect an item on mobile and try a refill request with the live model. The deterministic service tests cover refusal, silence, unauthorized choices and hidden witnesses.
+
 ## After work
 
 Choose **Chơi ngay · Sau giờ tan ca**. Vy starts at the boarding house at 20:00. The first example prepares an invitation for Huy to sit and talk. If he joins, ten minutes pass. The second example prepares an explicit wait until tomorrow evening and another invitation. Other people can make plans while Vy waits. Edit or discard the text before sending. Both examples use the normal action parser. This short example sets Huy's initiative to 62 and uses a two-day, 44-closeness threshold. Ordinary saves use five days and 50.

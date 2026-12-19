@@ -15,12 +15,110 @@ class Record(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
 
+class Furnishing(Record):
+    id: Key
+    name: Label
+    description: str = Field(default="", max_length=180)
+    portable: bool = False
+
+
+class Zone(Record):
+    id: Key
+    name: Label
+    links: list[Key] = Field(default_factory=list, max_length=11)
+    access: Literal["public", "staff", "home", "listed", "closed"] = "public"
+    allowed: list[Key] = Field(default_factory=list, max_length=32)
+    stations: list[Key] = Field(default_factory=list, max_length=32)
+    water: int = Field(default=0, ge=0, le=100, strict=True)
+    refills: int = Field(default=0, ge=0, le=100, strict=True)
+    objects: list[Furnishing] = Field(default_factory=list, max_length=12)
+
+
 class Place(Record):
     id: Key
     name: Label
     meals: int = Field(ge=0, le=100, strict=True)
     # Distance in walking minutes from the common junction.
     walk: int = Field(ge=1, le=30, strict=True)
+    # Optional resident-play layout. Empty layouts preserve older package digests.
+    zones: list[Zone] = Field(
+        default_factory=list, max_length=12, exclude_if=lambda zones: not zones
+    )
+
+    def validate_layout(self, people, places):
+        if not self.zones:
+            return
+        if self.zones[0].access != "public":
+            raise ValueError("entry_access")
+        keys = {z.id for z in self.zones}
+        labels = {z.name.casefold() for z in self.zones}
+        if (
+            len(keys) != len(self.zones)
+            or len(labels) != len(self.zones)
+            or labels & places
+            or any(
+                any(c in n for c in '*"“”') or n.endswith((".", "!", "?"))
+                for n in labels
+            )
+        ):
+            raise ValueError("invalid_zone")
+        assigned = set()
+        objects = set()
+        names = set()
+        for z in self.zones:
+            if (
+                set(z.links) - keys
+                or z.id in z.links
+                or len(set(z.links)) != len(z.links)
+            ):
+                raise ValueError("invalid_link")
+            if (
+                (set(z.stations) | set(z.allowed)) - people.keys()
+                or len(set(z.stations)) != len(z.stations)
+                or set(z.stations) & assigned
+            ):
+                raise ValueError("invalid_station")
+            assigned.update(z.stations)
+            for obj in z.objects:
+                name = obj.name.casefold()
+                if (
+                    obj.id in objects
+                    or name in names
+                    or name
+                    in (
+                        "ly",
+                        "cốc",
+                        "ly nước",
+                        "cốc nước",
+                        "ly rỗng",
+                        "cốc rỗng",
+                        "bình nước",
+                        "điện thoại",
+                    )
+                    or any(c in name for c in '*"“”')
+                    or name.endswith((".", "!", "?"))
+                ):
+                    raise ValueError("invalid_furnishing")
+                objects.add(obj.id)
+                names.add(name)
+        if set(self.reached(keys)) != keys:
+            raise ValueError("disconnected_zones")
+
+    def reached(self, allowed, start=None):
+        """Undirected shortest routes. The authored order resolves equal paths."""
+        origin = start or self.zones[0].id
+        paths = {origin: []}
+        by_id = {z.id: z for z in self.zones}
+        todo = [origin]
+        while todo:
+            here = todo.pop(0)
+            for z in self.zones:
+                if z.id in paths or z.id not in allowed:
+                    continue
+                if z.id in by_id[here].links or here in z.links:
+                    paths[z.id] = [*paths[here], z.id]
+                    todo.append(z.id)
+        return paths
 
 
 class LifeProfile(Record):
@@ -116,6 +214,9 @@ class Package(Record):
         sites = {p.id for p in self.places}
         if len(sites) != len(self.places) or len(people) != len(self.people):
             raise ValueError("duplicate_id")
+        labels = {site.name.casefold() for site in self.places}
+        for site in self.places:
+            site.validate_layout(people, labels)
         for p in self.people:
             if {p.work, p.home} - sites or p.home == p.work:
                 raise ValueError(f"invalid_commute {p.id}")

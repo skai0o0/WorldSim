@@ -377,6 +377,10 @@ class Day(Social, Access):
     def willing_to_share(self, helper, actor):
         return self.residents[helper]["ties"][actor]["friction"] <= 20
 
+    def same_area(self, a, b):
+        """The daily preview treats each site as a single space."""
+        return self.residents[a]["place"] == self.residents[b]["place"]
+
     def willing_to_accept(self, actor, helper):
         r = self.residents[actor]
         return r["hunger"] >= 55 and r["ties"][helper]["friction"] <= 20
@@ -388,7 +392,7 @@ class Day(Social, Access):
             if (
                 actor not in other["ties"]
                 or helper not in recipient["ties"]
-                or other["place"] != recipient["place"]
+                or not self.same_area(helper, actor)
                 or other["activity"] != "meal"
                 or other["hunger"] != 5
                 or other["energy"] < 45

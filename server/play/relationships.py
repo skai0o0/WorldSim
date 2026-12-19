@@ -53,7 +53,7 @@ def connections(world, a):
 
 def together(world, a, b):
     return (
-        b in world.present(world.residents[a]["place"])
+        b in world.present(world.residents[a]["place"], a)
         and world.residents[a]["activity"] != "sleep"
     )
 
@@ -286,7 +286,7 @@ def evening(world):
             continue
         options = [
             b
-            for b in world.present(r["place"])
+            for b in world.present(r["place"], a)
             if b not in (a, world.actor)
             and world.residents[b]["activity"] == "rest"
             and b in r["ties"]

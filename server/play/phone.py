@@ -261,7 +261,7 @@ def listeners(world, speaker):
     """Separate direct hearing from playback. Nobody hears one line twice."""
     line = current(world)
     pair = {world.actor, line["target"]}
-    local = set(world.present(world.residents[speaker]["place"])) - pair
+    local = set(world.present(world.residents[speaker]["place"], speaker)) - pair
     playback = set()
     if line["speaker"] and speaker != world.actor:
         playback = set(world.present(world.me["place"])) - pair - local

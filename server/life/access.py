@@ -43,7 +43,7 @@ class Access:
             speaker = self.residents[actor]
             if (
                 self.shifts[actor].start >= self.shifts[listener].start
-                or speaker["place"] != site
+                or not self.same_area(actor, listener)
                 or not self.on_duty(actor)
             ):
                 continue

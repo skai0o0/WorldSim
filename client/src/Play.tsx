@@ -1,13 +1,15 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, lazy, Suspense } from 'react'
 import { ArrowRight, Plus, ClockCounterClockwise, MapPin, UsersThree } from '@phosphor-icons/react'
 import { api, ApiError } from './api'
 import { at } from './lifeText'
 import WorldEditor from './WorldEditor'
-import PlaySession from './PlaySession'
+import { restaurant } from './ZoneEditor'
 import { DatingSettings, datingDefaults } from './Courtship'
 import { initialRule, initialTraits, PersonalitySettings } from './Relationships'
 import type { components } from './schema'
 import './play.css'
+
+const PlaySession = lazy(() => import('./PlaySession'))
 
 type Schema = components['schemas']
 type Package = Schema['Package']
@@ -19,9 +21,10 @@ function QuickStart({ pkg }: { pkg: Package }) {
   const [id] = useState(() => crypto.randomUUID())
   const [eveningId] = useState(() => crypto.randomUUID())
   const [dateId] = useState(() => crypto.randomUUID())
+  const [tableId] = useState(() => crypto.randomUUID())
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(false)
-  async function enter(example: 'rain' | 'evening' | 'date') {
+  async function enter(example: 'rain' | 'evening' | 'date' | 'table') {
     setBusy(true)
     setError(false)
     const owner = 'resident_01'
@@ -29,57 +32,71 @@ function QuickStart({ pkg }: { pkg: Package }) {
     try {
       const next = await api<Schema['PlayView']>(
         'play',
-        example === 'date'
+        example === 'table'
           ? {
-              id: dateId,
-              package: { ...pkg, name: 'Lời ngỏ' },
+              id: tableId,
+              package: {
+                ...pkg,
+                name: 'Bàn sát cửa',
+                places: pkg.places.map((p) =>
+                  p.id === 'rice_shop' ? { ...p, zones: restaurant() } : p,
+                ),
+              },
               actor,
-              minute: 1200,
-              place: 'rooms',
-              interests: [
-                {
-                  owner: 'resident_03',
-                  toward: actor,
-                  attraction: 68,
-                  approach: 'open',
-                  hand_holding: 'ask',
-                },
-              ],
-              dating_rule: { ...datingDefaults, days_together: 1, closeness: 42 },
+              minute: 725,
+              place: 'rice_shop',
             }
-          : example === 'evening'
+          : example === 'date'
             ? {
-                id: eveningId,
-                package: { ...pkg, name: 'Sau giờ tan ca' },
+                id: dateId,
+                package: { ...pkg, name: 'Lời ngỏ' },
                 actor,
                 minute: 1200,
                 place: 'rooms',
-                friendship_rule: { ...initialRule, days_together: 2, closeness: 44 },
-                temperaments: { resident_03: { ...initialTraits, initiative: 62 } },
+                interests: [
+                  {
+                    owner: 'resident_03',
+                    toward: actor,
+                    attraction: 68,
+                    approach: 'open',
+                    hand_holding: 'ask',
+                  },
+                ],
+                dating_rule: { ...datingDefaults, days_together: 1, closeness: 42 },
               }
-            : {
-                id,
-                package: { ...pkg, name: 'Bữa mưa ở quán' },
-                actor,
-                minute: 725,
-                place: 'rice_shop',
-                water: { rice_shop: 1 },
-                boundaries: { [owner]: 'Không cho người khác xem nhật ký của mình.' },
-                memories: [
-                  [90, 'Vy và Mai đi chợ hoa mua cúc vàng cho má.'],
-                  [
-                    5110,
-                    'Hồi đi học hai chị em lấy tấm bảng thực đơn của quán cơm che đầu chạy về trong cơn mưa rào.',
-                  ],
-                  [310, 'Vy cho Mai mượn bộ màu nước để vẽ thiệp tặng bạn.'],
-                ].map(([days_ago, text]) => ({
-                  owner,
-                  contact: actor,
-                  days_ago,
-                  text,
-                  disclosure: 'pair',
-                })),
-              },
+            : example === 'evening'
+              ? {
+                  id: eveningId,
+                  package: { ...pkg, name: 'Sau giờ tan ca' },
+                  actor,
+                  minute: 1200,
+                  place: 'rooms',
+                  friendship_rule: { ...initialRule, days_together: 2, closeness: 44 },
+                  temperaments: { resident_03: { ...initialTraits, initiative: 62 } },
+                }
+              : {
+                  id,
+                  package: { ...pkg, name: 'Bữa mưa ở quán' },
+                  actor,
+                  minute: 725,
+                  place: 'rice_shop',
+                  water: { rice_shop: 1 },
+                  boundaries: { [owner]: 'Không cho người khác xem nhật ký của mình.' },
+                  memories: [
+                    [90, 'Vy và Mai đi chợ hoa mua cúc vàng cho má.'],
+                    [
+                      5110,
+                      'Hồi đi học hai chị em lấy tấm bảng thực đơn của quán cơm che đầu chạy về trong cơn mưa rào.',
+                    ],
+                    [310, 'Vy cho Mai mượn bộ màu nước để vẽ thiệp tặng bạn.'],
+                  ].map(([days_ago, text]) => ({
+                    owner,
+                    contact: actor,
+                    days_ago,
+                    text,
+                    disclosure: 'pair',
+                  })),
+                },
       )
       location.hash = 'play/save/' + next.id + '/' + example
     } catch {
@@ -89,6 +106,10 @@ function QuickStart({ pkg }: { pkg: Package }) {
   }
   return (
     <div className="play-quick">
+      <button className="play-go" disabled={busy} onClick={() => enter('table')}>
+        Chơi ngay · Bàn sát cửa <ArrowRight size={17} />
+      </button>
+      <small>Qua quầy cơm, tìm Huy ở bàn sát cửa. Để ý xem ai nghe được bạn nói.</small>
       <button className="play-go" disabled={busy} onClick={() => enter('rain')}>
         Chơi ngay · Bữa mưa ở quán <ArrowRight size={17} />
       </button>
@@ -400,23 +421,27 @@ function Setup({ pkg }: { pkg: Package }) {
         </details>
         <details>
           <summary>Ly nước có sẵn trên bàn</summary>
-          {pkg.places.map((p) => (
-            <label key={p.id}>
-              {p.name}
-              <input
-                type="number"
-                min={0}
-                max={100}
-                value={water[p.id] ?? 0}
-                onChange={(e) =>
-                  setWater({
-                    ...water,
-                    [p.id]: Math.max(0, Math.min(100, Math.trunc(+e.target.value))),
-                  })
-                }
-              />
-            </label>
-          ))}
+          {pkg.places.map((p) =>
+            p.zones?.length ? (
+              <p key={p.id}>{p.name} · Đã đặt ly theo từng khu trong thế giới.</p>
+            ) : (
+              <label key={p.id}>
+                {p.name}
+                <input
+                  type="number"
+                  min={0}
+                  max={100}
+                  value={water[p.id] ?? 0}
+                  onChange={(e) =>
+                    setWater({
+                      ...water,
+                      [p.id]: Math.max(0, Math.min(100, Math.trunc(+e.target.value))),
+                    })
+                  }
+                />
+              </label>
+            ),
+          )}
         </details>
         {error && <p role="alert">{error}</p>}
         <button className="play-go" disabled={!clock} onClick={start}>
@@ -461,7 +486,12 @@ export default function Play({ route }: { route: string }) {
       live = false
     }
   }, [mode, id])
-  if (mode === 'save') return <PlaySession id={id} example={route.split('/')[3]} />
+  if (mode === 'save')
+    return (
+      <Suspense fallback={<p role="status">Đang mở phiên…</p>}>
+        <PlaySession id={id} example={route.split('/')[3]} />
+      </Suspense>
+    )
   return (
     <div className="play-shell">
       <div className="play-head">

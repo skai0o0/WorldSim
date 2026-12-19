@@ -4,6 +4,7 @@ import { ArrowRight, Buildings, PencilSimple, X } from '@phosphor-icons/react'
 import type { components } from './schema'
 
 import { Addresses, Options, Rules } from './SocialEditor'
+import ZoneEditor from './ZoneEditor'
 import {
   type Package,
   emptyWorld,
@@ -61,7 +62,7 @@ export default function WorldEditor({
       people: draft.people.map((p, i) => (i === person ? { ...p, [key]: value } : p)),
     })
   }
-  const locationField = (key: keyof typeof place, value: string | number) => {
+  const locationField = <K extends keyof typeof place>(key: K, value: (typeof place)[K]) => {
     setDraft({
       ...draft,
       places: draft.places.map((p, i) => (i === site ? { ...p, [key]: value } : p)),
@@ -318,6 +319,12 @@ export default function WorldEditor({
                   </small>
                 )}
               </div>
+              <ZoneEditor
+                key={place.id}
+                place={place}
+                people={draft.people}
+                change={(zones) => locationField('zones', zones)}
+              />
             </details>
             <details open={source === blank}>
               <summary>Cư dân và lịch làm · {draft.people.length}/32</summary>
