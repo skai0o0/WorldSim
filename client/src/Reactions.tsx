@@ -10,9 +10,13 @@ const choices: Record<string, string> = {
   ask_when: 'Hỏi lúc nào Vy cần tiền',
   offer_today: 'Đề nghị cho mượn hai triệu hôm nay',
   handoff: 'Gửi cà mèn cho Huy',
+  pause_handoff: 'Tạm hoãn gửi cà mèn',
   call_back: 'Gọi Vy lại',
   ask_again: 'Hỏi lại cách gửi cà mèn',
   confirm_shift: 'Xác nhận ca chiều mai',
+  ask_shift_detail: 'Hỏi lại Vy muốn biết mốc nào',
+  defer_shift_date: 'Để lại chuyện ngày nhận ca',
+  resume_packing: 'Quay lại xếp hộp cơm',
   decline_help: 'Từ chối lời đề nghị giúp',
   remind: 'Nhắc Vy khoan chuyển cọc',
   accept_callback: 'Hẹn gọi lại',
@@ -37,8 +41,23 @@ const reasons: Record<string, string> = {
   privacy: 'Đang có khách ở quầy, Huy muốn giữ kín chuyện riêng.',
   working: 'Huy đang xếp hộp cơm và có thể tự làm tiếp.',
   own_shift: 'Huy biết ca mình đã nhận.',
+  swap_question: 'Huy biết ca trực. Anh hỏi lại xem Vy có muốn biết lúc nhận đổi ca không.',
+  which_time: 'Vy có thể đang hỏi lúc nhận ca hoặc lúc vào làm.',
+  swap_date_open: 'Chưa có căn cứ để xác định lúc nhận đổi ca.',
+  busy_packing: 'Huy còn đang xếp hộp và vừa nói cần coi lại ngày nhận ca.',
+  date_unverified: 'Huy chưa có thêm thông tin về ngày nhận ca.',
+  swap_dropped: 'Vy nói không cần xem lại ngày nhận ca.',
+  shift_only: 'Vy chỉ hỏi ca trực.',
+  shift_already_stated: 'Huy vừa xác nhận ca trực và chưa có gì nói thêm.',
+  help_already_declined: 'Huy vừa từ chối lời đề nghị này.',
+  repeat_requested: 'Vy muốn nghe lại thông tin về ca trực.',
   handoff_accepted: 'Cô Sáu vừa nhắc đến việc nhờ Huy trả hộ.',
   handoff_unclear: 'Cô Sáu vẫn chưa biết nên gửi cà mèn cho ai.',
+  handoff_permitted: 'Vy trả lời câu cô Sáu vừa hỏi về việc gửi Huy.',
+  handoff_refused: 'Vy vừa đề nghị cô Sáu khoan gửi Huy.',
+  handoff_withdrawn: 'Vy đề nghị khoan gửi sau khi cô Sáu đã nói sẽ gửi Huy.',
+  handoff_on_hold: 'Cô Sáu vẫn giữ lời dặn khoan gửi Huy.',
+  handoff_pending: 'Cô Sáu mới nghe tin về Mai, chưa nghe Vy nói có thể gửi Huy.',
   container_return: 'Huy đã nhận trả hộ. Cô Sáu vừa nghe Vy nói về Mai.',
   leaving_soon: 'Vy vừa chào đi. Cô Sáu còn chuyện muốn hỏi.',
   space_requested: 'Vy đã đề nghị đừng trả lời hoặc hỏi thêm.',
@@ -46,6 +65,7 @@ const reasons: Record<string, string> = {
   payment_reported: 'Vy nói đã chuyển tiền.',
   no_reminder_needed: 'Chưa cần nhắc lại chuyện tiền cọc.',
   callback_offered: 'Vy đề nghị gọi lại sau.',
+  callback_changed: 'Vy vừa đề nghị đổi thời điểm gọi lại.',
   greeting: 'Đáp lại lời chào hoặc cảm ơn.',
   no_clear_answer: 'Chưa có câu trả lời phù hợp.',
 }
@@ -58,6 +78,7 @@ const outcomes: Record<string, string> = {
   expired: 'Đã quá lúc thích hợp để đáp.',
   out_of_range: 'Người nghe đã rời quầy.',
   newer_cue: 'Đã có lời mới từ cùng người nói.',
+  activity_changed: 'Huy đã chuyển sang việc khác.',
   invalid_line: 'Câu chữ nằm ngoài ý đã duyệt.',
   budget_exhausted: 'Đã hết số lần gọi model cho lượt này.',
   local_unavailable: 'Model cục bộ chưa sẵn sàng.',
@@ -70,6 +91,24 @@ const status = {
   scheduled: 'Đang chờ',
   cancelled: 'Đã hủy',
   failed: 'Lỗi viết lời',
+}
+
+const questionStages = {
+  open: 'Chưa trả lời',
+  clarifying: 'Đang hỏi lại Vy',
+  deferred: 'Chưa xác định',
+  closed: 'Vy không hỏi thêm',
+}
+
+function EarlierCue({ item, clock }: { item?: Reaction; clock: (elapsed: number) => string }) {
+  if (!item) return null
+  return (
+    <details className="earlier-cue">
+      <summary>Lượt liên quan lúc {clock(item.cue.elapsed)}</summary>
+      <p>“{item.cue.words}”</p>
+      {item.words && <p>“{item.words}”</p>}
+    </details>
+  )
 }
 
 function wordingLabel(writer: Reaction['writer']) {
@@ -104,6 +143,7 @@ export default function Reactions({
         Thử gửi lượt mẫu để xem mỗi người cân nhắc điều gì sau khi nghe hoặc đọc được lời của Vy.
       </p>
     )
+  const byId = new Map(items.map((item) => [item.id, item]))
   return (
     <>
       <p className="reaction-note">
@@ -127,6 +167,10 @@ export default function Reactions({
           </div>
           <strong>{choices[r.choice]}</strong>
           <p>{reasons[r.reason]}</p>
+          {r.question_stage && (
+            <p className="question-stage">Ngày nhận ca · {questionStages[r.question_stage]}</p>
+          )}
+          {r.follows != null && <EarlierCue item={byId.get(r.follows)} clock={clock} />}
           {r.words && <p className="reaction-line">“{r.words}”</p>}
           {r.outcome && (outcomes[r.outcome] || r.status === 'failed') && (
             <p>{outcomes[r.outcome] ?? 'Không nhận được lời thoại hợp lệ.'}</p>

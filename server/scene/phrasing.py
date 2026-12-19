@@ -33,6 +33,9 @@ CALL = ("Vy ơi", "Vy nè")
 SHIFT = ("chiều mai anh đứng thay", "chiều mai anh đứng quầy thay")
 DECLINE = ("Khỏi em ơi", "Thôi", "Khỏi")
 LATER = ("gọi chị nha", "gọi lại cho chị nha", "gọi chị nghen")
+SHORT_PERMISSION = re.compile(
+    r"(?:dạ[, ]+)?(?:được|được rồi|được chứ|được mà)(?: cô(?: sáu)?)?(?: ạ)?"
+)
 
 LINES = {
     "check_audio": (
@@ -60,6 +63,10 @@ LINES = {
         SAU,
         phrase("propose_handoff", ("Ừ", "Vậy hả"), HANDOFF, TAIL, comma=True),
     ),
+    "pause_handoff": (
+        SAU,
+        phrase("hold_container", ("Ừ, vậy cô khoan gửi", "Vậy cô để lại đã nghen con")),
+    ),
     "call_back": (
         SAU,
         phrase(
@@ -82,6 +89,31 @@ LINES = {
     "confirm_shift": (
         HUY,
         phrase("confirm_shift", ("Ừ", "Ừ em"), SHIFT, ("nha", "đó", "mà"), comma=True),
+    ),
+    "ask_shift_detail": (
+        HUY,
+        phrase(
+            "which_time",
+            (
+                "Em hỏi bữa anh nhận ca hay ca anh đứng thay",
+                "Ý em hỏi lúc anh nhận ca hay lúc anh vô làm",
+            ),
+            question=True,
+        ),
+    ),
+    "defer_shift_date": (
+        HUY,
+        phrase(
+            "check_date",
+            ("Cái đó anh phải coi lại mới chắc", "Vụ đó để anh coi lại đã"),
+        ),
+    ),
+    "resume_packing": (
+        HUY,
+        phrase(
+            "back_to_work",
+            ("Để anh xếp nốt mấy hộp này đã", "Cho anh xếp xong mấy hộp này cái đã"),
+        ),
     ),
     "decline_help": (
         HUY,
@@ -140,6 +172,13 @@ def callback_window(body):
     return None
 
 
+def asks_about_swap(body):
+    return bool(
+        re.search(r"\bđổi ca\b", body)
+        and re.search(r"\b(?:hồi|bữa|lúc|khi|ngày) nào\b", body)
+    )
+
+
 def phrasing(choice, observed=""):
     """Select a single compatible set for the model, checker and local fallback."""
     body = normalize(observed)
@@ -167,6 +206,8 @@ def phrasing(choice, observed=""):
                 question=True,
             )
     elif choice == "handoff":
+        if SHORT_PERMISSION.fullmatch(body):
+            return phrase("permission_received", ("Ừ",), HANDOFF, TAIL, comma=True)
         if re.search(r"\b(?:cô gửi (?:anh )?huy|cô để (?:anh )?huy cầm)\b", body):
             return phrase(
                 "accept_suggestion",
@@ -204,7 +245,17 @@ def phrasing(choice, observed=""):
                 comma=True,
             )
     elif choice == "confirm_shift":
-        if re.search(r"\b(?:ai|hồi nào|lúc nào|khi nào|bữa nào|bao giờ)\b", body):
+        if asks_about_swap(body):
+            return phrase(
+                "swap_detail",
+                ("Chiều mai anh đứng thay.", "Ca chiều mai anh đứng thay."),
+                ("Em hỏi bữa anh nhận ca hả", "Ý em hỏi lúc anh nhận ca hả"),
+                question=True,
+            )
+        if re.search(
+            r"\b(?:ai|ca nào|hồi nào|lúc nào|khi nào|bữa nào|bao giờ|nói lại|nhắc lại)\b",
+            body,
+        ):
             # No evidence about when the earlier arrangement was made.
             return phrase(
                 "state_shift", ("Chiều mai",), ("anh đứng thay", "anh đứng quầy thay")

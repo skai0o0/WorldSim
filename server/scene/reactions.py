@@ -3,16 +3,21 @@
 import re
 
 from .contracts import Reaction
+from .dialogue import handoff_choice, heard, recent, shift_choice
 from .loans import past_report, relative_day
-from .phrasing import callback_window
+from .phrasing import callback_window, phrasing
 from .planner import normalize
 from .seed import HUY, MAI, SAU, VY
 
 DELAYS = {
     "call_back": 2,
     "handoff": 1,
+    "pause_handoff": 1,
     "ask_again": 2,
     "confirm_shift": 2,
+    "ask_shift_detail": 2,
+    "defer_shift_date": 2,
+    "resume_packing": 2,
     "decline_help": 2,
     "nod": 3,
     "remind": 8,
@@ -87,6 +92,8 @@ def choose(actor, cue, memory):
             return "defer", "payment_reported", ["acknowledge"]
         callback = callback_window(body)
         if memory.get("holding") or memory.get("remind"):
+            if callback and memory.get("callback_window") not in (None, callback):
+                return "accept_callback", "callback_changed", ["defer"]
             if callback and not memory.get("accept_callback"):
                 return "accept_callback", "callback_offered", ["defer"]
             return "defer", "no_reminder_needed", ["acknowledge"]
@@ -106,9 +113,17 @@ def choose(actor, cue, memory):
         if re.search(
             r"\bem (?:có thể |qua |ra |vào )?(?:phụ|giúp|làm giùm|xếp giùm)\b", body
         ) or re.search(r"\banh cần em (?:phụ|giúp)\b", body):
+            last = recent(memory, cue)
+            if (
+                last.get("choice") == "decline_help"
+                and last["variant"] == phrasing("decline_help", cue.words).name
+            ):
+                return "continue", "help_already_declined", ["wait"]
             return "decline_help", "working", ["nod", "continue"]
-        if re.search(r"\b(?:ca|đứng thay|đứng quầy|thay chị)\b", body):
-            return "confirm_shift", "own_shift", ["withhold"]
+        if shift := shift_choice(body, cue, memory):
+            return shift
+    if actor == SAU and (handoff := handoff_choice(body, cue, memory)):
+        return handoff
     if actor == SAU and not memory.get("handoff"):
         if not memory.get("call_back") and re.search(
             r"\b(?:(?<!chị )con (?:đi đây|về đây|xin phép|phải đi)|chào cô|tạm biệt)\b",
@@ -119,7 +134,7 @@ def choose(actor, cue, memory):
             if not memory.get("ask_again"):
                 return "ask_again", "handoff_unclear", ["wait"]
         elif re.search(
-            r"\b(?:dạ không|không có|đi vắng|ở lại|nhà bạn|không ở|vắng mặt|gửi huy)\b",
+            r"\b(?:dạ không|không có|đi vắng|ở lại|nhà bạn|không ở|vắng mặt)\b",
             body,
         ):
             return "handoff", "container_return", ["wait", "nod"]
@@ -157,6 +172,7 @@ def consider(state, viewers, cue, history, *, handoff=False):
             status="scheduled" if delay else "quiet",
             due=cue.elapsed + delay if delay else None,
         )
+        heard(memory, reaction)
         # Only a newer direct cue from this contact can displace an unanswered one.
         if cue.target == actor:
             for item in list(state["pending"]):

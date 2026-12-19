@@ -83,6 +83,8 @@ class Evidence(BaseModel):
 
 class Reaction(BaseModel):
     id: int
+    follows: int | None = None
+    question_stage: Literal["open", "clarifying", "deferred", "closed"] | None = None
     actor: Person
     target: Person
     cue: Evidence

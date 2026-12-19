@@ -4,6 +4,25 @@
 
 **Scope.** This is the local M4 and M5 engineering trial. The week, month, creator editor, private counter and replay paths ran on this workstation. Reader scores, an independent creator session and a comparative routing cost remain open. These results do not establish readiness for public release.
 
+## Follow-up turns at the counter
+
+The [follow-up exercise](scene.md#following-an-exchange) ran against local FastAPI with schema `0005_sessions` and loopback `gemma-4-26b-a4b-hauhaucs-balanced`. The baseline was `a3a9dc8`. Both builds received the same 22 fictional turns in five fresh sessions, with explicit listeners and five-second waits. After each turn a reload and an identical retry returned the stored view. Counts below refer to the addressed resident.
+
+| Observation | Baseline | With follow-up state |
+|---|---:|---:|
+| Refusals followed by an incorrect proposal to send the container | 2 of 2 | 0 of 2 |
+| Direct short permission understood after a question | 0 of 1 | 1 of 1 |
+| Repeated replies to an immediate shift check or identical offer to help | 2 of 2 | 0 of 2 |
+| Spoken replies / quiet choices / nods | 15 / 7 / 0 | 15 / 6 / 1 |
+
+All 15 new lines came from the model, using 3,720 input tokens in total. Huy distinguished the time of his shift from the date of accepting it, including after Vy spoke to cô Sáu. The date remained open. In ten additional live turns Mai acknowledged a new evening window, remained quiet on a duplicate, respected a request for space, and cô Sáu paused an already accepted plan when asked.
+
+Replaying the earlier 60 single-turn cues produced 60 expected intents, 60 model replies and 45 distinct word sequences after normalization. No reply combined “Thế” with “hông”. The most frequent sequence appeared four times. The run used 15,223 input tokens. These are engineering checks on known cues. Independent reader assessment remains separate.
+
+An exploratory check exposed two more failures. A correction at the end of a sentence could leave the earlier permission in effect. Mentioning a different object, such as money received, could also be interpreted as accepting a shift. After the correction all ten two-turn probes produced the intended decision through the live API. The five-session exercise also passed again.
+
+Ruff, 244 Python tests with isolated PostgreSQL, type generation and the client build passed. Browser checks covered the counter, calls, chat, profiles, neighborhood and synthetic reader forms. Additional deterministic tests covered inaudible questions, supersession, departure, timeout, a changed activity and expiry of the short reply window.
+
 ## Compact counter prompts
 
 The [counter writer](scene.md#counter-voices) now sends up to four complete alternatives for one approved intent. The simulation still chooses whether to respond, the listener, timing and permitted meaning. The new loopback run used the same 60 fictional cues, explicit recipients, fresh sessions and 30-second waits as the previous live run. The reported model was `gemma-4-26b-a4b-hauhaucs-balanced`.

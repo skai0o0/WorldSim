@@ -85,6 +85,25 @@ Choose **Lời hứa năm triệu**. The [loan record](../server/scene/loans.py)
 
 The [executor](../server/scene/engine.py) uses fixed demo timings. Speech is an instantaneous event, phone handling takes one second, composing and sending takes 23 seconds, and a zone change takes five. Each send from Vy schedules a notification after one second and a read attempt after 16 seconds. Typing in the browser, reloading and viewing a card never move the clock. Statements remain attributed reports. The simulation makes no claim about Vy's intent to deceive.
 
+## Following an exchange
+
+In a new counter session choose **Hỏi Huy đổi ca**. The button fills an editable first turn with an explicit five-second wait. Only **Thực hiện** submits it. Continue with any of the examples below, adding `*Tôi đợi 5 giây.*` to hear a scheduled response. Open **Phản ứng** and expand **Lượt liên quan** to see the earlier exchange. Reload between turns to inspect the persisted state.
+
+| Vy's words | Local interpretation | Possible outcome |
+|---|---|---|
+| “Anh Huy ơi, anh đổi ca với chị Mai hồi nào vậy?” | The scheduled shift is known. The date Huy accepted it is open. | “Chiều mai anh đứng thay. Em hỏi bữa anh nhận ca hả?” |
+| “Dạ, em hỏi lúc anh nhận ca á.” | The question now concerns the earlier arrangement. | “Cái đó anh phải coi lại mới chắc.” |
+| “Hồi nào vậy anh?” | The date is still unverified. Huy has work in progress. | “Để anh xếp nốt mấy hộp này đã.” |
+| “Thôi, khỏi coi lại nha anh.” | Vy withdraws the question. | Huy can nod. No historical date, promise to investigate or missing memory is recorded. |
+
+The [continuation rules](../server/scene/dialogue.py) keep two levels of context in the existing branch state. An immediate reply can use a recent spoken turn from the same resident to Vy for up to 60 simulated seconds. This is a counter fixture setting. An intervening exchange, departure or masked question breaks that link. A named unresolved shift question can survive a change of subject. Its record contains the initial reaction ID, stage and whether Huy already returned to packing. A withdrawn question closes without making its premise true.
+
+1. Hearing a direct question can open an issue even if the reply later fails. Only validated speech can advance it to clarification or deferral. The scheduler checks the current activity before Huy returns to packing. An immediately repeated shift check or offer to help can leave him working quietly. A request to repeat or an offer concerning a different task can elicit a new response.
+2. “Dạ được cô.” can answer cô Sáu's audible request to leave the container with Huy. A refusal takes priority over a mention of Huy. Once Vy has asked her to wait, a report about Mai's location cannot lift that request. A subsequent explicit instruction such as “Giờ cô cứ gửi Huy đi cô.” can. Withdrawing after cô Sáu already agreed can elicit a new reply. The earlier speech remains in history. No physical handoff is inferred.
+3. Mai can acknowledge a changed callback window once she hears or reads the new offer. Successful acceptance records the window. Repeated offers, a request for space and transport failure have distinct outcomes. An acknowledgment establishes no phone call or read receipt.
+
+The inspector uses optional `follows` and `question_stage` fields on each reaction. The stage describes that moment in the exchange. Older branches need no backfill. The writer receives the current authorized cue and compatible lines. Neither links, earlier text nor the inspector enter the model packet. The examples exercise specific counter topics. They do not introduce general transcript memory or free-form topic inference.
+
 ## Counter voices
 
 The register belongs to each speaker in this setting. Cô Sáu speaks to a younger regular in familiar Southern Vietnamese. Both “được không con?” and “được hông con?” fit. The counter does not mix “Thế” with “hông”. Someone else's words, including Vy's own use of “Thế”, remain intact. Huy speaks briefly while packing meals. Mai can caution her sister without sounding as though she first agreed to the transfer.

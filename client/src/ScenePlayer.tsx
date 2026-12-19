@@ -843,6 +843,14 @@ export default function ScenePlayer({ exit }: { exit: () => void }) {
                   >
                     {freshExample ? 'Thử ngắt lời · phiên mới' : 'Thử ngắt lời'}
                   </button>
+                  <button
+                    disabled={waiting || !!retry || !!text.trim()}
+                    onClick={() =>
+                      fill('"Anh Huy ơi, anh đổi ca với chị Mai hồi nào vậy?"\n*Tôi đợi 5 giây.*')
+                    }
+                  >
+                    Hỏi Huy đổi ca
+                  </button>
                   <button disabled={waiting || !!retry} onClick={() => fill('*Tôi đi vào bếp.*')}>
                     Vào bếp
                   </button>

@@ -505,6 +505,15 @@
   font: 17px/1.4 var(--serif);
   color: #344e36;
 }
+.reaction .question-stage {
+  color: #315f50;
+  font-weight: 600;
+}
+.reaction .earlier-cue {
+  border-left: 2px solid #c0d4c7;
+  padding-left: 10px;
+  margin-bottom: 9px;
+}
 .reaction details {
   margin-top: 9px;
 }

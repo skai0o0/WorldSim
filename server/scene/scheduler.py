@@ -3,6 +3,7 @@
 from ..inference import StreamError
 from . import calls
 from .contracts import Evidence, Reaction
+from .dialogue import spoken
 from .loans import record_loan
 from .reactions import PRIVATE, consider, order, queue_reaction
 from .seed import COUNTER, HUY, MAI, SAU, VY, words
@@ -55,6 +56,9 @@ def perform(state, item, events, history, writer):
     if now > reaction.cue.elapsed + 12:
         reaction.status, reaction.outcome = "cancelled", "expired"
         return
+    if choice == "resume_packing" and person["activity"] != "Xếp hộp cơm":
+        reaction.status, reaction.outcome = "cancelled", "activity_changed"
+        return
     if choice == "nod":
         events.append(
             (
@@ -104,7 +108,7 @@ def perform(state, item, events, history, writer):
         return
     reaction.words = body
     reaction.status = "done"
-    state["follow_up"][actor][choice] = True
+    spoken(state["follow_up"][actor], reaction, now)
     if voice:
         reaction.outcome = "call_speech"
         cue = calls.audio(state, events, actor, body)
@@ -124,7 +128,7 @@ def perform(state, item, events, history, writer):
         return
     reaction.outcome = "speech"
     state["floor_until"] = now + 3
-    person["gaze"] = "Vy"
+    person["gaze"] = "Chồng hộp" if choice == "resume_packing" else "Vy"
     cue = words("speech", now, actor, listener, body, person["zone"])
     if state.get("variant") == "blender" and actor == SAU and 1 <= now <= 4:
         room = [p for p in room if p != VY]
@@ -132,6 +136,10 @@ def perform(state, item, events, history, writer):
         events.append(([VY], Evidence(kind="noise", actor=VY, elapsed=now)))
     if VY in room:
         state["last_listener"] = actor
+    # Only an uninterrupted, audible question can anchor a short reply.
+    for observer in room:
+        if observer != actor or VY not in room:
+            state["follow_up"].get(observer, {}).pop("recent_reply", None)
     events.append((room, cue))
     if actor == SAU and choice == "handoff":
         consider(state, room, cue, history, handoff=True)

@@ -229,7 +229,7 @@ async def live_scene():
         calls.append(packet)
         await asyncio.sleep(0.03)
         metrics["prompt_tokens"] = 155
-        return LINES[packet["intent"]]
+        return LINES.get(packet["intent"], packet["lines"][0])
 
     app = create_app(Settings("fixture"), url, render)
     async with (
@@ -241,6 +241,36 @@ async def live_scene():
         await client.get("/api/profiles")
         first = (await client.post("/api/scenes")).json()
         yield client, "/api/scenes/" + first["id"], calls
+
+
+async def test_follow_up_links_survive_reload_and_retry_without_replaying_the_question(
+    live_scene,
+):
+    client, path, calls = live_scene
+    question = "Anh Huy ơi, anh đổi ca với chị Mai hồi nào vậy?"
+    body = {
+        "text": f'"{question}" *Tôi đợi 5 giây.*',
+        "expected_revision": 0,
+        "id": str(uuid4()),
+    }
+    before = (await client.post(path + "/turns", json=body)).raise_for_status().json()
+    first = next(r for r in before["reactions"] if r["choice"] == "confirm_shift")
+    assert first["question_stage"] == "clarifying"
+    assert (await client.get(path)).json() == before
+    body = {
+        "text": '"Dạ, em hỏi lúc anh nhận ca á." *Tôi đợi 5 giây.*',
+        "expected_revision": before["revision"],
+        "id": str(uuid4()),
+    }
+    later = (await client.post(path + "/turns", json=body)).raise_for_status().json()
+    reply = next(r for r in later["reactions"] if r["choice"] == "defer_shift_date")
+    assert reply["follows"] == first["id"] and reply["question_stage"] == "deferred"
+    assert (await client.post(path + "/turns", json=body)).json() == later
+    assert (await client.get(path)).json() == later
+    assert len(calls) == 2 and question not in str(calls[1])
+    evidence = (await client.get(path + "/observations/" + HUY)).json()
+    assert len([e for e in evidence if e["words"] == reply["words"]]) == 1
+    assert "question_stage" not in str(evidence) and "follows" not in str(evidence)
 
 
 @pytest.mark.parametrize("conditional", [True, False])

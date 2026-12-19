@@ -76,6 +76,8 @@ def execute(state, step, writer=None):
     if step.kind == "dial":
         calls.dial(state, events)
     if step.kind == "move" and here in COUNTER:
+        for observer in room:
+            state.get("follow_up", {}).get(observer, {}).pop("recent_reply", None)
         events.append(
             (
                 [p for p in room if p != VY],

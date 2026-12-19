@@ -808,6 +808,10 @@ export interface components {
         Reaction: {
             /** Id */
             id: number;
+            /** Follows */
+            follows?: number | null;
+            /** Question Stage */
+            question_stage?: ("open" | "clarifying" | "deferred" | "closed") | null;
             /**
              * Actor
              * @enum {string}
