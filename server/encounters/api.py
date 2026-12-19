@@ -12,9 +12,23 @@ from ..scene.contracts import SceneCommand
 from ..scene.writer import LocalWriter
 from ..sessions import require
 from ..store import one, run
-from .contracts import Encounter, EncounterRef, Spoken, StartEncounter
-from .dialogue import advance, make_frame, parse
-from .timeline import changes_during_wait
+from .contracts import (
+    Choice,
+    Encounter,
+    EncounterRef,
+    MealObservation,
+    Spoken,
+    StartEncounter,
+)
+from .dialogue import advance, make_frame
+from .meals import (
+    ACTIONS,
+    bind_plan,
+    choices,
+    decide,
+)
+from .meals import observations as meal_observations
+from .timeline import changes_during_wait, checked_source
 
 
 def branch(conn, user, eid, *, lock=False):
@@ -61,6 +75,9 @@ def view(conn, user, eid):
         for step in turn["steps"]:
             if "speech" in step:
                 step.setdefault("audience", row["frame"]["audience"])
+    meal = row["state"].get("meal", {})
+    question = meal.get("question") or {}
+    options = choices(row["state"])
     return Encounter(
         **summary(row),
         cards={
@@ -77,6 +94,16 @@ def view(conn, user, eid):
         + timedelta(seconds=row["state"]["elapsed"]),
         due=(row["state"].get("pending") or {}).get("due"),
         ended=row["state"].get("ended"),
+        choice=Choice(
+            kind=question.get("kind", "continuation"),
+            other=question.get("other"),
+            commands={key: f"*{ACTIONS[key]}*" for key in options},
+            price=meal.get("price"),
+        )
+        if options
+        else None,
+        remainder=row["state"].get("remainder", []),
+        meal_cash=meal.get("cash"),
         turns=turns,
     )
 
@@ -137,7 +164,7 @@ def reserve(conn, user, eid, cmd):
         eid=eid,
     ).first():
         raise HTTPException(409, "turn_active")
-    plan = parse(cmd.text)
+    plan = bind_plan(row["state"], cmd.text)
     run(
         conn,
         """INSERT INTO encounter_turns(encounter_id,id,base_revision,command,plan,status)
@@ -167,12 +194,29 @@ def apply_step(engine, user, eid, tid, writer):
         if revision != row["revision"]:
             raise HTTPException(409, "stale_revision")
         step = turn["plan"][cursor]
-        changes = changes_during_wait(conn, user, row, step)
+        if step["kind"] == "decision":
+            world, previous, events, origin, _ = checked_source(conn, user, row)
+        else:
+            changes = changes_during_wait(conn, user, row, step)
     state = deepcopy(row["state"])
     frame = state.get("current", row["frame"])
-    event = advance(frame, state, step, writer, changes=changes)
+    if step["kind"] == "decision":
+        event = decide(world, previous, events, origin, state, step["option"])
+    else:
+        event = advance(frame, state, step, writer, changes=changes)
     blocked = event["status"] == "blocked"
     stopped = state.get("ended")
+    if step["kind"] != "decision" and not blocked:
+        if state.get("meal", {}).get("question"):
+            stopped = "choice_required"
+        if stopped == "choice_required" or "remainder" in state:
+            tail = turn["plan"][cursor + 1 :]
+            if event.get("unspent"):
+                tail = [{"kind": "wait", "seconds": event["unspent"]}, *tail]
+            if tail and not state.get("ended"):
+                state["remainder"] = tail
+            else:
+                state.pop("remainder", None)
     status = (
         "blocked"
         if blocked or stopped
@@ -262,6 +306,15 @@ def encounter_router(engine, owner, settings, generator):
                 if step.get("speech")
                 and person in step.get("audience", row["frame"]["audience"])
             ]
+
+    @router.get("/encounters/{eid}/meals/{person}")
+    def meal_receipts(
+        eid: UUID, person: str, request: Request
+    ) -> list[MealObservation]:
+        with engine.begin() as conn:
+            row = branch(conn, owner(request), eid)
+            events = row["state"].get("meal", {}).get("events", [])
+            return meal_observations(events, person)
 
     @router.post("/encounters/{eid}/turns")
     def play(eid: UUID, command: SceneCommand, request: Request) -> Encounter:

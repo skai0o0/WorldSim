@@ -216,7 +216,9 @@ async def conversation(url):
 
 
 @asynccontextmanager
-async def open_conversation(url, minute=736, package=None, actor=VY, listener=HUY):
+async def open_conversation(
+    url, minute=736, package=None, actor=VY, listener=HUY, day=1
+):
     calls = []
     hold = asyncio.Event()
     hold.set()
@@ -251,16 +253,16 @@ async def open_conversation(url, minute=736, package=None, actor=VY, listener=HU
         assert (
             await client.post(
                 world + "/runs",
-                json={"id": str(uuid4()), "expected_revision": 0, "days": 1},
+                json={"id": str(uuid4()), "expected_revision": 0, "days": day},
             )
         ).status_code == 200
-        at = (await client.get(world + f"?day=1&minute={minute}")).json()
+        at = (await client.get(world + f"?day={day}&minute={minute}")).json()
         origin = {
-            "expected_revision": 1,
+            "expected_revision": day,
             "id": str(uuid4()),
             "actor": actor,
             "listener": listener,
-            "day": 1,
+            "day": day,
             "minute": minute,
             "state_hash": at["state_hash"],
         }
@@ -412,11 +414,270 @@ async def test_stop_before_player_action_with_earlier_reply(url):
     async with open_conversation(url, 759) as (c, _, _, path, calls, _, _):
         response = await play(c, path, 0, '"Đang làm gì vậy?" *Đợi 2 phút.* "Em nhận."')
         assert len(calls) == 1 and calls[0]["state"]["activity"] == "work"
-        assert response["ended"] == "actor_required" and response["elapsed"] == 59
-        assert response["turns"][0]["steps"][1]["unspent"] == 61
+        assert response["choice"]["kind"] == "order" and response["elapsed"] == 60
+        assert response["ended"] is None
+        assert response["turns"][0]["steps"][1]["unspent"] == 60
+        assert response["remainder"] == [
+            {"kind": "wait", "seconds": 60},
+            {"kind": "say", "body": "Em nhận."},
+        ]
         assert response["turns"][0]["cursor"] == 1
         heard = (await c.get(path + "/observations/" + HUY)).json()
         assert [s["at"] for s in heard] == [0, 2] and "Em nhận" not in str(heard)
+
+
+async def select(c, path, data, option):
+    return await play(c, path, data["revision"], data["choice"]["commands"][option])
+
+
+@pytest.mark.parametrize("decision", ["accept", "decline"])
+async def test_only_an_explicit_decision_can_settle_the_meal(url, decision):
+    async with open_conversation(url, 759) as (c, world, _, path, calls, _, _):
+        original = (await c.get(world)).json()
+        data = await play(
+            c, path, 0, '"Chào anh." *Đợi 2 phút.* "Đang làm gì vậy?" *Đợi 3 giây.*'
+        )
+        assert data["meal_cash"] == 85000 and data["choice"]["price"] == 25000
+        assert data["choice"]["commands"].keys() == {"buy", "skip"}
+        assert len(calls) == 1 and data["elapsed"] == 60
+        assert "sold_out" not in str(data) and "invited" not in str(data)
+        assert (await c.get(path + "/meals/" + VY)).json() == []
+        for invalid in [
+            '"Tôi mua một phần cơm."',
+            "*Tôi nhận phần cơm.*",
+            '*Tôi không mua cơm.* "Nói luôn."',
+            "*Đợi 1 phút.*",
+        ]:
+            assert (
+                await c.post(path + "/turns", json=turn(2, invalid))
+            ).status_code == 409
+        assert (await c.get(path)).json() == data
+        cmd = turn(2, data["choice"]["commands"]["buy"])
+        asked = (await c.post(path + "/turns", json=cmd)).json()
+        assert (await c.post(path + "/turns", json=cmd)).json() == asked
+        assert asked["choice"]["kind"] == "receive" and asked["choice"]["other"] == HUY
+        assert asked["meal_cash"] == 85000 and asked["cards"][VY]["activity"] == "work"
+        assert [x["kind"] for x in asked["turns"][-1]["steps"][0]["outcomes"]] == [
+            "sold_out",
+            "invited",
+        ]
+        assert (
+            await c.post(
+                path + "/turns", json=turn(2, asked["choice"]["commands"][decision])
+            )
+        ).status_code == 409
+        assert (await c.get(path)).json() == asked
+        settled = await select(c, path, asked, decision)
+        assert (
+            settled["elapsed"] == 60
+            and settled["choice"]["kind"] == "continuation"
+            and len(calls) == 1
+        )
+        assert settled["cards"][VY]["activity"] == (
+            "meal" if decision == "accept" else "work"
+        )
+        assert settled["meal_cash"] == 85000
+        mine = (await c.get(path + "/meals/" + VY)).json()
+        theirs = (await c.get(path + "/meals/" + HUY)).json()
+        assert mine[-1]["kind"] == ("received" if decision == "accept" else "declined")
+        assert theirs[-1]["kind"] == ("gave" if decision == "accept" else "refused")
+        assert all(row["kind"] != "sold_out" for row in theirs)
+        assert len((await c.get(path + "/observations/" + HUY)).json()) == 2
+        continuation = turn(4, settled["choice"]["commands"]["resume"])
+        result = (await c.post(path + "/turns", json=continuation)).json()
+        assert (
+            result["choice"] is None
+            and result["remainder"] == []
+            and result["elapsed"] == 123
+        )
+        assert len(calls) == 2 and calls[-1]["state"]["activity"] == "meal"
+        assert all(
+            x not in str(calls[-1])
+            for x in ("85000", "sold_out", "choice", "remainder", "invited")
+        )
+        assert (
+            await c.post(path + "/turns", json=continuation)
+        ).json() == result and len(calls) == 2
+        resumed = await play(c, path, result["revision"], "*Đợi 14 phút.*")
+        assert resumed["cards"][VY]["activity"] == "work" and resumed["ended"] is None
+        assert (await c.get(world)).json() == original
+        assert (await c.get(path)).json() == resumed
+        assert len(calls) == 2
+
+
+async def test_offer_is_optional_and_orders_do_not_get_charged_twice(url):
+    async with open_conversation(url, 759, actor=HUY, listener=VY) as (
+        c,
+        world,
+        _,
+        path,
+        calls,
+        _,
+        _,
+    ):
+        pending = await play(c, path, 0, "*Đợi 1 phút.*")
+        order = turn(1, pending["choice"]["commands"]["buy"])
+        ordered = (await c.post(path + "/turns", json=order)).json()
+        assert ordered["choice"]["kind"] == "offer" and ordered["choice"]["other"] == VY
+        assert (
+            ordered["meal_cash"] == 60000
+            and ordered["turns"][-1]["steps"][0]["cash_change"] == -25000
+        )
+        kept = await select(c, path, ordered, "keep")
+        assert kept["choice"]["other"] == MAI
+        shared = await select(c, path, kept, "share")
+        assert shared["choice"] is None and shared["meal_cash"] == 60000
+        assert (
+            await c.post(path + "/turns", json=order)
+        ).json() == shared and not calls
+        vy_heard = (await c.get(path + "/meals/" + VY)).json()
+        assert [x["kind"] for x in vy_heard] == ["sold_out"]
+        assert "kept" not in str(vy_heard) and "60000" not in str(vy_heard)
+        assert (await c.get(path + "/meals/" + MAI)).json()[-1]["kind"] == "received"
+        assert shared["cards"][VY]["activity"] == "work"
+        result = await play(
+            c,
+            path,
+            shared["revision"],
+            '*Đợi 1 phút.* "Đang làm gì vậy?" *Đợi 3 giây.*',
+        )
+        assert (
+            calls[0]["state"]["activity"] == "work"
+            and result["cards"][VY]["activity"] == "work"
+        )
+        assert (await c.get(world + "?day=1&minute=761")).json()["cards"][VY][
+            "activity"
+        ] == "meal"
+        c.cookies.clear()
+        await c.get("/api/profiles")
+        assert (await c.get(path + "/meals/" + VY)).status_code == 404
+
+
+async def test_skip_and_discard_never_publish_the_tail(url):
+    async with open_conversation(url, 759) as (c, _, _, path, calls, _, _):
+        data = await play(c, path, 0, '*Đợi 3 phút.* "Em nhận."')
+        invited = await select(c, path, data, "skip")
+        assert invited["meal_cash"] == 85000 and invited["choice"]["kind"] == "receive"
+        rejected = await select(c, path, invited, "decline")
+        dropped = await select(c, path, rejected, "discard")
+        assert (
+            dropped["elapsed"] == 60
+            and dropped["choice"] is None
+            and dropped["remainder"] == []
+        )
+        assert dropped["cards"][VY]["activity"] == "work"
+        assert (await c.get(path + "/observations/" + HUY)).json() == [] and not calls
+        assert [r["kind"] for r in (await c.get(path + "/meals/" + VY)).json()] == [
+            "skipped",
+            "invited",
+            "declined",
+        ]
+
+
+@pytest.mark.parametrize("market", [False, True])
+async def test_reconstruct_choice_from_the_selected_package_and_day(url, market):
+    package = alley(large=True) if market else studio()
+    actor, other, day = (
+        ("resident_09", "resident_10", 30) if market else ("singer", "musician", 1)
+    )
+    async with open_conversation(url, 759, package, actor, other, day) as (
+        c,
+        world,
+        _,
+        path,
+        calls,
+        _,
+        _,
+    ):
+        before = (await c.get(world + "/replay")).json()
+        data = await play(c, path, 0, "*Đợi 20 phút.*")
+        assert data["day"] == day and data["choice"]["price"] == package.meal_price
+        settled = await select(c, path, data, "buy")
+        if market:
+            assert settled["choice"]["other"] == other
+            settled = await select(c, path, settled, "accept")
+            assert settled["meal_cash"] == data["meal_cash"]
+        else:
+            assert settled["meal_cash"] == data["meal_cash"] - 20000
+        assert settled["cards"][actor]["activity"] == "meal"
+        result = await select(c, path, settled, "resume")
+        assert (
+            result["elapsed"] == 1200 and result["cards"][actor]["activity"] != "meal"
+        )
+        assert not calls and not result["ended"]
+        assert (await c.get(world + "/replay")).json() == before
+
+
+async def test_insufficient_funds_do_not_create_lunch_or_a_debt(url):
+    p = alley()
+    p.meal_price = 100000
+    async with open_conversation(url, 759, p) as (c, _, _, path, calls, _, _):
+        data = await play(c, path, 0, "*Đợi 1 phút.*")
+        assert data["choice"]["price"] == 100000
+        settled = await select(c, path, data, "buy")
+        assert settled["meal_cash"] == 85000
+        assert settled["cards"][VY]["activity"] == "work"
+        assert settled["choice"] is None and not calls
+        assert [x["kind"] for x in (await c.get(path + "/meals/" + VY)).json()] == [
+            "no_funds"
+        ]
+
+
+async def test_explicit_skip_reallocates_a_real_portion(url):
+    async with open_conversation(url, 759, actor=HUY, listener=VY) as (
+        c,
+        world,
+        _,
+        path,
+        calls,
+        _,
+        _,
+    ):
+        original = (await c.get(world + "?day=1&minute=761")).json()
+        order = await play(c, path, 0, "*Đợi 1 phút.*")
+        offered = await select(c, path, order, "skip")
+        assert offered["meal_cash"] == 85000
+        assert offered["choice"]["kind"] == "receive"
+        result = await select(c, path, offered, "decline")
+        assert result["cards"][HUY]["activity"] == "work"
+        receipts = (await c.get(path + "/meals/" + VY)).json()
+        assert [(r["kind"], r["other"]) for r in receipts] == [
+            ("buy", None),
+            ("offered", MAI),
+            ("gave", MAI),
+        ]
+        assert receipts[0]["amount"] == 25000
+        mai = (await c.get(path + "/meals/" + MAI)).json()
+        assert [(r["kind"], r["other"]) for r in mai] == [
+            ("sold_out", None),
+            ("invited", VY),
+            ("received", VY),
+        ]
+        assert result["meal_cash"] == 85000
+        assert [r["kind"] for r in (await c.get(path + "/meals/" + HUY)).json()] == [
+            "skipped",
+            "invited",
+            "declined",
+        ]
+        assert original["cards"][HUY]["activity"] == "meal"
+        assert (
+            await c.get(world + "?day=1&minute=761")
+        ).json() == original and not calls
+
+
+async def test_other_scheduled_actions_still_require_control(url):
+    async with open_conversation(url, 724, actor=HUY, listener=VY) as (
+        c,
+        _,
+        _,
+        path,
+        calls,
+        _,
+        _,
+    ):
+        stopped = await play(c, path, 0, "*Đợi 2 phút.*")
+        assert stopped["ended"] == "actor_required" and stopped["elapsed"] == 59
+        assert not stopped["choice"] and not calls
 
 
 def test_address_and_activity_are_selected_at_the_due_second():

@@ -517,7 +517,7 @@ export default function Neighborhood({ trial = false }: { trial?: boolean }) {
               v={v}
               actor={actor}
               disabled={disabled || minute !== v.minute}
-              seek={() => void attempt(() => load(v.id, v.day, 736))}
+              seek={(selectedMinute) => void attempt(() => load(v.id, v.day, selectedMinute))}
             />
           )}
           <div className="life-mobile">

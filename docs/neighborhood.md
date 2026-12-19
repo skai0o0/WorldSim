@@ -35,6 +35,20 @@ Start a separate conversation as Vy with Huy at 11:59 on day one. Use these comm
 
 Open **Trạng thái** to inspect each present speaker's activity, outfit, posture, gaze, hands, expression and condition at the branch clock. The autonomous preview has a separate clock. Each recorded speech has its own audience, even after a resident leaves.
 
+### Choose at lunch
+
+Start on day one in **Hẻm Bông Giấy**. Choose **Trò chuyện với cư dân**, **Trước bữa trưa · 12:39**, Vy and Huy. Enter `*Đợi 2 phút.* "Đang làm gì vậy?" *Đợi 3 giây.*`.
+
+1. At 12:40 the wait pauses with 60 seconds left. Only the participant's money and the price are shown in the order prompt. The unfinished question has no audience.
+2. Choose **Mua một phần** or **Không mua**. The creator's seed sets the order of service. Available stock and cash are checked when the order is served. In this example Vy reaches the counter after the last portion is gone. Her 85,000 đồng remains intact.
+3. A resident who bought a portion may offer to share. If Huy offers, choose **Nhận phần cơm** or **Từ chối**. A purchase or an accepted offer includes a 15-minute meal, followed by a return to the previous activity. Time still advances only on explicit instructions. Selecting Huy as the participant instead lets you choose whom to offer a portion to when an opportunity arises. The other resident may decline.
+4. Review the remaining steps. **Làm tiếp** consumes only the unspent wait and the following instructions. Vy asks at 12:41:00. **Bỏ phần còn lại** clears those steps at 12:40 without speaking. Reloading keeps the same choice open. Neither option reverses an earlier payment or response.
+5. Open **Luồng dữ liệu** and select a resident. The meal view shows that resident's own purchase, offer or response records. A private inability to buy stays with the diner. The speech view contains only audible words. Buttons represent actions and never produce invented dialogue.
+
+The [branch policy](../server/encounters/meals.py) uses the same queue, portions, hunger, work shifts and relationship rules as the [autonomous day](../server/life/engine.py). Each choice binds to the server's current question, participant, counterpart and revision. Only a single marked action can answer it. A quoted answer, an extra command or a choice from another revision cannot settle the meal. Explicit choices and committed effects stay in the branch. The server checks the original journal prefix and the stored meal outcomes when reconstructing the queue through a later requested minute. A changed allocation can affect another resident's activity and the next wording packet. The preview's journal stays intact.
+
+The order prompt is available only when an eligible participant crosses the start of lunch during a wait. Starting at 12:40 or later loads an already settled minute. Branches that stopped in earlier versions retain their recorded stop.
+
 ### Branch and delivery rules
 
 The [API](../server/encounters/api.py) accepts an explicit world revision, day, minute, state hash, actor, listener and request ID at `POST /api/worlds/{id}/encounters`. It restores only through that minute, checks the hash and freezes an encounter outside the autonomous journal. The browser stores the active branch ID. PostgreSQL owns the role, room, participants, address terms, clock, pending reply and ordered turns. The parent's controls always operate on the preview, even when a conversation from an earlier minute is open.
@@ -52,7 +66,7 @@ Each new `POST /api/encounters/{id}/turns` includes the last seen revision, a fr
 
 The [timeline](../server/encounters/timeline.py) checks the saved day and the starting state before projecting across a minute boundary. The writer receives the listener's information at the instant of speech. A new arrival can change which address form applies or make a planned disclosure inappropriate. The service then withholds an unsafe reply without calling the model. The source of an earlier report stays linked for up to 60 seconds. A timely follow-up retains its link across split waits unless the evidence or room invalidates it.
 
-The branch stops when the listener leaves, before the participant would need to act, or at the end of the saved day. The trace retains the unfinished wait and remaining steps. For example, start at 14:59 as Vy with Huy, then enter `*Đợi 58 giây.* "Chào anh." *Đợi 1 phút.*`. Huy leaves at 15:00 before he can answer. The last 58 seconds remain unspent. A stopped conversation can be inspected and a fresh one started at a chosen point. A conversation cannot change the parent journal. Only the chosen listener responds here. For calls, private texts, movement, conditions and independent bids from several residents, use the [counter scene](scene.md).
+The branch pauses for supported lunch choices. It ends when the listener leaves, before an unsupported participant action or at the end of the saved day. The trace retains the unfinished wait and remaining steps. For example, start at 14:59 as Vy with Huy, then enter `*Đợi 58 giây.* "Chào anh." *Đợi 1 phút.*`. Huy leaves at 15:00 before he can answer. The last 58 seconds remain unspent. A stopped conversation can be inspected and a fresh one started at a chosen point. A conversation cannot change the parent journal. Only the chosen listener responds verbally here. For calls, private texts, movement, conditions and independent bids from several residents, use the [counter scene](scene.md).
 
 ## One late opening
 

@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { ArrowLeft, ChatCircleText, CaretDown, PaperPlaneRight } from '@phosphor-icons/react'
 import { api, ApiError, issue } from './api'
-import { activity, at, name, place, type View } from './lifeText'
+import { activity, at, money, name, place, type View } from './lifeText'
+import { describeMeal, MealChoice, MealReceipts } from './MealChoice'
 import type { components } from './schema'
 import './encounter.css'
 
@@ -12,7 +13,7 @@ type Props = {
   v: View
   actor: string
   disabled: boolean
-  seek: () => void
+  seek: (minute: number) => void
 }
 
 const reasons: Record<string, string> = {
@@ -22,6 +23,8 @@ const reasons: Record<string, string> = {
   actor_required: 'Đã dừng trước hành động tiếp theo của bạn. Nhánh này không tự quyết thay bạn.',
   day_end: 'Đã đến cuối ngày.',
   encounter_ended: 'Cuộc trò chuyện này đã kết thúc. Bạn có thể mở lại để xem.',
+  meal_changed: 'Bữa trưa không khớp với dữ liệu đã lưu. Lựa chọn chưa được áp dụng.',
+  choice_required: 'Đang chờ bạn quyết định.',
   check_listener: 'Lời gọi chưa khớp người nghe. Kiểm tra lại trước khi nói.',
   out_of_range: 'Hai người cần cùng ở một nơi và đang thức.',
   missing_address: 'Cặp này chưa có đủ cách xưng hô.',
@@ -47,6 +50,7 @@ const status: Record<string, string> = {
   scheduled: 'Chờ lên tiếng',
   spoken: 'Đã nói',
   wait: 'Đã đợi',
+  decision: 'Đã chọn',
   failed: 'Lỗi sinh lời',
 }
 const explain = (reason: string | null) => (reason && reasons[reason]) || issue(reason)
@@ -110,6 +114,7 @@ function Inspect({ v, c }: { v: View; c: Exchange }) {
           </p>
         ))
       )}
+      {c.meal_cash != null && <MealReceipts key={person} v={v} c={c} person={person} />}
       <h4>Nhật ký quản trò · Bản gốc {c.source_revision}</h4>
       {c.turns.map((turn, i) => (
         <details key={turn.id}>
@@ -131,6 +136,12 @@ function Inspect({ v, c }: { v: View; c: Exchange }) {
                 </small>
               )}
               {!!step.unspent && <small>Còn {step.unspent} giây chưa đợi.</small>}
+              {step.cash_change != null && (
+                <small>Thay đổi tiền mặt · {money(step.cash_change)}</small>
+              )}
+              {step.outcomes?.map((row) => (
+                <small key={row.number}>{describeMeal(v, c.actor, row)}</small>
+              ))}
               {step.writer && (
                 <small>
                   {step.writer.source === 'approved_line'
@@ -179,6 +190,18 @@ function StepLog({ v, c, step }: { v: View; c: Exchange; step: Schema['Encounter
           </small>
           <div>{speech.words}</div>
         </div>
+      ),
+    })
+  if (step.outcomes?.length || step.option === 'discard')
+    changes.push({
+      at: step.elapsed,
+      node: (
+        <p key="meal">
+          <time>{clock(c, step.elapsed)}</time> ·{' '}
+          {step.option === 'discard'
+            ? 'Đã bỏ phần còn lại.'
+            : step.outcomes?.map((row) => describeMeal(v, c.actor, row)).join(' ')}
+        </p>
       ),
     })
   if (step.status === 'failed')
@@ -276,6 +299,11 @@ function Conversation({ v, initial, leave }: { v: View; initial: Exchange; leave
       )}
       <details className="meet-people">
         <summary>Trạng thái tại {c.clock.slice(11, 19)}</summary>
+        {c.meal_cash != null && (
+          <small>
+            Tiền của {name(v, c.actor)} trong bữa trưa · {money(c.meal_cash)}
+          </small>
+        )}
         {Object.entries(c.cards).map(([id, card]) => (
           <div key={id}>
             <b>{name(v, id)}</b> · {activity[card.activity]} · {card.condition}
@@ -296,22 +324,28 @@ function Conversation({ v, initial, leave }: { v: View; initial: Exchange; leave
           turn.steps.map((step) => <StepLog v={v} c={c} step={step} key={step.revision} />),
         )}
       </div>
-      <div role="status" className="meet-hint">
-        {locked
-          ? 'Đang xử lý lượt…'
-          : c.ended
-            ? explain(c.ended) + (unspent ? ' Còn ' + unspent + ' giây chưa đợi.' : '')
-            : latest?.reason
-              ? explain(latest.reason)
-              : c.due != null
-                ? 'Còn ' + (c.due - c.elapsed) + ' giây tới lượt đáp. Bạn có thể nói tiếp hoặc đợi.'
-                : latest?.steps.at(-1)?.status === 'quiet' ||
-                    (latest?.steps.some((step) => step.speech) &&
-                      latest.steps.filter((step) => step.speech).at(-1)?.status === 'quiet')
-                  ? name(v, c.listener) + ' im lặng.'
-                  : 'Thời gian chỉ trôi khi bạn đợi. Mỗi lần có thể đợi tối đa 60 phút.'}
-      </div>
-      {!ended && (
+      {c.choice ? (
+        <MealChoice v={v} c={c} disabled={locked || !!retry} send={(text) => void send(text)} />
+      ) : (
+        <div role="status" className="meet-hint">
+          {locked
+            ? 'Đang xử lý lượt…'
+            : c.ended
+              ? explain(c.ended) + (unspent ? ' Còn ' + unspent + ' giây chưa đợi.' : '')
+              : latest?.reason
+                ? explain(latest.reason)
+                : c.due != null
+                  ? 'Còn ' +
+                    (c.due - c.elapsed) +
+                    ' giây tới lượt đáp. Bạn có thể nói tiếp hoặc đợi.'
+                  : latest?.steps.at(-1)?.status === 'quiet' ||
+                      (latest?.steps.some((step) => step.speech) &&
+                        latest.steps.filter((step) => step.speech).at(-1)?.status === 'quiet')
+                    ? name(v, c.listener) + ' im lặng.'
+                    : 'Thời gian chỉ trôi khi bạn đợi. Mỗi lần có thể đợi tối đa 60 phút.'}
+        </div>
+      )}
+      {!ended && !c.choice && (
         <div className="meet-prompts">
           {questions.map((q) => (
             <button
@@ -327,10 +361,10 @@ function Conversation({ v, initial, leave }: { v: View; initial: Exchange; leave
       <form
         onSubmit={(e) => {
           e.preventDefault()
-          void send(draft)
+          if (!c.choice && !ended) void send(draft)
         }}
       >
-        {!ended && (
+        {!ended && !c.choice && (
           <textarea
             rows={2}
             aria-label="Lời của bạn"
@@ -346,7 +380,7 @@ function Conversation({ v, initial, leave }: { v: View; initial: Exchange; leave
           <button type="button" aria-expanded={inspect} onClick={() => setInspect(!inspect)}>
             Luồng dữ liệu <CaretDown />
           </button>
-          {!ended && (
+          {!ended && (!c.choice || retry) && (
             <span className="meet-controls">
               {retry ? (
                 <button type="button" onClick={() => void send(retry.text)} disabled={locked}>
@@ -452,8 +486,13 @@ function Picker({
           Cuộc trò chuyện được lưu riêng.
         </span>
         {v.minute !== 736 && (
-          <button onClick={seek} disabled={disabled || busy}>
+          <button onClick={() => seek(736)} disabled={disabled || busy}>
             Đến 12:16
+          </button>
+        )}
+        {v.minute !== 759 && (
+          <button onClick={() => seek(759)} disabled={disabled || busy}>
+            Trước bữa trưa · 12:39
           </button>
         )}
       </div>

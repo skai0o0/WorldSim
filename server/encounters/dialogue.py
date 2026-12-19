@@ -378,6 +378,10 @@ def advance(frame, state, step, writer, *, changes=None):
             if state.pop("pending", None):
                 result["superseded"] = True
             break
+        if change.meal is not None:
+            end = change.at
+            state["meal"] = change.meal
+            break
         # New information permits an updated answer. A source from the old
         # observation must never become the source of the new one.
         topic = state.get("topic")
@@ -391,6 +395,8 @@ def advance(frame, state, step, writer, *, changes=None):
             state.pop("last", None)
     if (bid := state.get("pending")) and bid["due"] <= end:
         result = publish(frame, state, writer)
+    if state.get("meal", {}).get("question"):
+        result["unspent"] = at + step["seconds"] - end
     state["elapsed"] = end
     # A pending follow-up was linked at the cue. An intermediate wait cannot
     # expire that link. Delivery still rechecks the room and the evidence.

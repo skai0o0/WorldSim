@@ -122,7 +122,7 @@ Each milestone extends the previous working demo. Keep the chat and turn inspect
 | M2 · One scene | Talk as Vy at the rice shop using speech and private messages | Current state, audience, address, filtered evidence and the first blocked action |
 | M3 · Independent reactions | Wait, interrupt, [follow up on a question](docs/scene.md#following-an-exchange) or let someone decline or stay quiet | Per-person options, linked reactions, time order, observations, [wording choices and fallback reasons](docs/scene.md#counter-voices) |
 | M4 · Independent life | Advance [Hẻm Bông Giấy](docs/neighborhood.md) by seven simulated days | Schedules, memory, relationship changes, resource checks and deterministic replay |
-| M5 · Creator and internal alpha | Design a setting, export it, [speak as the room changes](docs/neighborhood.md#when-someone-enters-mid-conversation) or test the 24-person market | Versioned rules, per-line audiences, isolated conversation branches, 30-day runs, outage drills, cost and [evaluation results](docs/alpha-results.md) |
+| M5 · Creator and internal alpha | Design a setting, [speak as the room changes](docs/neighborhood.md#when-someone-enters-mid-conversation), [make a lunch decision](docs/neighborhood.md#choose-at-lunch) or test the 24-person market | Versioned rules, per-line audiences, resource allocation, preserved intent, 30-day runs, outage drills, cost and [evaluation results](docs/alpha-results.md) |
 
 See [milestone checks](docs/architecture.md#6-build-order-and-acceptance) for the demonstration and pass conditions at each stage. Reuse [conversation review cases](docs/gap-review.md) when their corresponding behavior enters the product.
 

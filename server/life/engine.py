@@ -86,7 +86,7 @@ class Day(Social, Access):
         values = {k: min(100, max(0, old[k] + v)) for k, v in deltas.items()}
         return {**ties, toward: {**old, **values, "source": receipt}}
 
-    def run(self):
+    def run(self, *, until=1440):
         self.record(
             "open_day",
             world={
@@ -107,9 +107,11 @@ class Day(Social, Access):
         if x and self.day == x.day - 1:
             self.schedule(720, 1, x.worker, self.send, x.cover, "cover_request")
         self.schedule(760, 3, "", self.lunch)
-        while self.queue:
+        while self.queue and self.queue[0][0] <= until:
             self.minute, _, actor, method, args = heapq.heappop(self.queue)
             getattr(self, method)(actor, *args)
+        if until < 1440:
+            return self.events
         self.minute = 1440
         if any(
             r["place"] != self.people[i].home
@@ -328,19 +330,7 @@ class Day(Social, Access):
         remaining = self.state["meals"][place]
         if r["cash"] < price or not remaining:
             reason = "no_funds" if r["cash"] < price else "sold_out"
-            self.record(
-                "no_meal",
-                actor,
-                basis=reason,
-                options=["buy", "wait"],
-                changes={
-                    actor: {
-                        "hunger": r["hunger"] + 32,
-                        "energy": max(0, r["energy"] - 18),
-                    }
-                },
-                seen={actor: self.observe(actor, reason, place)},
-            )
+            self.miss_meal(actor, place, reason)
             return
         self.orders[actor] = r["activity"]
         self.record(
@@ -361,6 +351,29 @@ class Day(Social, Access):
         )
         self.schedule(self.minute + 15, 0, actor, self.resume)
 
+    def miss_meal(self, actor, place, reason):
+        r = self.residents[actor]
+        self.record(
+            "no_meal",
+            actor,
+            basis=reason,
+            options=["buy", "wait"],
+            changes={
+                actor: {
+                    "hunger": r["hunger"] + 32,
+                    "energy": max(0, r["energy"] - 18),
+                }
+            },
+            seen={actor: self.observe(actor, reason, place)},
+        )
+
+    def willing_to_share(self, helper, actor):
+        return self.residents[helper]["ties"][actor]["friction"] <= 20
+
+    def willing_to_accept(self, actor, helper):
+        r = self.residents[actor]
+        return r["hunger"] >= 55 and r["ties"][helper]["friction"] <= 20
+
     def offer_share(self, actor, order, memory=None):
         recipient = self.residents[actor]
         for helper in order:
@@ -377,7 +390,7 @@ class Day(Social, Access):
             cue = self.observe(helper, "without_lunch", actor, "sight")
             if memory:
                 cue["recalled"] = memory["number"]
-            if other["ties"][actor]["friction"] > 20:
+            if not self.willing_to_share(helper, actor):
                 self.record(
                     "withhold",
                     helper,
@@ -405,7 +418,7 @@ class Day(Social, Access):
                     actor: offer,
                 },
             )
-            if recipient["hunger"] < 55 or recipient["ties"][helper]["friction"] > 20:
+            if not self.willing_to_accept(actor, helper):
                 self.record(
                     "decline",
                     actor,

@@ -48,6 +48,23 @@ class Presence(BaseModel):
     left: list[str]
 
 
+class MealObservation(BaseModel):
+    kind: str
+    other: str | None
+    minute: int
+    source: str
+    channel: str
+    number: int
+    amount: int | None
+
+
+class Choice(BaseModel):
+    kind: Literal["order", "offer", "receive", "continuation"]
+    other: str | None
+    commands: dict[str, str]
+    price: int | None
+
+
 class EncounterStep(BaseModel):
     revision: int
     elapsed: int
@@ -61,6 +78,9 @@ class EncounterStep(BaseModel):
     audience: list[str] = Field(default_factory=list)
     presence: list[Presence] = Field(default_factory=list)
     unspent: int = Field(default=0, ge=0)
+    option: str | None = None
+    outcomes: list[MealObservation] = Field(default_factory=list)
+    cash_change: int | None = None
 
 
 class EncounterTurn(BaseModel):
@@ -84,3 +104,6 @@ class Encounter(EncounterRef):
     turns: list[EncounterTurn]
     due: int | None
     ended: str | None
+    choice: Choice | None
+    remainder: list[dict]
+    meal_cash: int | None

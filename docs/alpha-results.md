@@ -4,6 +4,24 @@
 
 **Scope.** This is the local M4 and M5 engineering trial. The week, month, creator editor, private counter and replay paths ran on this workstation. Reader scores, an independent creator session and a comparative routing cost remain open. These results do not establish readiness for public release.
 
+## Lunch decisions on a participant branch
+
+The [Chrome run](../client/tests/encounters.mjs) used the day-one alley, a fresh local identity, the self-hosted Gemma route and schema `0006_encounters`. At 12:39 Vy queued a two-minute wait followed by a question and another three-second wait. The order prompt arrived at 12:40. Stock ran out before Vy's turn. Her balance remained 85,000 đồng. Huy offered food. Reload preserved this unanswered offer and the remaining three steps.
+
+After Vy accepted, the clock still read 12:40. Only the explicit continuation sent the question. Huy replied “Anh đang ăn cơm nè.” at 12:41:02 using his eating state. The accepted model call took 610 ms in this exercise. The order, offer and choice required no inference. The wording packet excluded Vy's balance, her failed purchase and the unfinished plan. A separate refusal followed by discarding the tail left the unsaid line absent after reload.
+
+The [PostgreSQL exercises](../tests/test_encounters.py) also put the participant in Huy's role. Each case starts from the same snapshot. All outcomes below are rule-driven.
+
+| Participant choice | Consequence on this branch |
+|---|---|
+| Huy buys, keeps his portion when Vy is considered and offers to Mai | One charge of 25,000 đồng. Mai accepts. Vy remains at work and learns only that her order failed. Huy's private decision is absent from her observations. |
+| Huy skips and declines a coworker's offer | Vy gets the available portion, pays 25,000 đồng and independently offers to Mai. Mai accepts. Huy's own receipts omit that exchange. |
+| The creator sets a price of 100,000 đồng | Vy cannot afford a portion. The order leaves her cash unchanged and creates no obligation. |
+
+Two additional database cases used different actor IDs. On day one in **Gánh hát ven sông** the singer paid the creator's 20,000 đồng price. On day 30 in **Xóm Chợ Cũ** a diner received a shared portion and spent nothing. Both participants finished their meals and reached 12:59 after explicitly continuing. The original replay checkpoints matched in each case. Neither exercise used inference.
+
+Changing a choice affects only the conversation branch. The parent preview retains its original allocations. These exercises cover a scheduled lunch. Arbitrary purchases and independent reader judgments remain outside their scope.
+
 ## Changing audiences and participant roles
 
 The [live Chrome exercise](../client/tests/encounters.mjs) used the local Gemma route, the day-one alley setting and schema `0006_encounters`. The simulation clock and measured inference times are independent. All three answers below were accepted directly. This is a functional check of constrained wording, separate from the 200-command latency sample.

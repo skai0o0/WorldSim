@@ -114,8 +114,12 @@ try {
     const loaded = page.waitForResponse(
       (r) => r.url().includes('minute=' + minute) && r.request().method() === 'GET',
     )
-    await slider.fill(String(minute))
-    await slider.press('Enter')
+    if (minute === 759 && (await button('Trước bữa trưa · 12:39').isVisible())) {
+      await click('Trước bữa trưa · 12:39')
+    } else {
+      await slider.fill(String(minute))
+      await slider.press('Enter')
+    }
     assert.ok((await loaded).ok())
     await panel.getByRole('combobox', { name: 'Bạn vào vai' }).selectOption({ label: 'Vy' })
     await panel.getByRole('combobox', { name: 'Nói với' }).selectOption({ label: 'Huy' })
@@ -179,6 +183,70 @@ try {
     source.writer.source,
     source.writer.duration_ms + ' ms',
   )
+  await openAt(759)
+  await label('Lời của bạn').fill('*Đợi 2 phút.* "Đang làm gì vậy?" *Đợi 3 giây.*')
+  const meal = await post('Gửi', '/turns')
+  assert.equal(meal.choice.kind, 'order')
+  assert.equal(meal.elapsed, 60)
+  assert.equal(meal.meal_cash, 85000)
+  const panelShot = async (tag) => {
+    await page.evaluate(() => document.fonts.ready)
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+    await panel.screenshot({
+      path: fileURLToPath(new URL('../../.local/meal-' + tag + '.png', import.meta.url)),
+    })
+  }
+  await button('Mua một phần').waitFor()
+  await panelShot('order')
+  assert.equal(await label('Lời của bạn').count(), 0)
+  assert.doesNotMatch(await journal.innerText(), /Đang làm gì vậy|hết cơm|ăn chung/)
+  const invited = await post('Mua một phần', '/turns')
+  assert.equal(invited.choice.kind, 'receive')
+  assert.equal(invited.meal_cash, 85000)
+  await journal.getByText(/Đến lượt Vy thì hết cơm/).waitFor()
+  await page.reload()
+  await button('Nhận phần cơm').waitFor()
+  await panelShot('invited')
+  const ate = await post('Nhận phần cơm', '/turns')
+  assert.equal(ate.cards[ate.actor].activity, 'meal')
+  assert.equal(ate.elapsed, 60)
+  await panel.locator('.meal-choice').getByText('Đợi 60 giây').waitFor()
+  assert.doesNotMatch(await journal.innerText(), /Đang làm gì vậy/)
+  await panelShot('paused')
+  await click('Luồng dữ liệu')
+  const receipts = panel.locator('.meal-receipts')
+  await receipts.getByText(/Vy nhận phần cơm Huy chia/).waitFor()
+  assert.doesNotMatch(await receipts.innerText(), /hết cơm/)
+  await label('Góc nghe').selectOption({ label: 'Vy' })
+  await receipts.getByText(/Đến lượt Vy thì hết cơm/).waitFor()
+  await click('Luồng dữ liệu')
+  const completed = await post('Làm tiếp', '/turns')
+  assert.equal(completed.choice, null)
+  assert.equal(completed.elapsed, 123)
+  const reply = completed.turns.at(-1).steps.at(-1)
+  assert.equal(reply.writer.packet.state.activity, 'meal')
+  assert.equal(reply.writer.packet.time.slice(11, 19), '12:41:02')
+  assert.match(reply.speech.words, /đang ăn cơm/)
+  assert.doesNotMatch(JSON.stringify(reply.writer.packet), /85000|sold_out|remainder|invited/)
+  console.log(
+    'Accepted and resumed',
+    reply.speech.words,
+    reply.writer.source,
+    reply.writer.duration_ms + ' ms',
+  )
+  await openAt(759)
+  await label('Lời của bạn').fill('*Đợi 2 phút.* "Em nhận nha."')
+  await post('Gửi', '/turns')
+  await post('Không mua', '/turns')
+  const refused = await post('Từ chối', '/turns')
+  assert.equal(refused.cards[refused.actor].activity, 'work')
+  await post('Bỏ phần còn lại', '/turns')
+  await label('Lời của bạn').waitFor()
+  await page.reload()
+  await journal.getByText(/Vy từ chối phần cơm/).waitFor()
+  assert.doesNotMatch(await journal.innerText(), /Em nhận nha/)
+  assert.equal(await journal.locator('.meet-mine').count(), 0)
+  console.log('Buy, sold-out, role receipts, decline, discard and recovery passed')
   await openAt(899)
   await label('Lời của bạn').fill('*Đợi 58 giây.* "Chào anh." *Đợi 1 phút.* "Chưa nói."')
   const departure = await post('Gửi', '/turns')

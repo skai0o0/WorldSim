@@ -228,6 +228,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/encounters/{eid}/meals/{person}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Meal Receipts */
+        get: operations["meal_receipts_api_encounters__eid__meals__person__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/encounters/{eid}/turns": {
         parameters: {
             query?: never;
@@ -516,6 +533,22 @@ export interface components {
             /** Revision */
             revision: number;
         };
+        /** Choice */
+        Choice: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "order" | "offer" | "receive" | "continuation";
+            /** Other */
+            other: string | null;
+            /** Commands */
+            commands: {
+                [key: string]: string;
+            };
+            /** Price */
+            price: number | null;
+        };
         /** Command */
         Command: {
             /**
@@ -612,6 +645,13 @@ export interface components {
             due: number | null;
             /** Ended */
             ended: string | null;
+            choice: components["schemas"]["Choice"] | null;
+            /** Remainder */
+            remainder: {
+                [key: string]: unknown;
+            }[];
+            /** Meal Cash */
+            meal_cash: number | null;
         };
         /** EncounterRef */
         EncounterRef: {
@@ -676,6 +716,12 @@ export interface components {
              * @default 0
              */
             unspent: number;
+            /** Option */
+            option?: string | null;
+            /** Outcomes */
+            outcomes?: components["schemas"]["MealObservation"][];
+            /** Cash Change */
+            cash_change?: number | null;
         };
         /** EncounterTurn */
         EncounterTurn: {
@@ -896,6 +942,23 @@ export interface components {
             channel: "sent" | "call_speech";
             /** About Day */
             about_day: number;
+        };
+        /** MealObservation */
+        MealObservation: {
+            /** Kind */
+            kind: string;
+            /** Other */
+            other: string | null;
+            /** Minute */
+            minute: number;
+            /** Source */
+            source: string;
+            /** Channel */
+            channel: string;
+            /** Number */
+            number: number;
+            /** Amount */
+            amount: number | null;
         };
         /** Message */
         Message: {
@@ -1983,6 +2046,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Spoken"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    meal_receipts_api_encounters__eid__meals__person__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                eid: string;
+                person: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MealObservation"][];
                 };
             };
             /** @description Validation Error */

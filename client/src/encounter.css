@@ -115,6 +115,50 @@
   margin-top: 5px;
   border-radius: 8px;
 }
+.meal-choice {
+  margin: 4px 0 14px;
+  padding: 16px 18px;
+  background: #f3f5ec;
+  border: 1px solid #d6e0cb;
+  border-radius: 10px;
+}
+.meal-head,
+.meal-buttons {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.meal-head {
+  color: #496349;
+  font-size: 13px;
+  font-weight: 600;
+}
+.life .meal-choice h4 {
+  margin: 10px 0 5px;
+  font: 560 23px/1.2 var(--serif);
+}
+.meal-choice p,
+.meal-receipts p {
+  margin: 6px 0;
+}
+.meal-choice ol {
+  max-height: 160px;
+  overflow: auto;
+  padding: 0 0 0 22px;
+  margin: 10px 0;
+}
+.meal-buttons {
+  margin: 14px 0 5px;
+}
+.meal-buttons button {
+  flex: 1 1 auto;
+}
+.meal-receipts {
+  padding: 12px;
+  border-radius: 8px;
+  background: #f3f5ec;
+}
 .meet-feed > p time,
 .meet-inspect time {
   color: #577061;
