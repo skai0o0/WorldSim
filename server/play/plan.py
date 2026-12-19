@@ -39,6 +39,23 @@ def action(source, package):
     if re.fullmatch(r"(?:buông tay|thả tay|rút tay)(?: ra| lại)?", value):
         return {"kind": "release"}
     for kind, pattern in (
+        ("speaker_on", r"(?:bật|mở) loa ngoài"),
+        ("speaker_off", r"(?:tắt loa ngoài|chuyển (?:về|sang) loa trong)"),
+        ("hang_up", r"(?:cúp máy|gác máy|ngắt máy|(?:kết thúc|ngắt) cuộc gọi)"),
+        ("pick_up", r"(?:bắt máy|nhấc máy|nhận cuộc gọi|nghe máy)"),
+        ("dismiss", r"(?:từ chối|bỏ qua) cuộc gọi"),
+        ("discard_unsaid", r"(?:bỏ|xóa) câu chưa nói"),
+    ):
+        if re.fullmatch(pattern, value):
+            return {"kind": kind}
+    if m := re.fullmatch(
+        PHONE + r"(?:gọi(?: điện(?: thoại)?)?|điện)(?: lại)?(?: cho| tới)? (.+)", value
+    ):
+        if value == "gọi mai" and source.rstrip(" .!?").endswith("mai"):
+            return {"kind": "ambiguous"}
+        target = lookup(people, m[1], person=True)
+        return {"kind": "dial", "target": target} if target else {"kind": "ambiguous"}
+    for kind, pattern in (
         ("ask_date", r"(?:ngỏ ý|đề nghị|ngỏ lời) hẹn hò với (.+)"),
         ("ask_date", r"(?:rủ|mời) (.+?) (?:đi )?hẹn hò"),
         ("await_date", r"(?:đợi|chờ) (.+?) trả lời chuyện hẹn hò"),
@@ -124,15 +141,21 @@ def action(source, package):
     return {"kind": "unknown"}
 
 
-def plan(command, package):
+def plan(command, package, line=None):
     channel, target = command.channel, command.target
+    if line and channel == "room" and not target:
+        channel, target = "call", line["target"]
+    if channel == "call" and line and not target:
+        target = line["target"]
+    if channel == "call" and line and target != line["target"]:
+        return [{"kind": "ambiguous", "raw": command.text}]
     steps = []
     for kind, raw in tokens(command.text):
         step = {"kind": "invalid"}
         if raw and kind == "words":
             addressee = target
             # A vocative can resolve an open audience. A mere mention cannot.
-            if channel == "room" and (
+            if channel in ("room", "call") and (
                 m := re.match(
                     r"^(?:dạ(?: không)?[, ]+)?([^,!?]{1,45}?) ơi\b", normalize(raw)
                 )
@@ -153,5 +176,11 @@ def plan(command, package):
             step = action(raw, package)
             if step["kind"] == "mode":
                 channel, target = step["channel"], step["target"]
+            elif step["kind"] == "dial":
+                channel, target = "call", step["target"]
+            elif step["kind"] == "pick_up":
+                channel, target = "call", line["target"] if line else None
+            elif step["kind"] in ("hang_up", "dismiss"):
+                channel, target = "room", None
         steps.append(dict(raw=raw, **step))
     return steps if 0 < len(steps) <= 16 else [{"kind": "invalid", "raw": command.text}]

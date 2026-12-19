@@ -11,6 +11,10 @@ import {
   Chats,
   Briefcase,
   Moon,
+  Phone,
+  PhoneDisconnect,
+  SpeakerHigh,
+  SpeakerSlash,
 } from '@phosphor-icons/react'
 import { api, ApiError } from './api'
 import { at, money, activity } from './lifeText'
@@ -24,6 +28,15 @@ type View = Schema['PlayView']
 type Event = Schema['PlayEvent']
 type Command = Schema['PlayCommand']
 const reasons: Record<string, string> = {
+  incoming_call: 'Có cuộc gọi đến nên đã dừng chờ.',
+  no_unsaid: 'Không còn câu nào đang chờ nói với người này.',
+  call_ended: 'Cuộc gọi đã kết thúc.',
+  unanswered: 'Không có người nghe máy. Phần sau chưa được thực hiện.',
+  not_connected: 'Chưa kết nối. Lời nói chưa được gửi đi.',
+  line_busy: 'Hãy kết thúc cuộc gọi trước khi làm việc này.',
+  wrong_line: 'Người được gọi tên không khớp với đầu dây hiện tại.',
+  no_call: 'Hiện không có cuộc gọi.',
+  not_ringing: 'Không có cuộc gọi đến để nhận.',
   family: 'Hai người là người nhà.',
   no_date: 'Hai người chưa hẹn hò.',
   no_date_offer: 'Không có lời ngỏ hẹn hò còn hiệu lực từ người này.',
@@ -82,6 +95,9 @@ const feelings: Record<string, string> = {
   settling: 'Đang nguôi giận',
 }
 const origins: Record<string, string> = {
+  call: 'Qua điện thoại',
+  phone_side: 'Nghe ở gần',
+  speaker_voice: 'Nghe qua loa',
   movement: 'Cử động',
   recollection: 'Ký ức trước ngày đầu',
   prior_message: 'Tin nhắn trước ngày đầu',
@@ -95,6 +111,9 @@ const origins: Record<string, string> = {
   gesture: 'Cử chỉ',
 }
 const channels: Record<string, string> = {
+  call: 'Điện thoại',
+  phone_side: 'Nghe ở gần',
+  speaker_voice: 'Loa ngoài',
   room: 'Nói',
   sent: 'Tin đã gửi',
   message: 'Tin nhắn',
@@ -103,6 +122,13 @@ const channels: Record<string, string> = {
   read: 'Tin đã đọc',
 }
 const stepNames: Record<string, string> = {
+  dial: 'Gọi điện',
+  discard_unsaid: 'Bỏ câu chưa nói',
+  hang_up: 'Cúp máy',
+  speaker_on: 'Bật loa ngoài',
+  speaker_off: 'Tắt loa ngoài',
+  pick_up: 'Bắt máy',
+  dismiss: 'Từ chối cuộc gọi',
   ask_date: 'Ngỏ lời hẹn hò',
   await_date: 'Chờ trả lời chuyện hẹn hò',
   withdraw_date: 'Rút lại lời ngỏ',
@@ -158,7 +184,7 @@ function Log({ v, events, actor }: { v: View; events: Event[]; actor: string }) 
     <>
       {events.map((e, i) => {
         const own = e.source === actor
-        const name = who(v, e.source)
+        const name = e.kind === 'speaker_voice' ? 'Giọng chưa rõ' : who(v, e.source)
         const kind = channels[e.kind]
         const day = i === 0 || Math.floor(e.at / 1440) !== Math.floor(events[i - 1].at / 1440)
         return (
@@ -277,7 +303,32 @@ function Inspector({
                 </p>
               ) : null}
               {Array.isArray(t.audience) && (
-                <p>Người trong cuộc · {t.audience.map((a) => who(v, a)).join(', ')}</p>
+                <p>
+                  {t.channel === 'call' ? 'Có thể nghe lời đáp' : 'Người trong cuộc'} ·{' '}
+                  {t.audience.map((a) => who(v, a)).join(', ')}
+                </p>
+              )}
+              {Array.isArray(t.hearing) &&
+                t.hearing.map((h, j) => (
+                  <div className="play-episode" key={j}>
+                    <b>
+                      {who(v, h.speaker)} → {who(v, h.listener)} ·{' '}
+                      {h.speakerphone ? 'Loa ngoài' : 'Loa trong'}
+                    </b>
+                    <p>
+                      Nghe trực tiếp ·{' '}
+                      {h.nearby.map((a: string) => who(v, a)).join(', ') || 'Không có người khác'}
+                    </p>
+                    {h.playback.length > 0 && (
+                      <p>
+                        Nghe qua loa · {h.playback.map((a: string) => who(v, a)).join(', ')} · Chưa
+                        rõ giọng ai
+                      </p>
+                    )}
+                  </div>
+                ))}
+              {typeof t.unspent_minutes === 'number' && t.unspent_minutes > 0 && (
+                <p>Còn {t.unspent_minutes} phút chờ chưa thực hiện.</p>
               )}
               {Array.isArray(t.considered) &&
                 t.considered.map((a, j) => (
@@ -291,6 +342,7 @@ function Inspector({
                     {a.resolution === 'unverified' && (
                       <p>Chưa có bằng chứng để xác nhận chuyện cũ.</p>
                     )}
+                    {a.resolution === 'schedule' && <p>Đã đối chiếu giờ với lịch làm hôm nay.</p>}
                     {a.resolution === 'known_reference' && (
                       <p>Đã đối chiếu con số với lời người hỏi.</p>
                     )}
@@ -503,7 +555,9 @@ export default function PlaySession({ id, example }: { id: string; example?: str
   const nearby = v.residents.filter(
     (p) => me.place && p.id !== me.id && p.place === here.id && p.activity !== 'sleep',
   )
-  const contacts = channel === 'message' ? v.residents.filter((p) => p.id !== me.id) : nearby
+  const line = v.phone_call
+  const contacts =
+    channel === 'message' || channel === 'call' ? v.residents.filter((p) => p.id !== me.id) : nearby
   const recipient = contacts.some((p) => p.id === target) ? target : ''
   const link = me.connections.find((t) => t.target === recipient)
   const invitation = me.connections.find(
@@ -529,8 +583,8 @@ export default function PlaySession({ id, example }: { id: string; example?: str
     const cmd = previous ?? {
       text: raw,
       id: crypto.randomUUID(),
-      channel,
-      target: recipient || null,
+      channel: line ? ('call' as const) : channel,
+      target: line?.target ?? (recipient || null),
       expected_revision: revision,
     }
     setPending(cmd)
@@ -541,6 +595,10 @@ export default function PlaySession({ id, example }: { id: string; example?: str
       const next = await api<View>(path + '/commands', cmd)
       setView(next)
       setRetry(undefined)
+      if (line && !next.phone_call) {
+        setChannel('room')
+        setTarget('')
+      }
       if (raw === text && (next.revision > revision || next.status === 'done')) {
         setText('')
         focus()
@@ -550,7 +608,8 @@ export default function PlaySession({ id, example }: { id: string; example?: str
           (r) =>
             r.id === target && r.place === next.residents.find((a) => a.id === next.actor)?.place,
         ) &&
-        channel !== 'message'
+        channel !== 'message' &&
+        channel !== 'call'
       )
         setTarget('')
     } catch (e) {
@@ -680,8 +739,8 @@ export default function PlaySession({ id, example }: { id: string; example?: str
                 </h2>
                 <p>
                   {nearby.length
-                    ? 'Nói chuyện với người ở đây, hoặc nhắn riêng cho một người ở xa.'
-                    : 'Bạn có thể đi nơi khác, đợi một lúc hoặc nhắn tin.'}
+                    ? 'Trò chuyện tại đây, nhắn tin hoặc gọi điện cho người ở xa.'
+                    : 'Bạn có thể đi nơi khác, đợi một lúc, gọi điện hoặc nhắn tin.'}
                 </p>
               </div>
             )}
@@ -718,26 +777,29 @@ export default function PlaySession({ id, example }: { id: string; example?: str
                     : 'Soạn lượt chờ đến 20:00 mai rồi rủ Huy ngồi chơi'}
                 </button>
               )}
-            {example === 'rain' && revision < 2 && nearby.some((r) => r.id === 'resident_01') && (
-              <button
-                className="play-new play-example"
-                disabled={locked || !!text}
-                onClick={() => {
-                  setTarget('resident_01')
-                  setChannel(revision === 0 ? 'room' : 'whisper')
-                  setText(
-                    revision === 0
-                      ? '"Chị Mai ơi, chị có nhớ bữa hai chị em mình mắc mưa không?"'
-                      : '"Hồi còn mặc đồng phục, tụi mình quên mang dù. Chị nhớ hai đứa lấy cái gì đội cho khỏi ướt tóc không?"',
-                  )
-                  focus()
-                }}
-              >
-                {revision === 0
-                  ? 'Soạn thử câu hỏi về bữa mắc mưa'
-                  : 'Soạn thử lời nói nhỏ với Mai'}
-              </button>
-            )}
+            {!line &&
+              example === 'rain' &&
+              revision < 2 &&
+              nearby.some((r) => r.id === 'resident_01') && (
+                <button
+                  className="play-new play-example"
+                  disabled={locked || !!text}
+                  onClick={() => {
+                    setTarget('resident_01')
+                    setChannel(revision === 0 ? 'room' : 'whisper')
+                    setText(
+                      revision === 0
+                        ? '"Chị Mai ơi, chị có nhớ bữa hai chị em mình mắc mưa không?"'
+                        : '"Hồi còn mặc đồng phục, tụi mình quên mang dù. Chị nhớ hai đứa lấy cái gì đội cho khỏi ướt tóc không?"',
+                    )
+                    focus()
+                  }}
+                >
+                  {revision === 0
+                    ? 'Soạn thử câu hỏi về bữa mắc mưa'
+                    : 'Soạn thử lời nói nhỏ với Mai'}
+                </button>
+              )}
             {pending && (
               <p className="play-wait" role="status">
                 {pending.text} · Đang xử lý…
@@ -756,7 +818,7 @@ export default function PlaySession({ id, example }: { id: string; example?: str
                 )}
               </div>
             )}
-            {v.draft && (
+            {v.draft && !line && (
               <p className="play-draft">
                 Nháp cho {who(v, v.draft_target)} · {v.draft}{' '}
                 <button disabled={locked} onClick={() => void send('*Gửi bản nháp*')}>
@@ -765,8 +827,81 @@ export default function PlaySession({ id, example }: { id: string; example?: str
               </p>
             )}
             <fieldset disabled={locked}>
-              <PersonalActions v={v} send={send} />
-              {invitation && (
+              {!line && <PersonalActions v={v} send={send} />}
+              {line && v.unspoken && (
+                <div className="play-invite play-unsaid">
+                  <span>
+                    Chưa nói với {who(v, line.target)} · “{v.unspoken}”
+                  </span>
+                  <button
+                    onClick={() => {
+                      const words = v.unspoken!
+                      void send(words.includes('"') ? '“' + words + '”' : '"' + words + '"')
+                    }}
+                  >
+                    Nói câu này
+                  </button>
+                  <button onClick={() => void send('*Tôi bỏ câu chưa nói.*')}>Bỏ câu này</button>
+                </div>
+              )}
+              {line && (
+                <div className={'play-call' + (line.speaker ? ' on-speaker' : '')}>
+                  <div>
+                    <Phone size={20} weight="fill" />
+                    <div>
+                      <b>
+                        {line.phase === 'ringing' ? 'Cuộc gọi đến từ ' : 'Đang gọi '}
+                        {who(v, line.target)}
+                      </b>
+                      <small>
+                        {line.phase === 'ringing'
+                          ? 'Đổ chuông tới ' + stamp(line.expires_at)
+                          : (line.speaker ? 'Loa ngoài' : 'Loa trong') +
+                            ' · ' +
+                            (v.elapsed - line.started_at) +
+                            ' phút'}
+                      </small>
+                    </div>
+                  </div>
+                  <div>
+                    {line.phase === 'ringing' ? (
+                      <>
+                        <button onClick={() => void send('*Tôi bắt máy.*')}>Bắt máy</button>
+                        <button
+                          className="stop"
+                          onClick={() => void send('*Tôi từ chối cuộc gọi.*')}
+                        >
+                          Từ chối
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        <button
+                          aria-pressed={line.speaker}
+                          onClick={() =>
+                            void send(
+                              line.speaker ? '*Tôi tắt loa ngoài.*' : '*Tôi bật loa ngoài.*',
+                            )
+                          }
+                        >
+                          {line.speaker ? <SpeakerSlash size={17} /> : <SpeakerHigh size={17} />}
+                          {line.speaker ? 'Tắt loa ngoài' : 'Bật loa ngoài'}
+                        </button>
+                        <button className="stop" onClick={() => void send('*Tôi cúp máy.*')}>
+                          <PhoneDisconnect size={17} />
+                          Cúp máy
+                        </button>
+                      </>
+                    )}
+                  </div>
+                  {line.phase === 'connected' && nearby.length > 0 && (
+                    <small>
+                      Người ở gần có thể nghe {line.speaker ? 'cả hai đầu dây.' : 'bạn nói.'}
+                    </small>
+                  )}
+                </div>
+              )}
+              {!line && invitation && (
                 <div className="play-invite">
                   <span>{who(v, invitation.target)} ngỏ ý làm bạn.</span>
                   <button
@@ -785,33 +920,46 @@ export default function PlaySession({ id, example }: { id: string; example?: str
                   </button>
                 </div>
               )}
-              <div className="play-tools">
-                <select
-                  aria-label="Kênh"
-                  value={channel}
-                  onChange={(e) => setChannel(e.target.value as Command['channel'])}
-                >
-                  <option value="room">Nói trực tiếp</option>
-                  <option value="whisper">Nói nhỏ</option>
-                  <option value="message">Nhắn tin</option>
-                </select>
-                <select
-                  aria-label="Người nghe"
-                  value={recipient}
-                  onChange={(e) => setTarget(e.target.value)}
-                >
-                  <option value="">{channel === 'room' ? 'Mọi người' : 'Chọn người'}</option>
-                  {contacts.map((p) => (
-                    <option value={p.id} key={p.id}>
-                      {p.name}
-                    </option>
-                  ))}
-                </select>
-                <button aria-expanded={open} onClick={() => setOpen(!open)}>
-                  {open ? 'Đóng' : 'Thao tác'}
-                </button>
-              </div>
-              {open && (
+              {!line && (
+                <div className="play-tools">
+                  <select
+                    aria-label="Kênh"
+                    value={channel}
+                    onChange={(e) => setChannel(e.target.value as Command['channel'])}
+                  >
+                    <option value="room">Nói trực tiếp</option>
+                    <option value="whisper">Nói nhỏ</option>
+                    <option value="message">Nhắn tin</option>
+                    <option value="call">Gọi điện</option>
+                  </select>
+                  <select
+                    aria-label="Người nghe"
+                    value={recipient}
+                    onChange={(e) => setTarget(e.target.value)}
+                  >
+                    <option value="">{channel === 'room' ? 'Mọi người' : 'Chọn người'}</option>
+                    {contacts.map((p) => (
+                      <option value={p.id} key={p.id}>
+                        {p.name}
+                      </option>
+                    ))}
+                  </select>
+                  {channel === 'call' ? (
+                    <button
+                      className="play-dial"
+                      disabled={!recipient}
+                      onClick={() => void send('*Tôi gọi điện cho ' + who(v, recipient) + '.*')}
+                    >
+                      <Phone size={15} weight="fill" /> Gọi
+                    </button>
+                  ) : (
+                    <button aria-expanded={open} onClick={() => setOpen(!open)}>
+                      {open ? 'Đóng' : 'Thao tác'}
+                    </button>
+                  )}
+                </div>
+              )}
+              {open && !line && channel !== 'call' && (
                 <div className="play-actions">
                   <div>
                     <input
@@ -971,7 +1119,11 @@ export default function PlaySession({ id, example }: { id: string; example?: str
                       void send(text)
                     }
                   }}
-                  placeholder={'"Lời nói" hoặc *hành động*'}
+                  placeholder={
+                    line?.phase === 'connected'
+                      ? '"Nói qua điện thoại" hoặc *cúp máy*'
+                      : '"Lời nói" hoặc *hành động*'
+                  }
                 />
                 <button
                   aria-label="Thực hiện lượt"

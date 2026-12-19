@@ -503,6 +503,48 @@
   width: 100%;
   display: block;
 }
+.play-call {
+  background: var(--light);
+  color: var(--deep);
+  padding: 10px 12px;
+  margin-bottom: 10px;
+  border-radius: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 14px;
+}
+.play-call.on-speaker {
+  background: #fff2d5;
+  color: #694410;
+}
+.play-call > div,
+.play-call button,
+.play-tools .play-dial {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.play-call small {
+  display: block;
+  font-size: 12px;
+}
+.play-call > small {
+  flex-basis: 100%;
+}
+.play-call button,
+.play-tools .play-dial {
+  padding: 9px 12px;
+  font-size: 13px;
+  border-radius: 9px;
+  background: var(--deep);
+  color: white;
+}
+.play-call button.stop {
+  background: #983d36;
+}
 .play-invite {
   background: var(--light);
   border-radius: 8px;
@@ -516,6 +558,12 @@
 }
 .play-invite span {
   margin-right: auto;
+}
+.play-unsaid span {
+  max-height: 6em;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  flex-basis: 100%;
 }
 .play-invite button {
   color: var(--deep);

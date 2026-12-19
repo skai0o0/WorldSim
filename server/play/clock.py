@@ -5,7 +5,7 @@ from datetime import datetime, time, timedelta, timezone
 
 from ..life.engine import Day
 from ..life.state import describe, initial
-from . import courtship, development, relationships
+from . import courtship, development, phone, relationships
 from .contracts import PlayerCard, PlayEvent
 
 VISIBLE = {
@@ -47,6 +47,8 @@ class World(Day):
         self.receipts = []
         self.social_log = []
         self.personal = None
+        self.line_pause = None
+        self.dialing = False
         self.due = state.setdefault("pending_threads", {})
         self.ticks = 0
         state.setdefault("water", {})
@@ -84,6 +86,12 @@ class World(Day):
 
     def evening(self, _):
         relationships.evening(self)
+
+    def line_timeout(self, _, started_at, phase):
+        phone.expire(self, started_at, phase)
+
+    def reconsider_call(self, _, other, missed_at):
+        phone.reconsider(self, other, missed_at)
 
     def expire_offer(self, _, a, b, at):
         courtship.expire_offer(self, a, b, at)
@@ -153,7 +161,25 @@ class World(Day):
         )
 
     def emit(self, kind, source, text, target=None, *, audience=None, place=None):
-        remote = kind in ("message", "sent", "read", "draft", "thought")
+        remote = kind in (
+            "message",
+            "sent",
+            "read",
+            "draft",
+            "thought",
+            "call",
+            "missed",
+            "dial",
+            "ringing",
+            "connected",
+            "unanswered",
+            "callback",
+            "hang_up",
+            "line_ended",
+            "dismiss",
+            "speaker_on",
+            "speaker_off",
+        )
         if not remote:
             place = place or self.residents[source]["place"]
         if audience is None:
@@ -184,7 +210,7 @@ class World(Day):
                 place=place,
             )
 
-    def advance(self, minutes, stop_on_departure=None):
+    def advance(self, minutes, stop_on_departure=None, *, interrupt=False):
         start = self.state["at"]
         end = start + minutes
         stopped = False
@@ -195,7 +221,11 @@ class World(Day):
                 self.state["at"] = offset + self.minute
                 start_receipt = len(self.receipts)
                 getattr(self, method)(actor, *args)
+                phone.check(self)
                 self.check_mail()
+                if interrupt and self.line_pause:
+                    end = self.state["at"]
+                    break
                 if stop_on_departure and any(
                     e["source"] == stop_on_departure
                     and e["kind"] == "depart"
@@ -232,8 +262,11 @@ class World(Day):
         )
 
     def check_mail(self):
+        phone.attention(self)
         for message in self.state["inbox"][:]:
             target = message["target"]
+            if phone.current(self) and phone.current(self)["target"] == target:
+                continue
             if self.available(target):
                 self.state["inbox"].remove(message)
                 self.emit(
@@ -267,6 +300,13 @@ class World(Day):
         if r["activity"] == "visit":
             return describe({**r, "activity": "rest"})
         body = describe(r)
+        line = phone.current(self)
+        if (
+            line
+            and line["phase"] == "connected"
+            and actor in (self.actor, line["target"])
+        ):
+            body["hands"] = "Cầm điện thoại"
         hand = self.state.get("hand_request")
         if (
             hand
@@ -288,7 +328,7 @@ class World(Day):
             if self.state.get("gesture_until", -1) > self.state["at"]:
                 body.update(self.state["gesture"])
             if self.state["glass"]:
-                body["hands"] = (
+                body["hands"] = ("Cầm điện thoại · " if line else "") + (
                     "Cầm ly nước" if self.state["glass"] == "full" else "Cầm ly rỗng"
                 )
         return body

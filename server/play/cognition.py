@@ -42,6 +42,7 @@ apologizes to you (repair), or coerces you (pressure). Do not reward flattery or
 memory: integer id of the single most relevant past episode, or 0 when unrelated.
 Match paraphrases by their meaning, objects and context even with no shared vocabulary.
 If numbered_report contains the exact requested number, that question needs no clarification.
+If today_shift is present, it is your own schedule for today. You can reply without guessing.
 A mere claim about the past does not supply confirmation. Never confirm a debt or infer consent.
 No sentences in the output. Use a single exact English enum value for each string field.
 move must equal one of ["reply","clarify","decline","quiet"].
@@ -64,14 +65,17 @@ def prepare(world, choice, memories):
         "listener": world.people[listener].name,
         "addressed": choice["addressed"],
         "channel": choice["channel"],
-        "audience": len(choice["audience"]) - 1,
+        "audience": len(choice.get("known_audience", choice["audience"])) - 1,
         "activity": r["activity"],
         "condition": world.appearance(speaker)["condition"],
         "goal": world.people[speaker].goal,
         "boundary": world.spec.boundaries.get(speaker, ""),
         "disposition": world.disposition(speaker, listener)[0],
         "relationship": relationship(
-            world, speaker, listener, private=choice["channel"] != "room"
+            world,
+            speaker,
+            listener,
+            private=not choice.get("public", choice["channel"] == "room"),
         ),
         **({"tendencies": values} if (values := style(world, speaker)) else {}),
         "intent": "open" if choice["initiative"] else "respond",

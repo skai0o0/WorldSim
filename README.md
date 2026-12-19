@@ -119,6 +119,8 @@ Choose one eligible route per task. Use [provider and model profiles](docs/infer
 
 ## 4. Delivery order
 
+Try [a call in a playable save](docs/play.md#calling-across-the-neighborhood). As Vy at **Quán cơm**, set **Giờ vào vai** to 11:40. Choose **Gọi điện**, **Mai**, then **Gọi**. Ask `"Chị Mai ơi, trưa nay mấy giờ chị vô ca?"`. Compare what Huy and cô Sáu heard in **Ký ức**. The call shares the same clock, shift roster, relationships and observations as the rest of the neighborhood.
+
 In the playable branch, [Lời ngỏ](docs/play.md#a-private-invitation) adds private dating decisions, one-sided attraction, refusal, withdrawal and a time-limited request to hold hands. Try **Chơi ngay · Lời ngỏ** at [WorldSim](http://127.0.0.1:8781/). Run `node client/tests/courtship.mjs` for the live check.
 
 Each milestone extends the previous working demo. Keep the chat and turn inspector usable throughout. Ship the smallest complete loop first and estimate subsequent milestones using measured results.

@@ -1,7 +1,7 @@
 """Effects, evidence and eligible speakers for one ordered step."""
 
 from ..scene.planner import normalize
-from . import courtship, relationships
+from . import courtship, phone, relationships
 from .clock import World
 from .development import experience, traits
 
@@ -228,20 +228,27 @@ def apply(world: World, step, trace):
     actor, me = world.actor, world.me
     present = world.present(me["place"])
     response, pause = None, None
-    if not me["place"] and kind not in (
-        "mode",
-        "message",
-        "draft",
-        "send",
-        "wait",
-        "walk",
-        "thought",
+    if (
+        not me["place"]
+        and kind not in phone.CONTROLS
+        and kind
+        not in (
+            "mode",
+            "message",
+            "draft",
+            "send",
+            "wait",
+            "walk",
+            "thought",
+        )
     ):
         raise Halt("outside")
     if world.state["glass"] and kind in ("work", "eat", "sleep", "walk"):
         raise Halt("hands")
     if kind == "interpretation_failed":
         raise Halt(kind)
+    if phone.blocked(world, kind):
+        raise Halt("line_busy")
     hand = world.state.get("hand_request")
     if kind == "release" and "target" not in step:
         if not hand:
@@ -261,7 +268,19 @@ def apply(world: World, step, trace):
         if hand["status"] == "holding":
             raise Halt("release_first")
         courtship.cancel_contact(world, actor, hand["target"])
-    if kind in (
+    if kind == "call":
+        line = phone.current(world)
+        if not line or line["phase"] != "connected":
+            raise Halt("not_connected")
+        if target and target != line["target"]:
+            raise Halt("wrong_line")
+        phone.say(world, actor, raw, trace)
+        response = bid(world, line["target"], kind, raw, trace)
+        if response:
+            phone.scope(world, response)
+    elif kind in phone.CONTROLS:
+        pause = phone.control(world, step, trace, Halt)
+    elif kind in (
         "ask_date",
         "await_date",
         "withdraw_date",
@@ -374,8 +393,13 @@ def apply(world: World, step, trace):
         world.emit(kind, actor, raw, audience=[actor])
         if kind == "sleep":
             me["activity"] = "sleep"
-        if world.advance(minutes, step.get("stop")):
+        if world.advance(minutes, step.get("stop"), interrupt=kind == "wait"):
             pause = "condition"
+        elif world.line_pause and kind == "wait":
+            pause = world.line_pause
+            trace["unspent_minutes"] = minutes - (
+                world.state["at"] - trace["started_at"]
+            )
         if kind != "wait":
             me.update(
                 energy=min(
@@ -389,6 +413,7 @@ def apply(world: World, step, trace):
         if (
             kind == "wait"
             and not pause
+            and not phone.current(world)
             and minutes >= 10
             and not world.due
             and world.state["at"] - world.state["last_initiative"] >= 60
@@ -400,8 +425,9 @@ def apply(world: World, step, trace):
         raise Halt(
             {"invalid": "syntax", "ambiguous": "recipient"}.get(kind, "unsupported")
         )
+    phone.attention(world)
     # Never let a delayed message displace a spoken turn, or run on a draft.
-    if not pause and world.due:
+    if not pause and world.due and not phone.current(world):
         if kind in ("send", "message"):
             threads = [target] if target in world.due else []
         elif kind in ("wait", "rest", "sleep", "walk", "work", "eat"):

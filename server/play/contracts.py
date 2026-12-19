@@ -66,6 +66,14 @@ class HandRequest(BaseModel):
     expires_at: int
 
 
+class PhoneCall(BaseModel):
+    phase: Literal["ringing", "connected"]
+    target: str
+    speaker: bool
+    started_at: int
+    expires_at: int
+
+
 class DailyChange(BaseModel):
     day: int
     causes: list[str]
@@ -122,7 +130,7 @@ class PlayCommand(Record):
     id: UUID
     expected_revision: int = Field(ge=0, strict=True)
     text: str = Field(min_length=1, max_length=2000)
-    channel: Literal["room", "message", "whisper"] = "room"
+    channel: Literal["room", "message", "whisper", "call"] = "room"
     target: Key | None = None
 
 
@@ -193,4 +201,6 @@ class PlayView(PlaySave):
     friendship_rule: FriendshipRule
     dating_rule: DatingRule
     hand_request: HandRequest | None
+    phone_call: PhoneCall | None
+    unspoken: str | None
     private_circle: list[str]

@@ -1427,6 +1427,22 @@ export interface components {
                 [key: string]: unknown;
             }[];
         };
+        /** PhoneCall */
+        PhoneCall: {
+            /**
+             * Phase
+             * @enum {string}
+             */
+            phase: "ringing" | "connected";
+            /** Target */
+            target: string;
+            /** Speaker */
+            speaker: boolean;
+            /** Started At */
+            started_at: number;
+            /** Expires At */
+            expires_at: number;
+        };
         /** Place */
         Place: {
             /** Id */
@@ -1454,7 +1470,7 @@ export interface components {
              * @default room
              * @enum {string}
              */
-            channel: "room" | "message" | "whisper";
+            channel: "room" | "message" | "whisper" | "call";
             /** Target */
             target?: string | null;
         };
@@ -1639,6 +1655,9 @@ export interface components {
             friendship_rule: components["schemas"]["FriendshipRule"];
             dating_rule: components["schemas"]["DatingRule"];
             hand_request: components["schemas"]["HandRequest"] | null;
+            phone_call: components["schemas"]["PhoneCall"] | null;
+            /** Unspoken */
+            unspoken: string | null;
             /** Private Circle */
             private_circle: string[];
         };

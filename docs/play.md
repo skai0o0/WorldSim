@@ -44,6 +44,25 @@ Use **Cảm tình và hẹn hò** in role setup to define an autonomous person's
 
 Run `node client/tests/courtship.mjs` with the live service. The browser case uses fresh sessions, scripted participant actions, real local inference and both desktop and mobile viewports.
 
+## Calling across the neighborhood
+
+In **Hẻm Bông Giấy**, select Vy at **Quán cơm** and enter at 11:40. In the composer choose **Gọi điện**, **Mai**, then **Gọi**. The same actions work by typing. There is no real phone or microphone access.
+
+| Input | Observation |
+|---|---|
+| `*Tôi gọi cho chị Mai.* "Chị Mai ơi, trưa nay mấy giờ chị vô ca?"` | A single dial takes a minute. If Mai answers and chooses to reply about her shift, today’s schedule supplies noon. Huy can hear Vy. Cô Sáu can hear Mai at the boarding house. |
+| `*Tôi bật loa ngoài.* "Chị nghe rõ tiếng em không?"` | A reply can also reach Huy. He hears a voice over the speaker without a verified name. Compare **Luồng xử lý** and each resident's **Ký ức**. |
+| `*Tôi tắt loa ngoài.* *Tôi chờ 10 phút.* "Để em hỏi thêm."` | At 11:48 Mai leaves for work. The line ends. The unsaid sentence remains pending and cannot accidentally reach the room. |
+| `*Tôi cúp máy.* "Anh Huy ơi, anh nghe gì vậy?"` | On a connected line this explicitly hangs up before speaking to Huy in the room. |
+
+For a missed call, start as Vy at **Chợ đầu hẻm** at 11:49. Enter `*Tôi gọi cho chị Mai.* “Chị có ghé chợ không?”` while Mai is walking. No quoted words go through. Wait 15 minutes. At noon Mai can see the earlier call, consider returning it and ring Vy. **Bắt máy** or **Từ chối** is a separate choice. Reloading and inspecting the trace leave the remaining ring time unchanged. The next unspoken quote after a failed dial or an interrupted call stays private. The most recent such quote for that contact appears when they reconnect. **Nói câu này** speaks it once. **Bỏ câu này** dismisses it. Neither connecting nor reading the note transmits it or resumes the rest of the plan.
+
+The service uses a one-to-one simulated line with a handset by default. It uses the existing remote address form. The microphone carries only the two participants' own utterances. Each nearby listener gets their side of the conversation. A reply heard through the speaker carries no contact ID, remote location or address book information. A contact could still be mentioned in audible words. Someone physically beside both participants hears each line once. The service filters private recall before ranking when other people may hear the reply. The speaker never gets the remote room's occupant list. A projected voice can later be discussed as an unidentified source.
+
+The current limits are two simulated minutes of ringing, fifteen connected minutes, and a cutoff at 23:59. A shift change, sleep, loss of availability or a decision to withdraw can end a call earlier. A missed caller with an established close tie may receive one return call after the other person checks their phone. The scheduler rechecks every five minutes for up to one hour on the same day. It coalesces missed attempts and skips a callback when the pair is already together. The original attempt and the time of noticing it remain separate. This rule never answers for the participant. A call has priority over reading messages on that device. Automated callbacks require an actual missed call.
+
+Direct questions about the addressee's own shift today use the active schedule, including days off. An affirmative response selects a complete checked line for that time. Silence, refusal and clarification stay available. Questions about another person, future plans and arbitrary past attendance remain outside this narrow check. Other call dialogue uses the same decision and writing path as an in-person exchange.
+
 ## A practical check
 
 Try **Hẻm Bông Giấy**, Vy, **Quán cơm**, 12:05. Optional glasses start at zero. Set one at the shop to try handling a physical object.
@@ -69,7 +88,7 @@ Choose **Ký ức trước ngày đầu** during role selection. Set the owner t
 
 As Vy, address Mai at the shop. Ask `"Chị Mai ơi, chị có nhớ bữa hai chị em mình mắc mưa không?"` in the room. The private episode cannot be retrieved there. Switch to **Nói nhỏ** and ask `"Hồi còn mặc đồng phục, tụi mình quên mang dù. Chị nhớ hai đứa lấy cái gì đội cho khỏi ướt tóc không?"`. Look at **Luồng xử lý** to see the selected episode, scope and timings. **Ký ức** lets the owner inspect each resident's starting memories and recent observations separately.
 
-Each authored episode has a single observer and a contact. The other person can have a different account. **Cả khi nói trước mọi người** permits recall in a room when addressing that contact. A private episode requires a whisper or direct message to the contact. Private boundaries entered under **Bối cảnh và giọng nói** inform that resident's decision alone. Creator notes remain inspector-only.
+Each authored episode has a single observer and a contact. The other person can have a different account. **Cả khi nói trước mọi người** permits recall in a room when addressing that contact. A private episode requires a whisper, a direct message or a handset reply with no bystander in earshot of the speaker. Private boundaries entered under **Bối cảnh và giọng nói** inform that resident's decision alone. Creator notes remain inspector-only.
 
 Try `*Tôi thong thả đứng lên rồi quay mặt về phía anh Huy.* "Anh có hay làm đồ gỗ không?"`. The server validates each step against the current cast. If Huy has left the shop the first step still holds. A successful turn updates Vy's posture and gaze, addresses Huy and projects the spoken words to nearby listeners.
 
@@ -82,6 +101,6 @@ Try `*Tôi thong thả đứng lên rồi quay mặt về phía anh Huy.* "Anh c
 - PostgreSQL records each observation per viewer. Retrieval restricts the audience and channel before ranking. The decision stage matches meaning within a shortlist from up to 100 eligible observations and the resident's relevant starting memories. A shortlist can miss an older event or a complex paraphrase. The inspection panel shows the latest 180 observations per resident.
 - **Luồng xử lý** shows the last command's committed steps, speaker selection, address, audience, model result, token usage when reported and elapsed time. A malformed answer gets one more local attempt. A service failure publishes no reply. A submitted command ID is safe to replay. After a service restart interrupted work stays paused.
 - The default route is the local owner endpoint. A decision selects a move, a response to the speaker's conduct and an optional memory. Deliberate silence skips the writer. On an open floor a second eligible person can independently decide if the first yields. The service caps changes in closeness and friction once per type of experience per simulated day. The affected resident's immediate disposition expires separately. Words alone grant no consent, attraction, debt or access.
-- The local action interpreter runs only for supported but unfamiliar phrasing. It chooses from grounded, per-fragment options before any effects. Explicit commands and unmarked text bypass this call. Address and format checks cannot verify every free-form claim. Phone calls and fine-grained acoustic interruption remain in the separate counter scene. Session access depends on the original browser cookie.
+- The local action interpreter runs only for supported but unfamiliar phrasing. It chooses from grounded, per-fragment options before any effects. Explicit commands and unmarked text bypass this call. Address and format checks cannot verify every free-form claim. The separate counter scene covers second-by-second interruption, partial audibility, noise and battery loss. Session access depends on the original browser cookie.
 
 Run `node client/tests/play.mjs` and `node client/tests/cognition.mjs` against the running local API and model. The browser checks use fresh cookies and fictional data. Run `tests/test_play.py` against the isolated test database for deterministic checks including revocation, blocked actions, privacy and service failures.

@@ -8,6 +8,7 @@ from sqlalchemy import text
 
 from ..sessions import require
 from ..store import one, run
+from . import phone
 from .actions import Halt, apply
 from .clock import World, fresh
 from .cognition import choose, evaluate, prepare
@@ -19,6 +20,8 @@ from .dialogue import (
     numbered_report,
     personal_packet,
     recall,
+    shift_packet,
+    shift_question,
     supporting,
     write,
 )
@@ -107,6 +110,8 @@ def view(conn, user, sid):
         friendship_rule=spec.friendship_rule,
         dating_rule=spec.dating_rule,
         hand_request=world.state.get("hand_request"),
+        phone_call=phone.current(world),
+        unspoken=phone.unspoken(world),
         private_circle=spec.private_circle,
         residents=list(world.cards()),
         meals=world.state["meals"],
@@ -123,11 +128,14 @@ def view(conn, user, sid):
     )
 
 
-def record(conn, sid, revision, receipts):
+def record(conn, sid, revision, world):
     rows = []
-    for n, (event, audience) in enumerate(receipts):
+    for n, (event, audience) in enumerate(world.receipts):
         # The reader may refer to a message when talking privately with its sender.
-        listeners = sorted(set(audience) | {event["source"]})
+        # A bystander can discuss speaker playback with the phone holder, but
+        # the anonymous voice is never resolved to a person by the model.
+        known = world.actor if event["kind"] == "speaker_voice" else event["source"]
+        listeners = sorted(set(audience) | {known})
         for viewer in audience:
             rows.append(
                 {
@@ -168,6 +176,9 @@ def react(engine, user, sid, rev, world, choice, trace, settings, generator):
                 raise HTTPException(409, "stale_revision")
             memories = recall(conn, sid, world, choice)
         packet = prepare(world, choice, memories)
+        schedule = shift_question(world, choice)
+        if schedule:
+            packet["today_shift"] = schedule
         packet["numbered_report"] = numbered_report(
             choice["text"], memories, packet["listener"]
         )
@@ -184,7 +195,9 @@ def react(engine, user, sid, rev, world, choice, trace, settings, generator):
             checks=[
                 "owner",
                 "revision",
-                "presence" if choice["channel"] != "message" else "read",
+                {"message": "read", "call": "connection"}.get(
+                    choice["channel"], "presence"
+                ),
                 "address",
                 "disclosure",
             ],
@@ -194,7 +207,9 @@ def react(engine, user, sid, rev, world, choice, trace, settings, generator):
             memories=0,
             audience=choice["audience"],
             address=world.terms(
-                choice["speaker"], choice["listener"], choice["channel"] == "message"
+                choice["speaker"],
+                choice["listener"],
+                choice["channel"] in ("message", "call"),
             ),
         )
         if failure:
@@ -245,6 +260,12 @@ def react(engine, user, sid, rev, world, choice, trace, settings, generator):
             if session(conn, user, sid)["revision"] != rev:
                 raise HTTPException(409, "stale_revision")
         writing = build_packet(world, choice, evidence, decision, chosen)
+        if schedule and decision.move == "reply":
+            writing = shift_packet(writing, schedule)
+            trace["checks"].append("schedule")
+            entry["resolution"] = "schedule"
+            entry["recalled"] = None
+            trace["memories"] = 0
         if decision.move == "decline" or entry.get("resolution") == "unverified":
             writing = {
                 k: writing[k]
@@ -269,7 +290,9 @@ def react(engine, user, sid, rev, world, choice, trace, settings, generator):
         line, failure, calls = write(settings, generator, writing)
         trace["calls"].extend(calls)
         trace["decision"] = "failure" if failure else "reply" if line else "silence"
-        if line:
+        if line and choice["channel"] == "call":
+            phone.say(world, choice["speaker"], line, trace)
+        elif line:
             world.emit(
                 choice["channel"],
                 choice["speaker"],
@@ -336,8 +359,13 @@ def execute(engine, user, sid, command, steps, settings, generator):
             failure = react(
                 engine, user, sid, rev, world, choice, trace, settings, generator
             )
-        if step["kind"] in ("room", "whisper", "message", "send"):
+        if step["kind"] in ("room", "whisper", "message", "send", "call"):
+            phone.check(world)
             world.advance(1)
+            if world.line_pause:
+                pause = world.line_pause
+        if pause in ("unanswered", "call_ended") and index + 1 < len(steps):
+            phone.retain(world, steps[index + 1])
         trace.update(
             at=world.state["at"],
             scheduled_events=world.ticks,
@@ -376,7 +404,7 @@ def execute(engine, user, sid, command, steps, settings, generator):
                 state=Jsonb(world.snapshot()),
                 rev=rev + 1,
             )
-            record(conn, sid, rev + 1, world.receipts)
+            record(conn, sid, rev + 1, world)
             run(
                 conn,
                 """INSERT INTO play_log(session_id,command_id,revision,trace)
@@ -386,7 +414,7 @@ def execute(engine, user, sid, command, steps, settings, generator):
                 rev=rev + 1,
                 trace=Jsonb(trace),
             )
-            finish(conn, sid, command.id, status, pause or failure, index + 1)
+            finish(conn, sid, command.id, status, failure or pause, index + 1)
         if status != "running":
             return
 
@@ -466,7 +494,7 @@ def play_router(engine, owner, settings, generator):
                 state=Jsonb(world.snapshot()),
             ).scalar()
             if inserted:
-                record(conn, spec.id, 0, world.receipts)
+                record(conn, spec.id, 0, world)
             elif PlayStart.model_validate(session(conn, user, spec.id)["spec"]) != spec:
                 raise HTTPException(409, "different_request")
             return view(conn, user, spec.id)
@@ -508,7 +536,11 @@ def play_router(engine, owner, settings, generator):
                 sid=sid,
             ).scalar():
                 raise HTTPException(409, "turn_active")
-            steps = plan(command, PlayStart.model_validate(row["spec"]).package)
+            steps = plan(
+                command,
+                PlayStart.model_validate(row["spec"]).package,
+                row["state"].get("phone_call"),
+            )
             run(
                 conn,
                 """INSERT INTO play_commands(session_id,id,request,plan)

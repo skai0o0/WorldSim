@@ -101,6 +101,7 @@ class WriterCalls(list):
         self.interpretations = []
         self.personal = []
         self.personal_lines = []
+        self.voice_lines = []
 
 
 @pytest.fixture
@@ -130,6 +131,10 @@ async def local(monkeypatch):
                 return json.dumps(calls.planned.pop(0))
             return json.dumps({"move": "reply", "reaction": "neutral", "memory": 0})
         calls.append(packet)
+        if packet["channel"] == "call" and calls.voice_lines:
+            return calls.voice_lines.pop(0)
+        if packet.get("task") == "shift_time":
+            return packet["alternatives"][0]
         if "thu hồi phiên" in packet["heard"]:
             engine = create_engine(url)
             with engine.begin() as conn:
@@ -181,6 +186,244 @@ async def submit(client, v, text, **kwargs):
     assert (await client.post(url, json=cmd)).json() == out
     assert (await client.get(path(v))).json() == out
     return out
+
+
+DIAL = "*Tôi gọi điện cho chị Mai.*"
+SPEAKER = "*Tôi bật loa ngoài.*"
+HANG_UP = "*Tôi cúp máy.*"
+
+
+async def heard_by(client, v, who):
+    return (await client.get(path(v) + "/memories/" + who)).raise_for_status().json()
+
+
+async def test_call_partitions_each_side_and_speakerphone_without_identity(local):
+    client, calls = local
+    outsiders = []
+    for hidden in ("Gặp ở bến cũ nha.", "Chờ chị ở bưu điện."):
+        calls.voice_lines = [hidden, "Giờ chị nghe rõ rồi."]
+        v = await begin(client, setup(minute=660))
+        v = await submit(client, v, DIAL + ' "A lô, nghe em không?"')
+        assert v["status"] == "done" and v["elapsed"] == 662
+        assert (
+            v["phone_call"]["phase"] == "connected" and not v["phone_call"]["speaker"]
+        )
+        assert calls[-1]["channel"] == "call" and calls[-1]["visible_listener"] is None
+        assert calls[-1]["address"] == {"self_term": "chị", "address_term": "em"}
+        assert "Huy" not in calls[-1]["audience"] and "Cô Sáu" in calls[-1]["audience"]
+        assert v["feed"][-1]["text"] == hidden and v["feed"][-1]["place"] is None
+        assert v["residents"][0]["hands"] == "Cầm điện thoại"
+        v = await submit(client, v, SPEAKER + " “Giờ nghe rõ chưa?”")
+        report = v["trace"][-1]["hearing"]
+        assert report[0]["speaker"] == VY and report[0]["playback"] == []
+        assert report[1]["speaker"] == MAI and HUY in report[1]["playback"]
+        assert SAU in report[1]["nearby"] and SAU not in report[0]["nearby"]
+        here, there = await heard_by(client, v, HUY), await heard_by(client, v, SAU)
+        assert hidden not in str(here) and hidden in str(there)
+        assert "nghe em không" not in str(there)
+        assert [e["text"] for e in here if e["kind"] == "phone_side"] == [
+            "A lô, nghe em không?",
+            "Giờ nghe rõ chưa?",
+        ]
+        assert all(
+            not e["target"]
+            for e in here
+            if e["kind"] in ("phone_side", "speaker_voice")
+        )
+        assert [
+            (e["source"], e["text"]) for e in here if e["kind"] == "speaker_voice"
+        ] == [("", "Giờ chị nghe rõ rồi.")]
+        assert set(calls[-1]["audience"]) == {"Vy", "Cô Sáu"}
+        v = await submit(client, v, HANG_UP + ' "Anh Huy ơi, anh nghe gì vậy?"')
+        assert v["status"] == "done" and v["phone_call"] is None
+        assert calls[-1]["resident"] == "Huy" and hidden not in str(calls[-1])
+        assert any(
+            e["source"] == "Giọng qua loa" and e["text"] == "Giờ chị nghe rõ rồi."
+            for e in calls[-1]["observations"]
+        )
+        outsiders.append((here, calls.decisions[-1], calls[-1]))
+    assert outsiders[0] == outsiders[1]
+
+
+async def test_call_rechecks_private_retrieval_at_both_ends(local):
+    client, calls = local
+    # At this hour Minh is alone at work. Mai is still in a shared room.
+    for target, name, private in (
+        ("resident_05", "Minh", True),
+        (MAI, "chị Mai", False),
+    ):
+        spec = setup(minute=660)
+        secret = "Giấy hẹn trong túi vải."
+        spec.memories.append(
+            PlayMemory(owner=target, contact=VY, days_ago=9, text=secret)
+        )
+        v = await begin(client, spec)
+        v = await submit(client, v, "*Tôi gọi điện cho " + name + ".*")
+        assert v["phone_call"]["target"] == target
+        for action, allowed in (
+            ("", private),
+            (SPEAKER, False),
+            ("*Tôi tắt loa ngoài.*", private),
+        ):
+            v = await submit(
+                client, v, action + '"Giấy hẹn đâu rồi?"', channel="call", target=target
+            )
+            assert (secret in str(calls.decisions[-1]["episodes"])) == allowed
+            assert calls[-1]["visible_listener"] is None
+        v = await submit(client, v, HANG_UP)
+        assert v["phone_call"] is None
+
+
+async def test_missed_call_returns_once_and_never_speaks_for_player(local):
+    client, calls = local
+    for response in ("*Tôi bắt máy.*", "*Tôi từ chối cuộc gọi.*", "*Tôi chờ 10 phút.*"):
+        spec = setup(minute=709).model_copy(update={"place": "market"})
+        v = await begin(client, spec)
+        v = await submit(client, v, DIAL + '"Câu chưa nói."')
+        assert v["reason"] == "unanswered" and v["remaining"] == ["Câu chưa nói."]
+        assert v["elapsed"] == 710 and v["phone_call"] is None
+        assert "Câu chưa nói" not in str(await heard_by(client, v, MAI))
+        assert not any(e["kind"] == "missed" for e in await heard_by(client, v, MAI))
+        v = await submit(client, v, '*Tôi chờ 40 phút.* "Câu sau khi chờ."')
+        assert v["phone_call"]["phase"] == "ringing"
+        assert v["elapsed"] == 720 and v["reason"] == "incoming_call"
+        notices = [e for e in await heard_by(client, v, MAI) if e["kind"] == "missed"]
+        assert (
+            len(notices) == 1
+            and notices[0]["at"] == 720
+            and "11:50" in notices[0]["text"]
+        )
+        assert v["trace"][0]["unspent_minutes"] == 30
+        assert v["remaining"] == ["Câu sau khi chờ."]
+        assert v["phone_call"]["target"] == MAI
+        invalid = await submit(client, v, '"A lô?"')
+        assert (
+            invalid["reason"] == "not_connected"
+            and invalid["revision"] == v["revision"]
+        )
+        v = await submit(client, invalid, response)
+        if "bắt máy" in response:
+            assert v["phone_call"]["phase"] == "connected"
+            assert v["unspoken"] == "Câu chưa nói."
+            v = await submit(client, v, "*Tôi chờ 3 phút.*")
+            assert v["phone_call"]["phase"] == "connected"
+            assert "Câu chưa nói" not in str(await heard_by(client, v, MAI))
+            v = await submit(client, v, "*Tôi bỏ câu chưa nói.*")
+            assert v["unspoken"] is None
+            v = await submit(client, v, HANG_UP)
+        elif "chờ" in response:
+            assert v["elapsed"] == 722 and v["reason"] == "call_ended"
+        assert v["phone_call"] is None
+        assert sum(e["kind"] == "ringing" for e in v["feed"]) == 1
+        assert not calls and not calls.decisions
+
+
+async def test_unsaid_quote_requires_same_contact_and_explicit_submission(local):
+    client, calls = local
+    v = await begin(client, setup(minute=705))
+    v = await submit(
+        client, v, DIAL + '*Chờ 5 phút.* “Nhớ mua giùm em cuốn "Gió" nha.”'
+    )
+    assert v["reason"] == "call_ended" and not v["unspoken"]
+    v = await submit(client, v, '*Tôi gọi điện cho Minh.* "Chào anh."')
+    assert not v["unspoken"] and "Gió" not in str(calls[-1])
+    v = await submit(client, v, HANG_UP + "*Tôi chờ 10 phút.*" + DIAL)
+    assert v["unspoken"] == 'Nhớ mua giùm em cuốn "Gió" nha.'
+    v = await submit(client, v, '"Chị nghe rõ không?"')
+    assert "Gió" not in str(calls[-1]) and "Gió" not in str(calls.decisions[-1])
+    v = await submit(client, v, "“" + v["unspoken"] + "”", channel="call", target=MAI)
+    assert v["unspoken"] is None
+    assert sum("Gió" in e["text"] for e in await heard_by(client, v, MAI)) == 1
+
+
+async def test_call_stops_at_departure_and_does_not_reroute_queued_words(local):
+    client, calls = local
+    v = await begin(client, setup(minute=705))
+    v = await submit(
+        client, v, DIAL + SPEAKER + '*Tôi chờ 10 phút.* "Đừng nói câu này."'
+    )
+    assert v["reason"] == "call_ended" and v["phone_call"] is None
+    assert v["elapsed"] == 708 and v["remaining"] == ["Đừng nói câu này."]
+    assert "Đừng nói câu này" not in str(v["feed"])
+    v = await submit(client, v, '"Tin riêng."', channel="call", target=MAI)
+    assert v["reason"] == "not_connected" and not calls.decisions
+    v = await begin(client, setup(minute=700))
+    v = await submit(client, v, DIAL + SPEAKER + HANG_UP + DIAL)
+    assert v["phone_call"] and not v["phone_call"]["speaker"]
+    for cmd in (
+        '"Anh Huy ơi, nghe không?"',
+        '*Tôi nhắn cho Huy.* "A lô?"',
+        "*Tôi đi đến Chợ đầu hẻm.*",
+        DIAL,
+    ):
+        before = v["revision"]
+        v = await submit(client, v, cmd)
+        assert v["revision"] == before and v["reason"] in ("recipient", "line_busy")
+    v = await submit(client, v, '"lỗi mạng" "Chưa tới lượt."')
+    assert v["status"] == "failed" and v["reason"] == "local_unavailable"
+    assert v["remaining"] == ["Chưa tới lượt."] and v["feed"][-1]["source"] == VY
+
+
+async def test_ambiguous_dial_and_old_deadlines(local):
+    client, calls = local
+    v = await begin(client, setup(minute=650))
+    for cmd in (
+        "*Tôi gọi mai.*",
+        "*Tôi gọi cho chị Mai và anh Huy.*",
+        "*Tôi gọi cho Vy.*",
+    ):
+        v = await submit(client, v, cmd)
+        assert v["reason"] == "recipient" and v["revision"] == 0 and not v["phone_call"]
+    v = await submit(
+        client, v, DIAL + "*Tôi chờ 4 phút.*" + HANG_UP + DIAL + "*Tôi chờ 10 phút.*"
+    )
+    assert v["phone_call"]["started_at"] == 656 and v["elapsed"] == 666
+    v = await submit(client, v, "*Tôi chờ 10 phút.*")
+    assert v["elapsed"] == 671 and not v["phone_call"] and v["reason"] == "call_ended"
+    assert not calls.decisions
+
+
+async def test_voice_shift_answer_uses_current_duty_or_yields(local):
+    client, calls = local
+    v = await begin(client, setup(minute=700))
+    calls.voice_lines = ["Chắc 1 giờ chị mới vô ca.", "Chị vô ca lúc 12 giờ trưa."]
+    v = await submit(client, v, DIAL + '"Chị Mai ơi, trưa nay mấy giờ chị vô ca?"')
+    assert v["feed"][-1]["text"] == "Chị vô ca lúc 12 giờ trưa."
+    assert "Chắc 1 giờ" not in str(v)
+    assert calls.decisions[-1]["today_shift"] == {
+        "edge": "start",
+        "time": "12 giờ trưa",
+    }
+    assert calls[-1]["task"] == "shift_time" and "observations" not in calls[-1]
+    assert v["trace"][-1]["calls"][-2]["result"] == "rejected"
+    v = await submit(client, v, '"Hôm nay chị tan ca mấy giờ vậy?"')
+    assert v["feed"][-1]["text"] == "Chị tan ca lúc 7 giờ tối."
+    for question in (
+        "Mai chị tan ca mấy giờ?",
+        "Anh Huy mấy giờ vô ca?",
+        "Hôm qua mấy giờ chị tan ca?",
+    ):
+        v = await submit(client, v, '"' + question + '"')
+        assert "today_shift" not in calls.decisions[-1]
+    calls.planned.append({"move": "quiet", "memory": 0, "reaction": "neutral"})
+    v = await submit(client, v, '"Mấy giờ chị vô ca?"')
+    assert v["trace"][-1]["decision"] == "silence" and v["feed"][-1]["source"] == VY
+
+
+async def test_changed_shift_and_day_off_are_not_template_times(local):
+    client, _ = local
+    for day_off in (False, True):
+        spec = setup(minute=660)
+        actor = next(p for p in spec.package.people if p.id == MAI)
+        if day_off:
+            actor.day_off = spec.package.start_date.weekday()
+        else:
+            actor.start = 795
+        v = await begin(client, spec)
+        v = await submit(client, v, DIAL + '"Mấy giờ chị vào ca?"')
+        assert v["feed"][-1]["text"] == (
+            "Hôm nay chị không có ca." if day_off else "Chị vô ca lúc 1 giờ 15 trưa."
+        )
 
 
 async def test_own_world_address_claim_and_privacy(local):
