@@ -20,7 +20,15 @@ function newKey(prefix: string) {
   return prefix + '_' + crypto.randomUUID().replaceAll('-', '').slice(0, 18)
 }
 function blank(name: string, links: string[] = []): Zone {
-  return { id: newKey('area'), name, links, access: 'public', water: 0, refills: 0 }
+  return {
+    id: newKey('area'),
+    name,
+    links,
+    access: 'public',
+    water: 0,
+    refills: 0,
+    water_point: false,
+  }
 }
 function flip(values: string[] = [], id: string) {
   return values.includes(id) ? values.filter((x) => x !== id) : [...values, id]
@@ -29,7 +37,7 @@ function flip(values: string[] = [], id: string) {
 export function restaurant(): Zone[] {
   return [
     { ...blank('Cửa quán'), id: 'entrance', links: ['counter', 'store'] },
-    { ...blank('Quầy cơm'), id: 'counter', links: ['window'], stations: ['resident_01'] },
+    { ...blank('Quầy cơm'), id: 'counter', links: ['window', 'water'], stations: ['resident_01'] },
     {
       ...blank('Bàn sát cửa'),
       id: 'window',
@@ -51,6 +59,7 @@ export function restaurant(): Zone[] {
         },
       ],
     },
+    { ...blank('Kệ nước'), id: 'water', water_point: true, water: 1, refills: 2 },
     { ...blank('Kho riêng'), id: 'store', access: 'listed', allowed: ['resident_01'] },
   ]
 }
@@ -241,6 +250,20 @@ export default function ZoneEditor({
               />
             </label>
           </div>
+          <div className="zone-choices">
+            <button
+              type="button"
+              aria-pressed={!!zone.water_point}
+              onClick={() => update({ water_point: !zone.water_point })}
+            >
+              Chỗ uống nước giữa ca
+            </button>
+          </div>
+          <small>
+            {zone.water_point
+              ? 'Người làm ở đây có thể ghé uống nước trong ca dài. Họ dùng chung ly và nước trên bàn này.'
+              : 'Bật để người làm ở đây biết có thể ghé lấy nước. Họ vẫn cần có lối vào.'}
+          </small>
           {objects.map((o) => (
             <div className="zone-item" key={o.id}>
               <label>

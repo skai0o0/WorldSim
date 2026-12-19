@@ -160,6 +160,7 @@ class PlayerCard(BaseModel):
     job: str
     place: str | None
     zone: str | None
+    next_zone: str | None = None
     destination: str | None
     activity: str
     posture: str

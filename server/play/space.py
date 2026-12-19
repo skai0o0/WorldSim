@@ -48,6 +48,9 @@ def zone(world, actor, site=None):
         return None
     if actor == world.actor and world.state.get("zone"):
         return world.state["zone"]
+    trip = world.journeys.get(actor)
+    if trip and trip["site"] == site:
+        return trip["zone"]
     if actor != world.actor and (site, actor) in world.stations:
         return world.stations[site, actor]
     return world.sites[site].zones[0].id

@@ -400,8 +400,18 @@ def apply(world: World, step, trace):
         world.emit(kind, actor, raw, audience=[actor])
         if kind == "sleep":
             me["activity"] = "sleep"
-        if world.advance(minutes, step.get("stop"), interrupt=kind == "wait"):
+        if world.advance(
+            minutes,
+            step.get("stop"),
+            cue=step.get("cue", "leave"),
+            interrupt=kind == "wait",
+        ):
             pause = "condition"
+            trace["cue"] = step.get("cue", "leave")
+            trace["witnessed"] = step["stop"]
+            trace["unspent_minutes"] = minutes - (
+                world.state["at"] - trace["started_at"]
+            )
         elif world.line_pause and kind == "wait":
             pause = world.line_pause
             trace["unspent_minutes"] = minutes - (

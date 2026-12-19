@@ -5,7 +5,7 @@ from datetime import datetime, time, timedelta, timezone
 
 from ..life.engine import Day
 from ..life.state import describe, initial
-from . import courtship, development, phone, relationships, space
+from . import courtship, development, phone, relationships, routines, space
 from .contracts import PlayerCard, PlayEvent
 
 VISIBLE = {
@@ -48,6 +48,8 @@ class World(Day):
         self.spec, self.actor = spec, spec.actor
         self.receipts = []
         self.social_log = []
+        self.indoor_log = []
+        self.journeys = state.setdefault("journeys", {})
         self.personal = None
         self.line_pause = None
         self.dialing = False
@@ -149,7 +151,31 @@ class World(Day):
 
     def schedule(self, minute, phase, actor, callback, *args):
         if actor != self.actor:
+            if callback == self.leave and args[0] == self.people[actor].work:
+                minute -= routines.home_walk(self, actor)
             super().schedule(minute, phase, actor, callback, *args)
+
+    def leave(self, actor, destination):
+        if not routines.exit_site(self, actor, destination):
+            self.street_departure(actor, destination)
+
+    def street_departure(self, actor, destination):
+        super().leave(actor, destination)
+
+    def on_duty(self, actor):
+        # Crossing the shop after clocking in counts toward attendance.
+        if self.journeys.get(actor, {}).get("purpose") == "inbound":
+            return self.residents[actor]["place"] == self.people[actor].work
+        return super().on_duty(actor)
+
+    def indoor_step(self, actor):
+        routines.step(self, actor)
+
+    def water_break(self, actor, attempts):
+        routines.consider(self, actor, attempts)
+
+    def drink_water(self, actor):
+        routines.drink(self, actor)
 
     def collect_orders(self, diners):
         for ids in diners.values():
@@ -211,20 +237,33 @@ class World(Day):
         place = self.residents[actor]["place"] if actor else None
         super().record(kind, actor, **kwargs)
         development.routine(self, kind, actor, kwargs)
+        if kind in ("clock_in", "return_home"):
+            routines.enter(self, actor, self.sites[self.residents[actor]["place"]])
+            if kind == "clock_in":
+                routines.schedule_water(self, actor)
         if kind == "shared":
             relationships.contact(self, actor, kwargs["target"], "shared")
         if kind in VISIBLE:
             self.emit(
-                "depart" if kind == "depart" else "activity",
+                "depart"
+                if kind == "depart"
+                else "enter_site"
+                if kind in ("clock_in", "return_home")
+                else "activity",
                 actor,
                 VISIBLE[kind],
                 place=place,
             )
 
-    def advance(self, minutes, stop_on_departure=None, *, interrupt=False):
+    def advance(self, minutes, watch=None, *, cue="leave", interrupt=False):
         start = self.state["at"]
         end = start + minutes
         stopped = False
+        cues = {
+            "leave": {"depart", "leave_zone"},
+            "home": {"depart"},
+            "arrive": {"enter_site", "enter_zone"},
+        }[cue]
         while True:
             offset = (self.day - 1) * 1440
             while self.queue and offset + self.queue[0][0] <= end:
@@ -237,9 +276,14 @@ class World(Day):
                 if interrupt and self.line_pause:
                     end = self.state["at"]
                     break
-                if stop_on_departure and any(
-                    e["source"] == stop_on_departure
-                    and e["kind"] == "depart"
+                if watch and any(
+                    e["source"] == watch
+                    and e["kind"] in cues
+                    and (
+                        cue != "home"
+                        or self.shifts.get(watch)
+                        and self.minute >= self.shifts[watch].finish
+                    )
                     and self.actor in audience
                     for e, audience in self.receipts[start_receipt:]
                 ):
@@ -251,7 +295,9 @@ class World(Day):
             self.state["at"] = offset + 1440
             development.finish_day(self)
             receipts, ticks, history = self.receipts, self.ticks, self.social_log
+            indoor = self.indoor_log
             self.__init__(self.spec, self.state)
+            self.indoor_log = indoor
             self.receipts, self.ticks = receipts, self.ticks + ticks
             self.social_log = history
         self.minute = end % 1440
@@ -270,6 +316,7 @@ class World(Day):
             "appointment",
             "waiting",
             "visit",
+            "water_break",
         )
 
     def check_mail(self):
@@ -361,6 +408,7 @@ class World(Day):
             yield PlayerCard(
                 id=i,
                 zone=space.zone(self, i),
+                next_zone=next(iter(self.journeys.get(i, {}).get("steps", [])), None),
                 name=p.name,
                 age=p.age,
                 job=p.job,

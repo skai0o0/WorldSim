@@ -69,7 +69,7 @@ const reasons: Record<string, string> = {
   unsupported: 'Chưa xử lý được hành động này. Mở mục Thao tác để xem những việc đang làm được.',
   closed: 'Cửa chưa mở. Bạn đang ở ngoài cửa.',
   outside: 'Bạn đang ở ngoài cửa. Có thể chờ, nhắn tin hoặc chọn nơi đến.',
-  condition: 'Đã thấy người được nhắc tới rời đi nên dừng chờ.',
+  condition: 'Đã dừng chờ theo điều kiện bạn đặt.',
   no_water: 'Trên bàn không có sẵn ly nước.',
   hands: 'Cần đặt vật đang cầm xuống trước.',
   zone_restricted: 'Không có lối đi được phép vào khu này.',
@@ -105,6 +105,21 @@ const feelings: Record<string, string> = {
   settling: 'Đang nguôi giận',
 }
 const origins: Record<string, string> = {
+  experience: 'Việc mình vừa làm',
+  sighting: 'Tận mắt thấy',
+  enter_site: 'Đến nơi',
+  enter_zone: 'Đến khu',
+  leave_zone: 'Rời khu',
+  depart: 'Rời đi',
+  take: 'Cầm ly',
+  take_empty: 'Cầm ly rỗng',
+  drink: 'Uống nước',
+  take_drink: 'Uống nước',
+  put: 'Đặt ly',
+  pour: 'Rót nước',
+  refill: 'Rót thêm nước',
+  pick_item: 'Cầm đồ vật',
+  put_item: 'Đặt đồ vật',
   call: 'Qua điện thoại',
   phone_side: 'Nghe ở gần',
   speaker_voice: 'Nghe qua loa',
@@ -372,6 +387,9 @@ function Inspector({
                       {moves[a.move] ?? 'Chưa quyết định'} · {a.eligible} ký ức có thể dùng
                     </p>
                     {a.resolution === 'table' && <p>Đã kiểm tra ly và bình nước ngay tại bàn.</p>}
+                    {a.resolution === 'recent_trip' && !a.recalled && (
+                      <p>Không kể lại hành trình.</p>
+                    )}
                     {a.resolution === 'unverified' && (
                       <p>Chưa có bằng chứng để xác nhận chuyện cũ.</p>
                     )}
@@ -475,8 +493,12 @@ function Inspector({
                 {r.job} · {activity[r.activity]}
               </p>
               <small>
-                {r.destination ? 'Đang tới ' + where(v, r.destination) : where(v, r.place)} ·{' '}
-                {r.zone && area(v, r.place, r.zone) + ' · '}
+                {r.destination && !r.next_zone
+                  ? 'Đang tới ' + where(v, r.destination)
+                  : where(v, r.place ?? r.destination)}{' '}
+                · {r.zone && area(v, r.place, r.zone) + ' · '}
+                {r.next_zone &&
+                  'Đang tới ' + area(v, r.place ?? r.destination, r.next_zone) + ' · '}
                 {r.condition}
               </small>
               <div className="play-stats">
@@ -603,6 +625,12 @@ export default function PlaySession({ id, example }: { id: string; example?: str
     (t) => t.friendship === 'offered' && nearby.some((p) => p.id === t.target),
   )
   const revision = v.revision
+  const watchingHuy =
+    example === 'table' && me.zone === 'window' && here.zones?.some((z) => z.water_point)
+  const atTable = nearby.some((r) => r.id === 'resident_03')
+  const sawReturn = v.feed.some(
+    (e) => e.source === 'resident_03' && e.kind === 'enter_zone' && e.zone === 'window',
+  )
   function focus() {
     requestAnimationFrame(() => {
       const field = input.current
@@ -792,6 +820,38 @@ export default function PlaySession({ id, example }: { id: string; example?: str
                     : 'Bạn có thể đi nơi khác, đợi một lúc, gọi điện hoặc nhắn tin.'}
                 </p>
               </div>
+            )}
+            {watchingHuy && !line && !sawReturn && (
+              <button
+                className="play-new play-example"
+                disabled={locked || !!text}
+                onClick={() => {
+                  setChannel('room')
+                  setTarget('')
+                  setText(
+                    atTable
+                      ? '*Tôi chờ 15 phút, nếu anh Huy rời đi thì dừng.*'
+                      : '*Tôi chờ 15 phút, nếu anh Huy quay lại thì dừng.*',
+                  )
+                  focus()
+                }}
+              >
+                {atTable ? 'Soạn lượt chờ đến khi Huy rời bàn' : 'Soạn lượt chờ Huy quay lại'}
+              </button>
+            )}
+            {watchingHuy && atTable && sawReturn && !line && v.trace.at(-1)?.cue === 'arrive' && (
+              <button
+                className="play-new play-example"
+                disabled={locked || !!text}
+                onClick={() => {
+                  setChannel('room')
+                  setTarget('resident_03')
+                  setText('"Anh Huy ơi, nãy anh đi đâu vậy?"')
+                  focus()
+                }}
+              >
+                Soạn câu hỏi xem Huy vừa đi đâu
+              </button>
             )}
             {example === 'date' && revision === 0 && (
               <button

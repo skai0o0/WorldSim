@@ -106,13 +106,19 @@ def action(source, package):
             return {"kind": "move_zone", "destination": m[1]}
         return {"kind": "walk", "place": place}
     if m := re.fullmatch(
-        r"(?:chờ|đợi) (\d{1,4}) phút[, ]+nếu (.+?) (?:rời đi|đi khỏi đây|ra về) thì dừng(?: lại)?",
+        r"(?:chờ|đợi) (\d{1,4}) phút[, ]+nếu (.+?) "
+        r"(rời đi|đi khỏi đây|ra về|đến đây|tới đây|quay lại|trở lại) thì dừng(?: lại)?",
         value,
     ):
         return {
             "kind": "wait",
             "minutes": int(m[1]),
             "stop": lookup(people, m[2], person=True),
+            "cue": "home"
+            if m[3] == "ra về"
+            else "leave"
+            if m[3] in ("rời đi", "đi khỏi đây")
+            else "arrive",
         }
     if m := re.fullmatch(
         r"(chờ|đợi|nghỉ|ngủ)(?: thêm)? (\d{1,4}) (phút|giờ|tiếng)", value

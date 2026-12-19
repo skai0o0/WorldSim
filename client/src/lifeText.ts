@@ -15,6 +15,7 @@ export const activity: Record<string, string> = {
   study: 'Đang học',
   craft: 'Làm việc riêng',
   walk: 'Đi bộ',
+  water_break: 'Nghỉ uống nước',
   waiting: 'Chờ mở cửa',
   savings: 'Ghi sổ chi tiêu',
   rest: 'Nghỉ ngơi',

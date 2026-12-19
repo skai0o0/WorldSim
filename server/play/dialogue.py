@@ -76,7 +76,7 @@ def recall(conn, sid, world, choice):
         AND audience @> CAST(:audience AS text[])
         AND event->>'kind' IN ('room','whisper','message','read','gesture','movement','offer','decline','meal',
                                'call','phone_side','speaker_voice','pick_item','put_item','take','take_empty',
-                               'take_drink','put','drink','pour','refill')
+                               'take_drink','put','drink','pour','refill','leave_zone','enter_zone','enter_site','depart')
         AND (NOT :public OR event->>'kind' NOT IN ('whisper','message','read','call'))
         ORDER BY revision DESC,ordinal DESC LIMIT 100""",
             sid=sid,
@@ -441,7 +441,10 @@ def personal_packet(world, speaker, listener, intent):
 
 def validate(raw, packet):
     line = raw.strip().strip('“”"').strip()
-    if packet.get("task") in ("shift_time", "table_check") and line == "SILENCE":
+    if (
+        packet.get("task") in ("shift_time", "table_check", "recent_trip")
+        and line == "SILENCE"
+    ):
         return ""
     if "alternatives" in packet and line not in packet["alternatives"]:
         return None

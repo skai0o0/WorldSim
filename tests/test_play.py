@@ -133,7 +133,7 @@ async def local(monkeypatch):
         calls.append(packet)
         if packet["channel"] == "call" and calls.voice_lines:
             return calls.voice_lines.pop(0)
-        if packet.get("task") in ("shift_time", "table_check"):
+        if packet.get("task") in ("shift_time", "table_check", "recent_trip"):
             return packet["alternatives"][0]
         if "thu hồi phiên" in packet["heard"]:
             engine = create_engine(url)
@@ -472,6 +472,271 @@ def interior(minute=725, actor=VY):
 GO_WINDOW = "*Tôi qua Bàn sát cửa.*"
 GO_BACK = "*Tôi về Cửa quán.*"
 DRINK = "*Tôi cầm ly nước trên bàn lên uống.*"
+
+
+def break_site(minute=725, actor=VY, water=1, refills=1):
+    from server.life.package import Zone
+
+    spec = interior(minute=minute, actor=actor)
+    spec.package.places[0].zones.append(
+        Zone(
+            id="station",
+            name="Kệ nước",
+            water_point=True,
+            links=["aisle"],
+            water=water,
+            refills=refills,
+        )
+    )
+    return spec
+
+
+WAIT_LEAVE = "*Tôi chờ 15 phút, nếu anh Huy rời đi thì dừng.*"
+WAIT_RETURN = "*Tôi chờ 15 phút, nếu anh Huy quay lại thì dừng.*"
+
+
+async def test_staff_break_stops_only_on_witnessed_legs_and_preserves_tail(local):
+    client, calls = local
+    v = await begin(client, break_site())
+    v = await submit(client, v, GO_WINDOW + WAIT_LEAVE + '"Câu chưa nói."')
+    assert v["elapsed"] == 730 and v["reason"] == "condition"
+    assert (
+        v["remaining"] == ["Câu chưa nói."] and v["trace"][-1]["unspent_minutes"] == 12
+    )
+    assert (
+        v["residents"][2]["next_zone"] == "aisle" and v["residents"][2]["zone"] is None
+    )
+    v = await submit(client, v, '"Anh Huy ơi, em gửi anh nè."')
+    assert v["reason"] == "out_of_range" and not calls
+    v = await submit(client, v, WAIT_RETURN)
+    assert v["elapsed"] == 735 and v["reason"] == "condition"
+    assert v["trace"][0]["cue"] == "arrive"
+    assert (
+        v["residents"][2]["activity"] == "work"
+        and v["residents"][2]["zone"] == "window"
+    )
+    changes = v["trace"][0]["indoor"]
+    assert [(e["kind"], e["zone"]) for e in changes] == [
+        ("arrive", "aisle"),
+        ("leave", "aisle"),
+        ("arrive", "station"),
+        ("drink", "station"),
+        ("leave", "station"),
+        ("arrive", "aisle"),
+        ("leave", "aisle"),
+        ("arrive", "window"),
+    ]
+    assert changes[3]["after"] == {"water": 0, "empty": 1, "refills": 1}
+    assert changes[3]["witnesses"] == [HUY] and not v["trace"][0]["calls"]
+    assert [(e["kind"], e["zone"]) for e in v["feed"] if e["source"] == HUY] == [
+        ("leave_zone", "window"),
+        ("enter_zone", "window"),
+    ]
+    assert not any(
+        e["source"] == HUY and e["at"] >= 730 for e in await heard_by(client, v, MAI)
+    )
+    assert v["table"]["water"] == 1
+    v = await submit(client, v, '"Anh Huy ơi, em đứng đây."')
+    assert calls[-1]["visible_table"]["zone"] == "Bàn sát cửa"
+    assert "Kệ nước" not in str(calls[-1]) and "rồi để ly lại" not in str(calls[-1])
+
+
+ASK_TRIP = '"Anh Huy ơi, nãy anh đi đâu vậy?"'
+ASK_SIGHTING = '"Chị Mai ơi, nãy anh Huy đi đâu vậy?"'
+
+
+async def test_recent_trip_is_scoped_to_the_answering_resident(local):
+    client, calls = local
+    witnesses = []
+    for drink in (True, False):
+        spec = break_site(water=int(drink))
+        site = spec.package.places[0]
+        site.zones[1].stations = []
+        site.zones[2].stations = [MAI]
+        v = await begin(client, spec)
+        v = await submit(client, v, GO_WINDOW + WAIT_LEAVE)
+        v = await submit(client, v, WAIT_RETURN)
+        v = await submit(client, v, ASK_TRIP)
+        assert calls.decisions[-1]["recent_trip"] == ("drink" if drink else "no_drink")
+        assert calls[-1]["task"] == "recent_trip"
+        assert ("chưa uống được" in v["feed"][-1]["text"]) != drink
+        assert "Kệ nước" not in str(calls[-1])
+        assert v["trace"][0]["considered"][0]["recalled"]["channel"] == "experience"
+        v = await submit(client, v, "*Tôi ra Lối giữa.*" + ASK_SIGHTING)
+        assert v["trace"][-1]["considered"][0]["recalled"]["channel"] == "sighting"
+        assert calls.decisions[-1]["recent_trip"] == "passing"
+        assert "ảnh đi ngang" in v["feed"][-1]["text"]
+        witnesses.append((calls.decisions[-1], calls[-1]))
+    assert witnesses[0] == witnesses[1]
+    assert "uống" not in str(witnesses) and "Kệ nước" not in str(witnesses)
+
+
+async def test_recent_routine_cannot_verify_a_guess_or_force_disclosure(local):
+    client, calls = local
+    spec = break_site()
+    v = await begin(client, spec)
+    v = await submit(client, v, GO_WINDOW + ASK_TRIP)
+    assert calls.decisions[-1]["recent_trip"] == "unclear"
+    assert not v["trace"][-1]["memories"] and "uống" not in str(calls[-1])
+    v = await submit(client, v, WAIT_LEAVE)
+    v = await submit(client, v, WAIT_RETURN)
+    calls.planned.extend(
+        {"move": move, "reaction": "neutral", "memory": 0}
+        for move in ("quiet", "decline", "clarify")
+    )
+    count = len(calls)
+    v = await submit(client, v, ASK_TRIP)
+    assert v["trace"][0]["decision"] == "silence" and len(calls) == count
+    for _ in range(2):
+        v = await submit(client, v, ASK_TRIP)
+        assert not v["trace"][0]["memories"] and "uống" not in str(calls[-1])
+    v = await submit(client, v, "*Tôi nghỉ 20 phút.*" + ASK_TRIP)
+    assert calls.decisions[-1]["recent_trip"] == "unclear"
+    assert "uống" not in str(calls[-1])
+    v = await submit(client, v, '"Anh Huy ơi, mai anh đi đâu vậy?"')
+    assert "recent_trip" not in calls.decisions[-1]
+
+
+async def test_private_area_is_never_a_public_trip_report(local):
+    client, calls = local
+    spec = break_site(minute=735)
+    spec.package.places[0].zones[-1].access = "staff"
+    v = await begin(client, spec)
+    v = await submit(client, v, GO_WINDOW + ASK_TRIP)
+    assert calls.decisions[-1]["recent_trip"] == "unclear"
+    assert "Kệ nước" not in str(calls[-1]) and "uống" not in str(calls[-1])
+
+
+async def test_staff_do_not_know_if_the_last_glass_has_been_taken(local):
+    client, _ = local
+    routes = []
+    for take in ("never", "before", "after"):
+        v = await begin(client, break_site())
+        v = await submit(client, v, "*Tôi tới Kệ nước.*")
+        if take == "before":
+            v = await submit(client, v, "*Tôi cầm ly nước lên.*")
+        v = await submit(client, v, "*Tôi chờ 5 phút, nếu anh Huy tới đây thì dừng.*")
+        assert v["elapsed"] == 732 and v["reason"] == "condition"
+        assert v["residents"][2]["activity"] == "water_break"
+        routes.append(v["trace"][0]["indoor"])
+        if take == "after":
+            v = await submit(client, v, "*Tôi cầm ly nước lên.*")
+        taken = take != "never"
+        v = await submit(client, v, "*Tôi chờ 1 phút.*")
+        result = v["trace"][0]["indoor"][0]
+        assert result["kind"] == ("empty" if taken else "drink")
+        assert result["witnesses"] == ([HUY] if taken else [VY, HUY])
+        assert v["table"]["empty"] == (0 if taken else 1)
+        assert v["table"]["water"] == 0 and v["table"]["refills"] == 1
+        assert v["glass"] == ("full" if taken else None)
+        assert not any(e["kind"] == "no_drink" for e in v["feed"])
+        assert any(e["kind"] == "drink" for e in v["feed"]) != taken
+    assert routes[0] == routes[1] == routes[2]
+
+
+async def test_in_transit_hearing_previous_and_next_zone_are_excluded(local):
+    client, calls = local
+    v = await begin(client, break_site(minute=729))
+    v = await submit(client, v, "*Tôi tới Lối giữa.*")
+    v = await submit(client, v, '"Anh Huy ơi, em thấy anh rồi."')
+    assert v["reason"] == "out_of_range"
+    v = await submit(client, v, "*Chờ 1 phút.*")
+    v = await submit(client, v, '"Anh Huy ơi, em thấy anh rồi."')
+    assert v["trace"][0]["bids"][0]["basis"] == "occupied" and not calls
+    assert v["elapsed"] == 732 and v["residents"][2]["zone"] == "station"
+    v = await submit(client, v, '"Mình đứng chờ ở đây."')
+    assert v["elapsed"] == 733 and not calls
+    heard = [e["text"] for e in await heard_by(client, v, HUY) if e["kind"] == "room"]
+    assert heard == ["Anh Huy ơi, em thấy anh rồi."]
+    v = await submit(client, v, "*Tôi chờ 5 phút, nếu anh Huy ra về thì dừng.*")
+    assert v["elapsed"] == 738 and v["reason"] is None
+
+
+def test_entrance_walk_shift_attendance_and_home_trip_survive_reload():
+    from server.life.package import Zone
+    from server.play import space
+
+    spec = break_site(minute=466)
+    spec.package.places[1].zones = [
+        Zone(id="yard", name="Sân", links=["room"]),
+        Zone(id="room", name="Phòng", stations=[HUY]),
+    ]
+    world = fresh(spec)
+    for t, area, activity in [
+        (467, None, "walk"),
+        (468, None, "walk"),
+        (480, "door", "walk"),
+        (481, "aisle", "walk"),
+        (482, "window", "work"),
+        (900, None, "walk"),
+        (901, "aisle", "walk"),
+        (902, None, "walk"),
+        (914, "yard", "walk"),
+        (915, "room", "rest"),
+    ]:
+        world.advance(t - world.state["at"])
+        world = World(spec, json.loads(json.dumps(world.snapshot())))
+        assert (space.zone(world, HUY), world.residents[HUY]["activity"]) == (
+            area,
+            activity,
+        )
+    assert (
+        world.residents[HUY]["cash"]
+        == spec.package.people[2].cash
+        + spec.package.people[2].wage
+        - spec.package.meal_price
+    )
+    assert not world.journeys
+    assert not any(row[2] == VY for row in world.queue)
+
+
+def test_break_permissions_priority_competition_and_midnight():
+    from server.play import space
+
+    for access in ("closed", "staff"):
+        spec = break_site(minute=729)
+        site = spec.package.places[0]
+        site.zones[-1].access = access
+        world = fresh(spec)
+        world.indoor_log.clear()
+        world.advance(24)
+        table = space.stock(world, "rice_shop", "station")
+        if access == "closed":
+            assert table == {"water": 1, "empty": 0, "refills": 1}
+            assert all(e["kind"] == "unreachable" for e in world.indoor_log)
+        else:
+            assert table == {"water": 0, "empty": 1, "refills": 0}
+            assert [e["actor"] for e in world.indoor_log if e["kind"] == "drink"] == [
+                HUY,
+                "resident_04",
+            ]
+        world.advance(1440)
+        assert space.stock(world, "rice_shop", "station") == table
+        assert all(e["actor"] != VY for e in world.indoor_log)
+        assert not world.journeys
+    spec = break_site(minute=729, actor=HUY)
+    world = fresh(spec)
+    world.advance(6)
+    assert (
+        not world.journeys and space.stock(world, "rice_shop", "station")["water"] == 1
+    )
+    assert world.me["activity"] == "rest"
+
+
+async def test_staff_defer_break_during_active_call(local):
+    client, _ = local
+    v = await begin(client, break_site(minute=729))
+    v = await submit(client, v, "*Tôi gọi điện cho anh Huy.*")
+    assert v["reason"] == "unanswered" and not v["phone_call"]
+    v = await begin(client, break_site(minute=728))
+    v = await submit(client, v, "*Tôi gọi điện cho anh Huy.*")
+    assert v["phone_call"]["phase"] == "connected"
+    v = await submit(client, v, "*Chờ 1 phút.*")
+    assert v["elapsed"] == 730 and v["phone_call"]
+    assert v["trace"][0]["indoor"][0]["kind"] == "defer"
+    v = await submit(client, v, HANG_UP + GO_WINDOW + WAIT_LEAVE)
+    assert v["elapsed"] == 735 and v["reason"] == "condition"
+    assert v["residents"][2]["next_zone"] == "aisle"
 
 
 async def test_site_graph_controls_presence_paths_and_voice(local):

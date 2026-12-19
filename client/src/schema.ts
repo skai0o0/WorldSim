@@ -1701,6 +1701,8 @@ export interface components {
             place: string | null;
             /** Zone */
             zone: string | null;
+            /** Next Zone */
+            next_zone?: string | null;
             /** Destination */
             destination: string | null;
             /** Activity */
@@ -2545,6 +2547,11 @@ export interface components {
              * @default 0
              */
             refills: number;
+            /**
+             * Water Point
+             * @default false
+             */
+            water_point: boolean;
             /** Objects */
             objects?: components["schemas"]["Furnishing"][];
         };

@@ -167,6 +167,14 @@ async def appraise(settings, generator, packet):
                 else:
                     moves = list(MOVES)
                     instruction = SYSTEM
+                    if packet.get("recent_trip"):
+                        instruction += (
+                            "\nFor this recent outing, recent_trip is your own limited evidence. "
+                            "drink means you went for water and drank, no_drink means you tried but did not drink. "
+                            "passing means you only saw the named person pass by. unknown means the destination is unknown. "
+                            "Reply from that evidence or acknowledge uncertainty. Clarify when unclear. "
+                            "You can refuse or keep quiet. Set memory to 0."
+                        )
                     if packet.get("can_refill"):
                         moves.append("refill")
                         instruction += (

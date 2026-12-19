@@ -21,6 +21,21 @@ Open **Chơi ngay · Bàn sát cửa**. Vy enters at 12:05. Mai is at the counte
 
 The location strip shows travel time from the current area. Open **Trên bàn** to inspect the visible items or act on them without typing. Review **Luồng xử lý** for the route, before and after counts and the witnesses to a physical response. The map and character panels are owner views.
 
+### A break during the shift
+
+Start **Chơi ngay · Bàn sát cửa** with a fresh save. Click **Bàn sát cửa** and use the two wait suggestions in order. Each suggestion puts editable text in the composer. Huy works from 08:00 on the first day. The clock, individual focus, daily variation and actual availability determine the time of his break. These are the observed times for this layout with no interruptions.
+
+| What Vy does | What Vy can learn |
+|---|---|
+| `*Tôi chờ 15 phút, nếu anh Huy rời đi thì dừng.*` | At 12:10 Vy sees Huy leave the table. The wait stops before any queued speech. Reloading here preserves the remaining route. |
+| `*Tôi chờ 15 phút, nếu anh Huy quay lại thì dừng.*` | Huy returns at 12:15. Vy missed what happened at the counter and the water shelf. The owner can inspect the entire trip under **Luồng xử lý → Sinh hoạt trong khu**. |
+| `"Anh Huy ơi, nãy anh đi đâu vậy?"` | Huy may mention getting water. His account depends on whether he actually drank. |
+| `*Tôi ra Quầy cơm.* "Chị Mai ơi, nãy anh Huy đi đâu vậy?"` | Mai saw Huy cross the counter area. That sighting alone tells her nothing about what he did elsewhere. |
+
+Try taking the last glass in another save. Go straight to **Kệ nước**, wait with `*Tôi chờ 10 phút, nếu anh Huy tới đây thì dừng.*` and pick up the glass before advancing one more minute. The pitcher still has water, but Huy needs a glass. If Vy keeps it, no serving is consumed. A call connected before the break can delay it. A call still ringing when someone walks away can go unanswered.
+
+The recent outing question works in direct, in-person dialogue. The speaker needs a known listener, a two-person audience and evidence from the last fifteen simulated minutes. A public sighting can establish passage through the current area. No other person's route, hidden activity, failed attempt or private conversation is passed to the writer. The decision model can choose to respond, ask for clarification, decline or remain quiet. When it responds, the local writer chooses from Vietnamese lines that match the verified evidence.
+
 ### Creating a layout
 
 Choose **Tạo thế giới → Địa điểm và đường đi** and select a place. Expand **Chia khu và đặt đồ**. Create the public entrance, then add another area. New areas initially connect to the selected area. Toggle connections to add shortcuts or create separate paths. Every area must be connected to the entrance. Each link takes a minute and works in both directions. A place supports up to twelve areas and twelve objects per area.
@@ -29,9 +44,11 @@ Set access to public, employees of that place, people living there, an explicit 
 
 Add glasses, pitcher servings, a named object and an inspection detail. **Chỉ để xem** keeps an object fixed. **Có thể cầm** allows carrying it between areas within that site. Object names must be unique per place. The original layout is retained in the world package. Two saves start with independent inventories. The daily neighborhood preview continues to simulate at site level. Enter a resident save to play inside the layout.
 
+Turn on **Chỗ uống nước giữa ca** for any area employees know as a shared place to get water. Stock it with full glasses and optional pitcher servings. A shift must last long enough for the round trip. Staff choose the nearest point they can reach and check the supply there. A restricted path can rule out a location. This setting defaults to off, so existing worlds keep their table supplies.
+
 ### Scope
 
-An area is one shared visual and acoustic space. Links support movement only. Nearby checks apply to speech, handset and speaker playback, conditional departures, direct interaction, address selection, shared meals and social visits. An NPC appears at the assigned station on arrival and leaves it on departure. NPCs do not yet navigate indoor errands. Meals remain a site-level service. Time passes in whole minutes for movement and dialogue. Handling a table item takes no simulated minutes.
+An area is one shared visual and acoustic space. Links support movement only. Nearby checks apply to speech, handset and speaker playback, conditional arrivals and departures, direct interaction, address selection, shared meals and social visits. People walk between the entrance and their assigned area at home and at work. They can make one trip for water during a long shift. Meals remain a site-level service. Each leg takes one minute. Handling a table item as the participant takes no simulated minutes.
 
 Directly asking a nearby resident for a refill offers one optional physical choice when they can act. The service uses the existing decision request and rechecks the local empty glass, pitcher and speaker before making the change. No writer call is needed for the physical act. A spoken reply alone cannot move an item or consume water. A request by phone or text cannot trigger this local action. The general language interpreter does not create inventory from unrecognized text.
 

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { CaretDown, LockSimple, Check, ArrowRight } from '@phosphor-icons/react'
 import { rules } from './ZoneEditor'
+import { at } from './lifeText'
 import type { components } from './schema'
 type View = components['schemas']['PlayView']
 type Place = components['schemas']['Place']
@@ -108,43 +109,110 @@ export function ObjectActions({ v, send }: Props) {
   )
 }
 
+type Stock = Record<'water' | 'refills' | 'empty', number>
+type Indoor = {
+  actor: string
+  at: number
+  site: string
+  zone: string
+  kind: string
+  witnesses: string[]
+  before?: Stock
+  after?: Stock
+}
+const activity: Record<string, string> = {
+  entry: 'Vào',
+  leave: 'Rời',
+  arrive: 'Tới',
+  defer: 'Hoãn nghỉ uống nước',
+  unreachable: 'Không có lối tới chỗ uống nước',
+  shift_due: 'Không kịp quay về trước khi hết ca',
+  drink: 'Uống nước',
+  empty: 'Không có ly đầy và không rót được',
+}
+
+function IndoorLog({ v, rows }: { v: View; rows: Indoor[] }) {
+  const name = (id: string) => v.residents.find((p) => p.id === id)?.name
+  return (
+    <details open={rows.length <= 10} className="play-episode indoor-log">
+      <summary>Sinh hoạt trong khu · {rows.length}</summary>
+      {rows.map((e, i) => {
+        const others = e.witnesses.filter((a) => a !== e.actor)
+        return (
+          <div key={i}>
+            <time>{at(e.at % 1440)}</time>
+            <div>
+              <b>{name(e.actor)}</b> · {activity[e.kind]} · {area(v, e.site, e.zone)}
+              {e.kind === 'drink' && e.before && e.after && (
+                <small>
+                  {e.after.water < e.before.water
+                    ? 'Ly đầy ' +
+                      e.before.water +
+                      ' → ' +
+                      e.after.water +
+                      ' · Ly rỗng ' +
+                      e.before.empty +
+                      ' → ' +
+                      e.after.empty
+                    : 'Bình nước ' + e.before.refills + ' → ' + e.after.refills + ' lần rót'}
+                </small>
+              )}
+              {e.witnesses.length > 0 && (
+                <small>
+                  {others.length
+                    ? 'Người thấy · ' + others.map(name).join(', ')
+                    : 'Chỉ ' + name(e.actor) + ' biết'}
+                </small>
+              )}
+            </div>
+          </div>
+        )
+      })}
+    </details>
+  )
+}
+
 export function SpaceTrace({ v, step }: { v: View; step: View['trace'][number] }) {
   const path = step.route as { site: string; zones: string[]; minutes: number } | undefined
   const change = step.surface as
     | { site: string; zone?: string; before: Record<string, number>; after: Record<string, number> }
     | undefined
-  if (!path && !change) return null
+  const indoor = Array.isArray(step.indoor) ? <IndoorLog v={v} rows={step.indoor} /> : null
+  if (!path && !change) return indoor
   return (
-    <div className="play-episode">
-      {path && (
-        <>
-          <b>Đường đi · {path.minutes} phút</b>
-          <div className="zone-trace">
-            {path.zones.map((id, i) => (
-              <span key={id}>
-                {i > 0 && <ArrowRight size={12} />} {area(v, path.site, id)}
-              </span>
-            ))}
-          </div>
-        </>
-      )}
-      {change && (
-        <>
-          <b>
-            Trên bàn ·{' '}
-            {area(v, change.site, change.zone) ??
-              v.package.places.find((p) => p.id === change.site)?.name}
-          </b>
-          {Object.entries({ water: 'Ly nước', empty: 'Ly rỗng', refills: 'Bình nước' }).map(
-            ([key, title]) => (
-              <p key={key}>
-                {title} · {change.before[key]} → {change.after[key]}
-                {key === 'refills' ? ' lần rót' : ''}
-              </p>
-            ),
-          )}
-        </>
-      )}
-    </div>
+    <>
+      <div className="play-episode">
+        {path && (
+          <>
+            <b>Đường đi · {path.minutes} phút</b>
+            <div className="zone-trace">
+              {path.zones.map((id, i) => (
+                <span key={id}>
+                  {i > 0 && <ArrowRight size={12} />} {area(v, path.site, id)}
+                </span>
+              ))}
+            </div>
+          </>
+        )}
+        {change && (
+          <>
+            <b>
+              Trên bàn ·{' '}
+              {area(v, change.site, change.zone) ??
+                v.package.places.find((p) => p.id === change.site)?.name}
+            </b>
+            {Object.entries({ water: 'Ly nước', empty: 'Ly rỗng', refills: 'Bình nước' }).map(
+              ([key, title]) => (
+                <p key={key}>
+                  {title} · {change.before[key]} → {change.after[key]}
+                  {key === 'refills' ? ' lần rót' : ''}
+                </p>
+              ),
+            )}
+          </>
+        )}
+      </div>
+      {indoor}
+    </>
   )
 }

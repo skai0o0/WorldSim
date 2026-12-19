@@ -109,7 +109,7 @@ function QuickStart({ pkg }: { pkg: Package }) {
       <button className="play-go" disabled={busy} onClick={() => enter('table')}>
         Chơi ngay · Bàn sát cửa <ArrowRight size={17} />
       </button>
-      <small>Qua quầy cơm, tìm Huy ở bàn sát cửa. Để ý xem ai nghe được bạn nói.</small>
+      <small>Tìm Huy ở bàn sát cửa. Thử chờ xem anh đi đâu giữa ca.</small>
       <button className="play-go" disabled={busy} onClick={() => enter('rain')}>
         Chơi ngay · Bữa mưa ở quán <ArrowRight size={17} />
       </button>

@@ -173,6 +173,7 @@ def describe(person):
     posture, gaze, hands = {
         "sleep": ("Nằm", "Nhắm mắt", "Để tay bên người"),
         "walk": ("Đang đi bộ", "Nhìn đường", "Để trống"),
+        "water_break": ("Đứng", "Chỗ uống nước", "Để trống"),
         "waiting": ("Đứng", "Nhìn cửa", "Để trống"),
         "work": ("Đứng", "Chỗ làm", "Đang làm việc"),
         "meal": ("Ngồi", "Phần ăn", "Cầm đũa"),

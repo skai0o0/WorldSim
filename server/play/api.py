@@ -8,7 +8,7 @@ from sqlalchemy import text
 
 from ..sessions import require
 from ..store import one, run
-from . import phone, space
+from . import phone, sightings, space
 from .actions import Halt, apply
 from .clock import World, fresh
 from .cognition import choose, evaluate, prepare
@@ -178,8 +178,11 @@ def react(engine, user, sid, rev, world, choice, trace, settings, generator):
         with engine.begin() as conn:
             if session(conn, user, sid)["revision"] != rev:
                 raise HTTPException(409, "stale_revision")
-            memories = recall(conn, sid, world, choice)
+            trip = sightings.recall(conn, sid, world, choice)
+            memories = [] if trip else recall(conn, sid, world, choice)
         packet = prepare(world, choice, memories)
+        if trip:
+            packet["recent_trip"] = trip["kind"]
         schedule = shift_question(world, choice)
         water = water_question(world, choice)
         if space.requested(choice):
@@ -294,7 +297,20 @@ def react(engine, user, sid, rev, world, choice, trace, settings, generator):
             trace["checks"].append(entry["resolution"])
             entry["recalled"] = None
             trace["memories"] = 0
-        if decision.move == "decline" or entry.get("resolution") == "unverified":
+        if trip:
+            writing = sightings.wording(writing, trip, decision.move)
+            entry["resolution"] = "recent_trip"
+            trace["checks"].append("sighting")
+            if decision.move == "reply" and "at" in trip:
+                trace["memories"] = entry["eligible"] = 1
+                entry["recalled"] = {
+                    "minute": trip["at"],
+                    "channel": "sighting"
+                    if trip["kind"] == "passing"
+                    else "experience",
+                    "source": packet["resident"],
+                }
+        elif decision.move == "decline" or entry.get("resolution") == "unverified":
             writing = {
                 k: writing[k]
                 for k in (
@@ -401,6 +417,8 @@ def execute(engine, user, sid, command, steps, settings, generator):
         )
         if world.social_log:
             trace["social"] = world.social_log
+        if world.indoor_log:
+            trace["indoor"] = world.indoor_log
         status = (
             "failed"
             if failure

@@ -31,6 +31,9 @@ class Zone(Record):
     stations: list[Key] = Field(default_factory=list, max_length=32)
     water: int = Field(default=0, ge=0, le=100, strict=True)
     refills: int = Field(default=0, ge=0, le=100, strict=True)
+    water_point: bool = Field(
+        default=False, strict=True, exclude_if=lambda value: not value
+    )
     objects: list[Furnishing] = Field(default_factory=list, max_length=12)
 
 
