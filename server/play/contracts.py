@@ -188,6 +188,20 @@ class TableView(BaseModel):
     held: Furnishing | None
 
 
+class Loan(BaseModel):
+    lender: Key
+    borrower: Key
+    status: Literal["offered", "active", "repaid", "declined", "expired"]
+    principal: int
+    outstanding: int
+    offered_at: int
+    channel: str
+    updated_at: int
+    expires_at: int | None = None
+    tender: int = 0
+    tender_until: int | None = None
+
+
 class PlayView(PlaySave):
     clock: datetime
     elapsed: int
@@ -196,6 +210,7 @@ class PlayView(PlaySave):
     residents: list[PlayerCard]
     meals: dict[str, int]
     water: dict[str, int]
+    loans: list[Loan]
     table: TableView | None
     paths: dict[str, list[str]]
     glass: Literal["full", "empty"] | None

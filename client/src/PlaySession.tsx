@@ -21,6 +21,7 @@ import { at, money, activity } from './lifeText'
 import { Growth, Network, SocialTrace } from './Relationships'
 import { useFeed } from './useFeed'
 import { PersonalActions } from './Courtship'
+import { LoanBook, LoanDraft, LoanTrace } from './Loans'
 import { area, LocationBar, ObjectActions, SpaceTrace } from './PlaySpaces'
 import type { components } from './schema'
 
@@ -29,6 +30,14 @@ type View = Schema['PlayView']
 type Event = Schema['PlayEvent']
 type Command = Schema['PlayCommand']
 const reasons: Record<string, string> = {
+  unclear_cash: 'Ghi rõ tên người nhận và một số tiền bằng đồng.',
+  no_loan: 'Chưa có khoản vay đang chờ giao hoặc còn nợ với người này.',
+  loan_pending: 'Đã dừng để bạn xem đề nghị trước khi giao tiền.',
+  no_offer: 'Không có đề nghị vay còn hiệu lực giữa hai người.',
+  no_tender: 'Người vay chưa đề nghị trả số tiền này.',
+  amount_mismatch: 'Số tiền khác với đề nghị trước đó.',
+  wrong_party: 'Kiểm tra lại ai là người vay và ai cho vay.',
+  overpayment: 'Số tiền trả lớn hơn khoản còn nợ.',
   incoming_call: 'Có cuộc gọi đến nên đã dừng chờ.',
   no_unsaid: 'Không còn câu nào đang chờ nói với người này.',
   call_ended: 'Cuộc gọi đã kết thúc.',
@@ -91,6 +100,8 @@ const reasons: Record<string, string> = {
   interrupted: 'Lượt bị gián đoạn. Những bước đã lưu vẫn còn.',
 }
 const moves: Record<string, string> = {
+  agree_loan: 'Đồng ý về số tiền',
+  counter_loan: 'Đề nghị cho mượn ít hơn',
   refill: 'Rót nước',
   reply: 'Trả lời',
   quiet: 'Im lặng',
@@ -147,6 +158,12 @@ const channels: Record<string, string> = {
   read: 'Tin đã đọc',
 }
 const stepNames: Record<string, string> = {
+  receive_loan: 'Nhận tiền vay',
+  decline_loan: 'Từ chối khoản vay',
+  fund_loan: 'Giao tiền vay',
+  receive_payment: 'Nhận tiền trả nợ',
+  repay: 'Trả một phần',
+  repay_all: 'Trả hết nợ',
   move_zone: 'Chuyển khu',
   take_empty: 'Cầm ly rỗng',
   pour: 'Rót nước',
@@ -328,6 +345,7 @@ function Inspector({
                 {stamp(Number(t.at))}
               </b>
               <SpaceTrace v={v} step={t} />
+              <LoanTrace v={v} step={t} />
               {t.speaker ? (
                 <p>
                   {who(v, t.speaker)} ·{' '}
@@ -387,6 +405,9 @@ function Inspector({
                       {moves[a.move] ?? 'Chưa quyết định'} · {a.eligible} ký ức có thể dùng
                     </p>
                     {a.resolution === 'table' && <p>Đã kiểm tra ly và bình nước ngay tại bàn.</p>}
+                    {a.resolution === 'requested_pause' && (
+                      <p>Người gửi đã xin tạm dừng nhắn tin.</p>
+                    )}
                     {a.resolution === 'recent_trip' && !a.recalled && (
                       <p>Không kể lại hành trình.</p>
                     )}
@@ -625,6 +646,13 @@ export default function PlaySession({ id, example }: { id: string; example?: str
     (t) => t.friendship === 'offered' && nearby.some((p) => p.id === t.target),
   )
   const revision = v.revision
+  function draftLoan(person: string, words: string, message = false) {
+    setTarget(person)
+    setChannel(!message && nearby.some((p) => p.id === person) ? 'whisper' : 'message')
+    setOpen(false)
+    setText('"' + words + '"')
+    focus()
+  }
   const watchingHuy =
     example === 'table' && me.zone === 'window' && here.zones?.some((z) => z.water_point)
   const atTable = nearby.some((r) => r.id === 'resident_03')
@@ -808,6 +836,43 @@ export default function PlaySession({ id, example }: { id: string; example?: str
           <LocationBar key={here.id} v={v} site={here} locked={locked} send={send} />
           <div className="play-scroll" ref={log} role="log">
             <Log v={v} events={v.feed} actor={me.id} />
+            <LoanBook v={v} locked={locked || !!line || !!text} send={send} draft={draftLoan} />
+            {example === 'loan' &&
+              !line &&
+              nearby.some((p) => p.id === 'resident_03') &&
+              v.trace.some((t) => t.step === 'receive_loan') &&
+              v.loans.some((loan) => loan.status === 'active' && loan.lender === 'resident_01') && (
+                <button
+                  className="play-new play-example"
+                  disabled={locked || !!text}
+                  onClick={() =>
+                    draftLoan(
+                      'resident_03',
+                      'Anh Huy ơi, nãy anh thấy chị Mai đưa em bao nhiêu tiền không?',
+                    )
+                  }
+                >
+                  Soạn câu hỏi anh Huy
+                </button>
+              )}
+            {example === 'loan' && !line && revision < 2 && !v.loans.length && (
+              <button
+                className="play-new play-example"
+                disabled={locked || !!text}
+                onClick={() =>
+                  draftLoan(
+                    'resident_01',
+                    revision === 0
+                      ? 'Chị Mai ơi, hôm qua chị hứa cho em mượn năm triệu mà. Chị quên rồi hả?'
+                      : 'Chị Mai ơi, giờ chị cho em mượn hai triệu trước được không?',
+                  )
+                }
+              >
+                {revision === 0
+                  ? 'Soạn câu nhắc chuyện hôm qua'
+                  : 'Soạn lời hỏi mượn 2 triệu hôm nay'}
+              </button>
+            )}
             {revision === 0 && (
               <div className="play-start">
                 <Chats size={24} />
@@ -1070,6 +1135,16 @@ export default function PlaySession({ id, example }: { id: string; example?: str
               )}
               {open && !line && channel !== 'call' && (
                 <div className="play-actions">
+                  {link && (
+                    <LoanDraft
+                      key={recipient}
+                      v={v}
+                      contact={link}
+                      message={channel === 'message'}
+                      locked={locked || !!text}
+                      draft={draftLoan}
+                    />
+                  )}
                   <div>
                     <input
                       type="number"

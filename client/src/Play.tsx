@@ -22,26 +22,46 @@ function QuickStart({ pkg }: { pkg: Package }) {
   const [eveningId] = useState(() => crypto.randomUUID())
   const [dateId] = useState(() => crypto.randomUUID())
   const [tableId] = useState(() => crypto.randomUUID())
+  const [loanId] = useState(() => crypto.randomUUID())
+  const [history, setHistory] = useState<'open' | 'consider' | 'promise'>('open')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(false)
-  async function enter(example: 'rain' | 'evening' | 'date' | 'table') {
+  async function enter(example: 'rain' | 'evening' | 'date' | 'table' | 'loan') {
     setBusy(true)
     setError(false)
     const owner = 'resident_01'
     const actor = 'resident_02'
+    const loanWorld: Package = {
+      ...pkg,
+      name: 'Lời hứa hôm qua',
+      people: pkg.people.map((p) => (p.id === owner ? { ...p, cash: 2100000 } : p)),
+      prior_message:
+        history === 'open'
+          ? null
+          : {
+              author: owner,
+              recipient: actor,
+              minute: 1125,
+              terms: history,
+              amount: 5000000,
+            },
+    }
     try {
       const next = await api<Schema['PlayView']>(
         'play',
-        example === 'table'
+        example === 'table' || example === 'loan'
           ? {
-              id: tableId,
-              package: {
-                ...pkg,
-                name: 'Bàn sát cửa',
-                places: pkg.places.map((p) =>
-                  p.id === 'rice_shop' ? { ...p, zones: restaurant() } : p,
-                ),
-              },
+              id: example === 'loan' ? loanId : tableId,
+              package:
+                example === 'loan'
+                  ? loanWorld
+                  : {
+                      ...pkg,
+                      name: 'Bàn sát cửa',
+                      places: pkg.places.map((p) =>
+                        p.id === 'rice_shop' ? { ...p, zones: restaurant() } : p,
+                      ),
+                    },
               actor,
               minute: 725,
               place: 'rice_shop',
@@ -106,6 +126,22 @@ function QuickStart({ pkg }: { pkg: Package }) {
   }
   return (
     <div className="play-quick">
+      <button className="play-go" disabled={busy} onClick={() => enter('loan')}>
+        Chơi ngay · Lời hứa hôm qua <ArrowRight size={17} />
+      </button>
+      <small>Vy nhắc chuyện mượn 5 triệu. Thử đổi tin nhắn cũ của Mai rồi so sánh hai phiên.</small>
+      <label className="loan-history">
+        Tin nhắn hôm qua
+        <select
+          value={history}
+          disabled={busy}
+          onChange={(e) => setHistory(e.target.value as typeof history)}
+        >
+          <option value="open">Chưa có bằng chứng</option>
+          <option value="consider">Mai nói sẽ cân nhắc</option>
+          <option value="promise">Mai hứa cho mượn</option>
+        </select>
+      </label>
       <button className="play-go" disabled={busy} onClick={() => enter('table')}>
         Chơi ngay · Bàn sát cửa <ArrowRight size={17} />
       </button>

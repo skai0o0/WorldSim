@@ -1,0 +1,69 @@
+.loan-draft {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.play-columns .play-actions .loan-draft input {
+  width: 126px;
+}
+.loan-draft small {
+  color: #4d675c;
+}
+.play-loan {
+  border: 1px solid #cfddd2;
+  border-radius: 12px;
+  background: #f5f8f5;
+  margin: 16px 0 4px;
+  padding: 12px 15px;
+  font-size: 14px;
+  color: var(--deep);
+}
+.play-loan summary {
+  cursor: pointer;
+  font-weight: 650;
+}
+.play-loan summary strong {
+  font-size: 13px;
+  margin-left: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.loan-facts,
+.loan-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px 14px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+.loan-facts {
+  font-size: 13px;
+  color: #4d675c;
+}
+.loan-actions {
+  gap: 7px;
+  margin-top: 12px;
+}
+.play-columns .loan-actions input {
+  width: 130px;
+  background: white;
+  padding: 7px 10px;
+  font-size: 14px;
+}
+.loan-actions button {
+  padding: 8px 12px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #25483a;
+  background: #e0e9e2;
+}
+.loan-actions button:first-of-type {
+  color: white;
+  background: #245745;
+}
+.loan-actions button:hover:enabled {
+  filter: brightness(0.94);
+}
+.loan-trace p {
+  font-variant-numeric: tabular-nums;
+}

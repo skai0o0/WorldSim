@@ -101,6 +101,7 @@ class WriterCalls(list):
         self.interpretations = []
         self.personal = []
         self.personal_lines = []
+        self.loan_lines = []
         self.voice_lines = []
 
 
@@ -131,6 +132,13 @@ async def local(monkeypatch):
                 return json.dumps(calls.planned.pop(0))
             return json.dumps({"move": "reply", "reaction": "neutral", "memory": 0})
         calls.append(packet)
+        if packet.get("task") == "loan":
+            if calls.loan_lines:
+                line = calls.loan_lines.pop(0)
+                if line is None:
+                    raise StreamError("timeout")
+                return line
+            return packet["alternatives"][0]
         if packet["channel"] == "call" and calls.voice_lines:
             return calls.voice_lines.pop(0)
         if packet.get("task") in ("shift_time", "table_check", "recent_trip"):
@@ -424,6 +432,26 @@ async def test_changed_shift_and_day_off_are_not_template_times(local):
         assert v["feed"][-1]["text"] == (
             "Hôm nay chị không có ca." if day_off else "Chị vô ca lúc 1 giờ 15 trưa."
         )
+
+
+async def test_direct_message_respects_a_requested_pause_for_one_turn(local):
+    client, calls = local
+    v = await begin(client)
+    for line in (
+        "Chị không cần trả lời tin này đâu, cứ im lặng cho em bình tĩnh lại nha.",
+        "Đừng nhắn lại nữa.",
+        "Chị khỏi trả lời tin nhắn này nhé.",
+    ):
+        v = await submit(client, v, f'"{line}"', target=MAI, channel="message")
+        trace = v["trace"][0]
+        assert trace["decision"] == "silence" and trace["memories"] == 0
+        assert trace["considered"][0]["proposed"] == "reply"
+        assert trace["considered"][0]["resolution"] == "requested_pause"
+        assert not calls and [c["stage"] for c in trace["calls"]] == ["decision"]
+    for line in ("Chị đừng im lặng nha.", "Chị không cần trả lời hả?", "Chị rảnh chưa?"):
+        v = await submit(client, v, f'"{line}"', target=MAI, channel="message")
+        assert v["trace"][0]["considered"][0]["move"] == "reply"
+        assert calls[-1]["heard"] == line
 
 
 def interior(minute=725, actor=VY):

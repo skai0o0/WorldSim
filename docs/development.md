@@ -105,6 +105,7 @@ node client/tests/relationships.mjs
 node client/tests/courtship.mjs
 node client/tests/play-calls.mjs
 node client/tests/spaces.mjs
+node client/tests/loans.mjs
 node client/tests/smoke.mjs
 node client/tests/profiles.mjs
 node client/tests/scene.mjs
@@ -117,9 +118,11 @@ node client/tests/creator.mjs
 
 The Python suite uses synthetic model output, the [stream fixtures](../examples/stream-cases.json) and real PostgreSQL transactions in the test database. The browser smoke test uses installed Chrome, a fresh browser session and the **live local model**. It sends fictional data, tests history, reload, cancellation and trace inspection, and saves screenshots under `.local`. Its isolated conversations remain in the local development database. Set `WORLDSIM_BROWSER=msedge` to use Edge.
 
-The second browser check expects the two local Gemma aliases. It runs [every advertised mode](inference.md#local-profile-check), checks that the default omits the template override, inspects historical labels after reload and restores the preset in the narrow layout. The third calls the live loopback model for seven resident intents. It checks separate branches, audience privacy, read and delivery times, conditional stops, inspector output and navigation. Keep the original loopback preset available for this test. Check `.local/api.log` and `.local/postgres.log` for startup errors.
+The [loan check](play.md#loans-and-repayments) compares three histories and drafts a new request in a creator save. It reports the number of voluntary agreements. For each agreement it also checks actual cash, repayment, reload, a bystander and mobile layout. The synthetic cases in `tests/test_loans.py` force both directions, silence, service failures, stale terms and rejected amounts independently of the model's choices.
 
-The fourth creates isolated previews, inspects a resident packet and a prior message, compares board access, switches to a second setting and verifies a full month at desktop and narrow widths. The [alpha results](alpha-results.md) list the longer, optional trial commands. They are separate from the regular suite.
+The profiles check expects the two local Gemma aliases. It runs [every advertised mode](inference.md#local-profile-check), checks that the default omits the template override, inspects historical labels after reload and restores the preset in the narrow layout. The scene check calls the live loopback model for seven resident intents. It checks separate branches, audience privacy, read and delivery times, conditional stops, inspector output and navigation. Keep the original loopback preset available for this test. Check `.local/api.log` and `.local/postgres.log` for startup errors.
+
+The worlds check creates isolated previews, inspects a resident packet and a prior message, compares board access, switches to a second setting and verifies a full month at desktop and narrow widths. The [alpha results](alpha-results.md) list the longer, optional trial commands. They are separate from the regular suite.
 
 The creator check builds a print shop using only controls, tests invalid entries, checks the trial export, imports the package into another world and compares replay checkpoints. The optional `node client/tests/pause.mjs` leaves a scene idle for five real minutes, closes and reopens the tab, compares the complete projection and issues a single explicit wait.
 

@@ -1,7 +1,7 @@
 """Effects, evidence and eligible speakers for one ordered step."""
 
 from ..scene.planner import normalize
-from . import courtship, phone, relationships, space
+from . import courtship, loans, money, phone, relationships, space
 from .clock import World
 from .development import experience, traits
 
@@ -270,6 +270,11 @@ def apply(world: World, step, trace):
             phone.scope(world, response)
     elif kind in phone.CONTROLS:
         pause = phone.control(world, step, trace, Halt)
+    elif kind == "unclear_cash":
+        raise Halt("unclear_cash")
+    elif kind in money.KINDS:
+        nearby(world, target)
+        loans.handoff(world, step, trace, Halt)
     elif kind in (
         "ask_date",
         "await_date",
@@ -316,7 +321,9 @@ def apply(world: World, step, trace):
             if kind == "send":
                 world.state["draft"] = None
             world.emit("sent", actor, raw, target, audience=[actor])
-            world.state["inbox"].append({"target": target, "text": raw})
+            world.state["inbox"].append(
+                {"target": target, "text": raw, "said_at": world.state["at"]}
+            )
             trace["delivery"] = "delivered"
             world.check_mail()
     elif kind in ("room", "whisper"):
@@ -454,6 +461,9 @@ def apply(world: World, step, trace):
         for person in threads:
             response = bid(world, person, "message", world.due[person]["text"], trace)
             if response:
+                response["said_at"] = world.due[person].get(
+                    "said_at", world.state["at"]
+                )
                 del world.due[person]
                 break
     return response, pause

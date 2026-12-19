@@ -442,7 +442,7 @@ def personal_packet(world, speaker, listener, intent):
 def validate(raw, packet):
     line = raw.strip().strip('“”"').strip()
     if (
-        packet.get("task") in ("shift_time", "table_check", "recent_trip")
+        packet.get("task") in ("shift_time", "table_check", "recent_trip", "loan")
         and line == "SILENCE"
     ):
         return ""

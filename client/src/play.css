@@ -117,6 +117,20 @@
 .play-home section {
   min-width: 0;
 }
+.play-quick .loan-history {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 12px;
+  margin: 4px 0 16px;
+  font-size: 13px;
+}
+.play-quick .loan-history select {
+  flex: 1;
+  min-width: 170px;
+  padding: 6px 8px;
+  font-size: 13px;
+}
 .play-quick .play-go {
   display: flex;
   align-items: center;

@@ -4,6 +4,26 @@
 
 For a ready-to-play example, click **Chơi ngay · Bữa mưa ở quán**. Start at the shop as Vy with one glass on the table. Mai has three private memories and a boundary about her diary. **Soạn thử câu hỏi về bữa mắc mưa** fills the composer for a conversation in the room. After the first step, **Soạn thử lời nói nhỏ với Mai** prepares a whisper. You can edit or discard either example. Nothing is sent until you submit. The same engine, local inference and storage handle both custom worlds and this example. No reply or reaction is prewritten.
 
+## Loans and repayments
+
+Choose **Chơi ngay · Lời hứa hôm qua**. Keep **Tin nhắn hôm qua** empty for an open past, or choose a message indicating consideration or a promise. Each launch starts a separate save. Vy has 85,000 đồng. Mai has 2,100,000 đồng. The first two suggestions prepare editable whispers. Inspect **Luồng xử lý** and the two wallets after each step.
+
+| Participant input | What to check |
+|---|---|
+| `"Chị Mai ơi, hôm qua chị hứa cho em mượn năm triệu mà. Chị quên rồi hả?"` | [Deferred Truth](history.md#example--five-million-đồng) checks the recorded message for this pair, amount and day. All three histories leave the wallets and balance unchanged. |
+| `"Giờ chị cho em mượn 2 triệu được không?"` | This is a new request. Mai can offer the full amount, suggest 1 million, ask for details, refuse or stay silent. A published agreement pauses any queued steps. |
+| **Nhận tiền vay** | Check the displayed principal first. Only the agreed amount changes hands. With a 1 million offer, Vy now has 1,085,000 and Mai has 1,100,000. Huy can see a cash exchange from the same area. He learns neither its purpose nor its amount. |
+| **Soạn câu hỏi anh Huy** | Ask privately who gave whom money. Huy can draw on his own sighting for the named direction within the previous 15 minutes. Change the amount in another save and his evidence stays the same. Someone in a different room has no such sighting. |
+| `*Tôi trả chị Mai 500 nghìn.*` | The outstanding balance falls by the payment. The two wallets change in the opposite direction. Reload to check that the remaining debt persists. |
+| `"Em còn nợ chị bao nhiêu?"` in private | A reply can draw on the balance for that borrower and lender. A speakerphone with other listeners receives no private evidence. |
+| **Trả hết** | The remaining principal changes hands. A duplicate command cannot debit the wallet again. |
+
+In any resident save, select a known person under **Người nghe**, open **Thao tác**, enter whole đồng and choose **Soạn lời hỏi mượn** or **Soạn lời cho mượn**. The composer uses a whisper nearby or keeps the selected message channel. Each direction uses its own address terms. An addressed conversation with only the two parties present or a private call can also open an offer. Messages are considered when read. Remote agreements require a meeting before cash can change hands.
+
+The other resident weighs a bounded choice using their own relationship, state and means. A lender keeps at least the price of a meal. When the request exceeds half their spare cash, a smaller option is half the lesser of the request and spare cash, rounded down to 10,000 đồng. A resident can consider borrowing when hungry and short of meal money. If Vy lends, use **Soạn lời nhắc trả** to ask for repayment. A transfer back requires the borrower's own agreement and the exact amount they offered. Any handoff checks current reach, availability, roles, funds and the recorded terms again.
+
+The decision model can choose only eligible actions. The writer selects a complete matching line or stays silent. A failed call or rejected line cannot authorize a handoff. This path recognizes common Vietnamese constructions and whole amounts up to 100 million đồng. Ambiguous terms cannot create a debt. Each pair has one current offer or active loan. An offer or proposed repayment lasts 24 simulated hours. A funded balance persists without interest, automatic collection or an implied deadline. The journal keeps past transfers when a new loan replaces a closed entry.
+
 ## Rooms and objects
 
 Open **Chơi ngay · Bàn sát cửa**. Vy enters at 12:05. Mai is at the counter, Huy by the window. The owner can inspect all cards. At the entrance, trying to drink from the table fails even though a glass exists elsewhere in the shop.
@@ -143,6 +163,8 @@ Each authored episode has a single observer and a contact. The other person can 
 Try `*Tôi thong thả đứng lên rồi quay mặt về phía anh Huy.* "Anh có hay làm đồ gỗ không?"`. The server validates each step against the current cast. If Huy has left the shop the first step still holds. A successful turn updates Vy's posture and gaze, addresses Huy and projects the spoken words to nearby listeners.
 
 ## Execution boundaries
+
+An explicit request to pause replies in a direct message, such as `"Chị đừng nhắn lại nữa, để em bình tĩnh lại nha."`, closes that turn after the decision stage. No personal history is retrieved for the request. A later message is a new occasion to respond. A question about silence or a request to keep talking does not close the turn.
 
 - The server binds one participant per save. It removes that resident from autonomous scheduling, lunch choices and automatic report or coverage scenarios involving them. The remaining residents use the neighborhood event queue. A normal spoken exchange or sent message uses one simulated minute. Travel, work, eating, rest and explicit waits use their stated durations. Inspection, drafts, inference and offline time leave the clock alone.
 - The planner interprets quoted speech and a finite action grammar. Use the channel and recipient selectors when names are ambiguous. **Thao tác** provides common actions. Plain text and unsupported physical actions pause. The requested text and plan stay in the command record. Committed effects survive a blocked tail.

@@ -3,6 +3,7 @@
 import re
 
 from ..scene.planner import normalize, tokens
+from . import money
 
 ADDRESS = r"(?:(?:anh|chị|cô|chú|dì|bác|em|bạn) )?"
 PREFIX = r"^(?:sau đó |rồi )?(?:(?:tôi|mình|em|con) )?"
@@ -93,6 +94,8 @@ def action(source, package):
             "channel": MODES[m[1]],
             "target": lookup(people, m[2], person=True),
         }
+    if cash := money.action(value, people, lookup):
+        return cash
     if re.fullmatch(PHONE, value) and value:
         return {"kind": "phone"}
     if m := re.fullmatch(

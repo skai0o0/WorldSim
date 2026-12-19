@@ -8,7 +8,7 @@ from sqlalchemy import text
 
 from ..sessions import require
 from ..store import one, run
-from . import phone, sightings, space
+from . import cognition, loans, phone, sightings, space
 from .actions import Halt, apply
 from .clock import World, fresh
 from .cognition import choose, evaluate, prepare
@@ -118,6 +118,7 @@ def view(conn, user, sid):
         residents=list(world.cards()),
         meals=world.state["meals"],
         water=space.supply(world),
+        loans=[loans.book(world)[person] for person in sorted(loans.book(world))],
         paths=space.paths(world),
         table=space.table(world, world.actor),
         glass=world.state["glass"],
@@ -178,9 +179,28 @@ def react(engine, user, sid, rev, world, choice, trace, settings, generator):
         with engine.begin() as conn:
             if session(conn, user, sid)["revision"] != rev:
                 raise HTTPException(409, "stale_revision")
-            trip = sightings.recall(conn, sid, world, choice)
-            memories = [] if trip else recall(conn, sid, world, choice)
+            pause_requested = cognition.pause_requested(world, choice)
+            loan = loans.topic(conn, sid, world, choice)
+            trip = (
+                None
+                if loan or pause_requested
+                else sightings.recall(conn, sid, world, choice)
+            )
+            memories = (
+                []
+                if trip or loan or pause_requested
+                else recall(conn, sid, world, choice)
+            )
         packet = prepare(world, choice, memories)
+        if loan:
+            packet["loan"] = loan
+            trace["loan"] = {
+                **loan,
+                "transfer": 0,
+                "source": choice["listener"],
+                "at": choice.get("said_at", world.state["at"]),
+                "channel": choice["channel"],
+            }
         if trip:
             packet["recent_trip"] = trip["kind"]
         schedule = shift_question(world, choice)
@@ -234,6 +254,11 @@ def react(engine, user, sid, rev, world, choice, trace, settings, generator):
             trace["decision"] = "failure"
             return failure
         entry["proposed"] = decision.move
+        if pause_requested:
+            entry["resolution"] = "requested_pause"
+            decision = decision.model_copy(
+                update={"move": "quiet", "reaction": "neutral"}
+            )
         if decision.move == "clarify" and packet["numbered_report"]:
             # The specific number was supplied unambiguously by this listener.
             # Refusal and silence remain available, even with perfect recall.
@@ -243,6 +268,7 @@ def react(engine, user, sid, rev, world, choice, trace, settings, generator):
         evidence, chosen = supporting(memories, decision)
         if (
             decision.move in ("reply", "clarify")
+            and not loan
             and not packet["numbered_report"]
             and needs_evidence(choice["text"], evidence)
         ):
@@ -297,7 +323,18 @@ def react(engine, user, sid, rev, world, choice, trace, settings, generator):
             trace["checks"].append(entry["resolution"])
             entry["recalled"] = None
             trace["memories"] = 0
-        if trip:
+        if loan:
+            writing = loans.wording(writing, loan, decision.move)
+            entry["resolution"] = "loan"
+            trace["checks"].append("loan")
+            if decision.move == "reply" and "seen_at" in loan:
+                trace["memories"] = entry["eligible"] = 1
+                entry["recalled"] = {
+                    "minute": loan["seen_at"],
+                    "channel": "sighting",
+                    "source": packet["resident"],
+                }
+        elif trip:
             writing = sightings.wording(writing, trip, decision.move)
             entry["resolution"] = "recent_trip"
             trace["checks"].append("sighting")
@@ -334,6 +371,13 @@ def react(engine, user, sid, rev, world, choice, trace, settings, generator):
         line, failure, calls = write(settings, generator, writing)
         trace["calls"].extend(calls)
         trace["decision"] = "failure" if failure else "reply" if line else "silence"
+        if (
+            line
+            and decision.move in ("agree_loan", "counter_loan")
+            and not loans.agree(world, choice, loan, trace, decision.move)
+        ):
+            trace["decision"] = "failure"
+            return "decision_invalid"
         if line and choice["channel"] == "call":
             phone.say(world, choice["speaker"], line, trace)
         elif line:
@@ -403,6 +447,9 @@ def execute(engine, user, sid, command, steps, settings, generator):
             failure = react(
                 engine, user, sid, rev, world, choice, trace, settings, generator
             )
+            if trace.get("loan", {}).get("agreement") and index + 1 < len(steps):
+                # Let the participant read the exact terms before any handoff.
+                pause = "loan_pending"
         if step["kind"] in ("room", "whisper", "message", "send", "call"):
             phone.check(world)
             world.advance(1)

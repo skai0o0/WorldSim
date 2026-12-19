@@ -5,7 +5,7 @@ from datetime import datetime, time, timedelta, timezone
 
 from ..life.engine import Day
 from ..life.state import describe, initial
-from . import courtship, development, phone, relationships, routines, space
+from . import courtship, development, loans, phone, relationships, routines, space
 from .contracts import PlayerCard, PlayEvent
 
 VISIBLE = {
@@ -302,6 +302,7 @@ class World(Day):
             self.social_log = history
         self.minute = end % 1440
         self.state["at"] = end
+        loans.expire(self)
         if self.me["place"] or self.me["destination"]:
             self.me["hunger"] = min(100, self.me["hunger"] + end // 12 - start // 12)
             cost = end // 20 - start // 20
@@ -333,6 +334,7 @@ class World(Day):
                 # Keep all reads as evidence, with one pending decision per conversation.
                 self.due[target] = {
                     "since": self.due.get(target, {}).get("since", self.state["at"]),
+                    "said_at": message.get("said_at", self.state["at"]),
                     "text": message["text"],
                 }
 

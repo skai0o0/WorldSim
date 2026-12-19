@@ -31,6 +31,12 @@ The world records that Vy said this today. Mai hears a request and an account of
 
 If no independent evidence ever appears, both sisters can live with different accounts of yesterday. Their choices and consequences today still become part of the world's history.
 
+The [playable example](play.md#loans-and-repayments) uses a creator-supplied private message from the day before the save began. Match author, recipient, amount and the day of the participant's utterance. A draft has no audience. A message sent before midnight retains its original reference day when read the next morning. Repeating the question on a later day cannot turn the old message into new evidence. An unmatched claim remains open. A public conversation gets no private record.
+
+Only a fresh, voluntary agreement can open a loan offer. The service records a debt when the parties actually exchange cash. A reported payment, a previous promise and a handoff attempt that fails a resource check all leave the outstanding balance intact.
+
+For a private question such as “Anh Huy ơi, nãy anh thấy chị Mai đưa em bao nhiêu tiền không?”, look for a recent cash exchange in Huy's own observations. Check who gave and who received. A witness can describe seeing cash change hands. The amount, terms, motive and the existence of an earlier promise remain outside that observation.
+
 ## Proposed game master limit
 
 The [GM plans each input](conversation.md) and resolves addressees. Historical investigation is separate. Consult a reasoning model about the past only when a consequential ambiguity requires interpretation. It may identify the disputed point and relevant evidence. It cannot create a witness, backdate a message, insert a memory, or turn an allegation into a debt. Give residents only the evidence they can access.

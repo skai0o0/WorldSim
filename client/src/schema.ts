@@ -1307,6 +1307,37 @@ export interface components {
             /** Manager */
             manager: boolean;
         };
+        /** Loan */
+        Loan: {
+            /** Lender */
+            lender: string;
+            /** Borrower */
+            borrower: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "offered" | "active" | "repaid" | "declined" | "expired";
+            /** Principal */
+            principal: number;
+            /** Outstanding */
+            outstanding: number;
+            /** Offered At */
+            offered_at: number;
+            /** Channel */
+            channel: string;
+            /** Updated At */
+            updated_at: number;
+            /** Expires At */
+            expires_at?: number | null;
+            /**
+             * Tender
+             * @default 0
+             */
+            tender: number;
+            /** Tender Until */
+            tender_until?: number | null;
+        };
         /** LoanEvent */
         LoanEvent: {
             /**
@@ -1639,6 +1670,8 @@ export interface components {
             water: {
                 [key: string]: number;
             };
+            /** Loans */
+            loans: components["schemas"]["Loan"][];
             table: components["schemas"]["TableView"] | null;
             /** Paths */
             paths: {
