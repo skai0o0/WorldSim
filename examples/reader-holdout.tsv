@@ -1,0 +1,85 @@
+intent	cue
+handoff	Dạ không cô Sáu, mai chị con phải ghé bên ngoại từ sớm.
+handoff	Sáng mai chị con đi vắng. Cô đem qua buổi chiều được hông?
+handoff	Cô gửi anh Huy cũng được, ảnh hay về ngang chỗ chị con lắm.
+handoff	Dạ không có cô, chị con đổi ca tuần này rồi.
+handoff	Sáng mai chị không ở đây, cô đừng mắc công ghé sớm.
+handoff	Cô cứ gửi Huy đi, lát con nhắc ảnh.
+handoff	Mai chị ấy còn ở lại chăm dì ở bệnh viện đó cô.
+handoff	Sáng chị con có việc, chiều anh Huy mới vô bán.
+handoff	Cô để anh Huy cầm giùm nha, để trên quầy con sợ thất lạc.
+ask_again	Để con hỏi chị cái đã, chứ con chưa nắm lịch ngày mai.
+ask_again	Cô tính mang qua trả chị con hả? Con chưa chắc mai chỉ có ở đây.
+ask_again	Bữa giờ con đi ca khác, con không rõ sáng mai chị vô mấy giờ.
+ask_again	Con chưa biết nữa cô Sáu, tin nhắn hồi trưa giờ chị chưa coi.
+ask_again	Con chưa chắc, có khi chị ghé trễ hơn thường ngày.
+ask_again	Cô chờ con coi lịch chút, giờ con không dám nói chắc.
+ask_again	Giờ chị con có đổi ý không thì con cũng không biết nữa cô.
+ask_again	Để con nhắn hỏi chị, sáng giờ con chưa gặp chỉ.
+ask_again	Cái vụ sáng mai con chưa rõ, cô có cần gặp chị con lắm hông?
+call_back	Con đi đây cô, để người ta chờ kỳ lắm.
+call_back	Cô Sáu, con xin phép chạy ra đầu hẻm mua bịch đá nghen.
+call_back	Dạ con về đây, xe đang đợi ngoài đường rồi cô.
+call_back	Thôi con chào cô, bữa khác ghé mình nói chuyện tiếp.
+call_back	Cô Sáu ơi, con phải đi đón thằng nhỏ tan học.
+call_back	Con đi đây cô ơi, nay con trực bên kia nữa.
+call_back	Con xin phép nghen cô, trong bếp kêu con nãy giờ.
+call_back	Chào cô Sáu, lần khác ghé chơi lâu lâu chút nha cô.
+confirm_shift	Anh Huy, em nhớ mai đâu tới ca anh, giờ anh đứng thay hả?
+confirm_shift	Anh đổi ca với chị Mai hồi nào mà giờ em mới nghe vậy?
+confirm_shift	Anh ơi, vậy quầy cơm chiều mai ai bán với em?
+confirm_shift	Hồi nãy ồn quá em nghe không rõ, anh nói anh đứng thay chiều mai hả?
+confirm_shift	Em thấy tên anh trên bảng ca chiều mai, đúng rồi ha?
+confirm_shift	Bữa nào anh đứng thay chị Mai để em ghi lại coi?
+confirm_shift	Anh Huy, chiều mai anh vô đứng quầy giùm chỉ thiệt hông?
+confirm_shift	Vậy ca chiều mai của chị em giao qua anh rồi phải không?
+confirm_shift	Đổi ca với chị Mai lúc nào vậy anh Huy?
+decline_help	Đống nắp mới rửa để em xếp giùm anh nghen?
+decline_help	Em làm giùm anh chồng hộp kia, anh cứ lo bên này đi.
+decline_help	Hết khách rồi, em qua phụ anh xếp chút được hông?
+decline_help	Đưa đây, em giúp anh một tay cho kịp giờ.
+decline_help	Mấy cái hộp này anh cần em phụ không?
+decline_help	Anh Huy ơi, để em phụ nhen, cái quầy kia có người coi rồi.
+decline_help	Hay anh nghỉ tí, em làm giùm chỗ còn lại cho?
+decline_help	Em qua xếp giùm anh mớ hộp gần cái cân nha.
+decline_help	Anh ôm hết sao xuể, anh cần em giúp gì không?
+remind	Người ta giục em đặt cọc trước năm giờ, chị tính sao?
+remind	Chị ơi, app ngân hàng vô được rồi. Mình chuyển cọc luôn hen?
+remind	Em còn thiếu đúng bước xác nhận chuyển tiền cọc nữa thôi.
+remind	Bên chủ nhà mới gửi lại mã để cọc đó chị.
+remind	Chị về kịp không, hay em lo tiền cọc bên này trước?
+remind	Có số tài khoản rồi, giờ em chuyển liền tiền cọc được hông?
+remind	Họ hối lần thứ hai rồi chị, em tính gửi cọc cho rồi.
+remind	Chị coi giùm em, cọc luôn bây giờ có sớm quá hông?
+accept_callback	Tiền cọc em để đó. Tối nay em gọi lại mình bàn nghen chị.
+accept_callback	Em chưa đưa cọc, khi nào vắng khách em gọi chị nghe.
+accept_callback	Em khoan chuyển cọc. Tan ca em gọi cho chị liền.
+accept_callback	Em chưa đặt cọc đâu. Hết giờ bán rồi em gọi lại chị nha.
+accept_callback	Chị cứ làm đi, em chưa chuyển cọc. Chút nữa em gọi.
+accept_callback	Tiền cọc thì em chờ chị, lát nữa gọi lại nghen.
+accept_callback	Cọc em chưa chuyển. Xíu em gọi chị nói cho dễ.
+accept_callback	Vụ cọc em đợi thêm, để em gọi chị sau nha.
+voice	Nhờ xới riêng một chén cơm mềm cho khách lớn tuổi.
+voice	Nhờ đổi chỗ khay nước chấm vì trẻ con dễ với tới.
+voice	Đề nghị dời giờ đi chợ sớm hơn vì hôm nay có khách đặt nhiều.
+voice	Nhờ đậy nắp nồi canh vì có ruồi.
+voice	Nhờ chừa lối đi cho người giao gạo.
+voice	Đề nghị gom mấy cái dù ướt lại vì sàn trơn.
+voice	Nhờ cho thêm một đôi đũa vào phần cơm mang về.
+voice	Nhờ xếp bàn ngoài hiên cho nhóm khách đi chung.
+voice	Đề nghị viết lại bảng giá vì chữ bị nhòe.
+voice	Nhờ thay cuộn giấy in vì máy sắp hết giấy.
+voice	Nhờ lấy giùm cái thau vì mái nhà bị dột.
+voice	Đề nghị chia nhau đứng hai quầy vì khách đang xếp hàng.
+voice	Nhờ chừa lại một phần cá kho cho người tới trễ.
+voice	Nhờ bật thêm đèn ngoài hiên vì khách khó đọc thực đơn.
+voice	Đề nghị chuyển thùng nước ngọt vào trong vì nắng gắt.
+voice	Nhờ mang cái rổ trống ra vì rau vừa giao tới.
+voice	Nhờ gọi người sửa ống nước vì bồn rửa bị nghẹt.
+voice	Đề nghị hạ bớt âm lượng loa để nghe rõ khách gọi món.
+voice	Nhờ gói riêng bịch nước canh vì khách đi đường xa.
+voice	Nhờ đem khăn sạch ra quầy vì khăn cũ bị dính mỡ.
+voice	Đề nghị chia nhỏ mẻ cơm vì nồi sắp đầy.
+voice	Nhờ để riêng phần không hành cho khách quen.
+voice	Nhờ kê lại chân bàn vì mặt bàn bị nghiêng.
+voice	Đề nghị cuốn tấm bạt lên vì trời đã tạnh.
