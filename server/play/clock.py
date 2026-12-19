@@ -44,7 +44,7 @@ class World(Day):
     def __init__(self, spec, state):
         self.spec, self.actor = spec, spec.actor
         self.receipts = []
-        self.due = []
+        self.due = state.setdefault("pending_threads", {})
         self.ticks = 0
         state.setdefault("water", {})
         state.setdefault("glass", None)
@@ -160,9 +160,9 @@ class World(Day):
             if end < offset + 1440:
                 break
             self.state["at"] = offset + 1440
-            receipts, ticks, due = self.receipts, self.ticks, self.due
+            receipts, ticks = self.receipts, self.ticks
             self.__init__(self.spec, self.state)
-            self.receipts, self.ticks, self.due = receipts, self.ticks + ticks, due
+            self.receipts, self.ticks = receipts, self.ticks + ticks
         self.minute = end % 1440
         self.state["at"] = end
         if self.me["place"] or self.me["destination"]:
@@ -188,7 +188,11 @@ class World(Day):
                 self.emit(
                     "read", self.actor, message["text"], target, audience=[target]
                 )
-                self.due.append(message)
+                # Keep all reads as evidence, with one pending decision per conversation.
+                self.due[target] = {
+                    "since": self.due.get(target, {}).get("since", self.state["at"]),
+                    "text": message["text"],
+                }
 
     def terms(self, speaker, target, remote):
         if target in self.residents[speaker]["ties"]:
@@ -210,6 +214,15 @@ class World(Day):
     def appearance(self, actor):
         body = describe(self.residents[actor])
         if actor == self.actor:
+            if self.state.get("posture") and self.me["activity"] == "rest":
+                body["posture"] = self.state["posture"]
+            facing = self.state.get("facing")
+            if (
+                facing
+                and self.state["attention_until"] > self.state["at"]
+                and facing in self.present(self.me["place"])
+            ):
+                body["gaze"] = self.people[facing].name
             if self.state.get("gesture_until", -1) > self.state["at"]:
                 body.update(self.state["gesture"])
             if self.state["glass"]:
@@ -218,9 +231,16 @@ class World(Day):
                 )
         return body
 
+    def disposition(self, actor, other):
+        recent = self.state.get("impressions", {}).get(actor, {}).get(other)
+        if recent and recent["until"] > self.state["at"]:
+            return recent["mood"], recent["until"]
+        return "neutral", None
+
     def cards(self):
         for i, p in self.people.items():
             r = self.residents[i]
+            mood, until = self.disposition(i, self.actor)
             yield PlayerCard(
                 id=i,
                 name=p.name,
@@ -228,6 +248,8 @@ class World(Day):
                 job=p.job,
                 **self.appearance(i),
                 relationship=r["ties"].get(self.actor),
+                disposition=mood,
+                until=until,
                 **{
                     k: r[k]
                     for k in (

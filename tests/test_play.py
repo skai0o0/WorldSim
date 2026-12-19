@@ -14,7 +14,7 @@ from server.inference import StreamError
 from server.life.templates import alley, studio
 from server.main import create_app
 from server.play.clock import World, fresh
-from server.play.contracts import PlayCommand, PlayStart
+from server.play.contracts import PlayCommand, PlayMemory, PlayStart
 from server.play.dialogue import numbered_report, validate
 from server.play.plan import plan
 from server.scene.seed import HUY, MAI, SAU, VY
@@ -92,15 +92,33 @@ def test_input_and_order(words):
     ) == ["room", "mode", "message"]
 
 
+class WriterCalls(list):
+    def __init__(self):
+        super().__init__()
+        self.decisions = []
+        self.planned = []
+        self.plans = []
+        self.interpretations = []
+
+
 @pytest.fixture
-async def local():
+async def local(monkeypatch):
+    monkeypatch.delenv("WORLDSIM_PLAY_DECISION_MODEL", raising=False)
     cfg = Config(str(ROOT / "alembic.ini"))
     url = cfg.attributes["database_url"] = database_url(test=True)
     command.upgrade(cfg, "head")
-    calls = []
+    calls = WriterCalls()
 
     async def generate(route, messages, publish, metrics):
         packet = json.loads(messages[-1]["content"])
+        if packet.get("task") == "interpret":
+            calls.interpretations.append(packet)
+            return json.dumps({"actions": calls.plans.pop(0)})
+        if packet.get("task") == "appraise":
+            calls.decisions.append(packet)
+            if calls.planned:
+                return json.dumps(calls.planned.pop(0))
+            return json.dumps({"move": "reply", "reaction": "neutral", "memory": 0})
         calls.append(packet)
         if "thu hồi phiên" in packet["heard"]:
             engine = create_engine(url)
@@ -113,6 +131,10 @@ async def local():
             return 'Vy: "Đồng ý"'
         if "im lặng" in packet["heard"]:
             return "SILENCE"
+        if packet.get("move") == "decline":
+            return "Thôi, chị không muốn nói chuyện đó."
+        if packet.get("move") == "clarify":
+            return "Bữa nào vậy em?"
         return "Còn tùy bữa nữa."
 
     app = create_app(Settings("fixture"), url, generate)
@@ -253,6 +275,35 @@ async def test_differentiate_silence_and_outage(local):
     assert calls[-1]["address"] == {"self_term": "cô", "address_term": "con"}
 
 
+async def test_pending_message_survives_wake_at_end_of_turn_and_reload(local):
+    client, calls = local
+    v = await begin(client, setup(minute=389))
+    v = await submit(client, v, '"Chị ngủ ngon không?"', channel="message", target=MAI)
+    assert v["elapsed"] == 390 and not calls.decisions
+    v = await submit(client, v, '*Tôi soạn nháp cho anh Huy.* "Em tới rồi."')
+    assert not calls.decisions
+    v = await submit(client, v, "*Tôi chờ 1 phút.*")
+    assert len(calls) == 1 and calls[0]["heard"] == "Chị ngủ ngon không?"
+    assert v["feed"][-1]["source"] == MAI and v["feed"][-1]["kind"] == "message"
+    v = await submit(client, v, "*Tôi chờ 1 phút.*")
+    assert len(calls.decisions) == 1 and not any(e["kind"] == "read" for e in v["feed"])
+
+
+async def test_simultaneous_readers_keep_separate_pending_decisions(local):
+    client, calls = local
+    v = await begin(client, setup(minute=360))
+    for target, words in [(MAI, "Chị ơi"), (MAI, "Chị dậy chưa?"), (HUY, "Anh ơi")]:
+        v = await submit(client, v, f'"{words}"', channel="message", target=target)
+    assert not calls
+    for minutes in (28, 1, 1):
+        v = await submit(client, v, f"*Tôi chờ {minutes} phút.*")
+    assert [(p["resident"], p["heard"]) for p in calls] == [
+        ("Mai", "Chị dậy chưa?"),
+        ("Huy", "Anh ơi"),
+    ]
+    assert "Chị dậy chưa?" not in str(calls[-1])
+
+
 async def test_water_requires_a_real_glass_and_condition_requires_perception(local):
     client, calls = local
     v = await begin(client, setup(minute=898))
@@ -325,3 +376,175 @@ async def test_revoked_owner_cannot_write_model_result(local):
             == "interrupted"
         )
     engine.dispose()
+
+
+def decision(move="reply", reaction="neutral", memory=0):
+    return {"move": move, "reaction": reaction, "memory": memory}
+
+
+async def test_residents_can_yield_without_publishing_or_losing_a_turn(local):
+    client, calls = local
+    v = await begin(client)
+    calls.planned = [decision("quiet"), decision()]
+    v = await submit(client, v, '"Có ai rảnh chút hông?"')
+    trace = v["trace"][0]
+    assert [c["stage"] for c in trace["calls"]] == ["decision", "decision", "writer"]
+    assert [x["speaker"] for x in trace["considered"]] == [MAI, HUY]
+    assert len(calls) == 1 and calls[0]["resident"] == "Huy"
+    calls.planned = [decision("quiet")]
+    v = await submit(client, v, '"Chị Mai ơi, nghe em nói thôi nha."')
+    assert len(calls) == 1 and v["trace"][0]["decision"] == "silence"
+    assert v["feed"][-1]["source"] == VY
+    calls.planned = [decision(memory=16), decision("publish")]
+    v = await submit(client, v, '"Chị Mai ơi, đi chưa?"')
+    assert v["reason"] == "decision_invalid" and len(calls) == 1
+    assert len(v["trace"][0]["calls"]) == 2
+
+
+async def test_authorized_memories_and_actor_only_boundaries(local):
+    client, calls = local
+    visible = []
+    for name in ("tấm bảng gỗ", "lá chuối"):
+        spec = setup()
+        spec.memories = [
+            PlayMemory(
+                owner=MAI, contact=VY, days_ago=30, text="Hôm mưa chỉ có " + name
+            ),
+            PlayMemory(owner=MAI, contact=HUY, days_ago=4, text="Bí mật riêng của Huy"),
+            PlayMemory(owner=HUY, contact=VY, days_ago=2, text="Tin của Huy"),
+        ]
+        spec.boundaries = {MAI: "Giữ kín việc sửa xe", HUY: "Không bàn chuyện ở nhà"}
+        v = await begin(client, spec)
+        v = await submit(client, v, '"Chị Mai ơi, bữa đó mình lấy gì che đầu?"')
+        assert calls.decisions[-1]["episodes"] == []
+        assert not calls[-1]["observations"] and "sửa xe" not in str(calls[-1])
+        assert calls[-1]["unverified"] and calls[-1]["move"] == "clarify"
+        assert validate("Nhớ chứ, hôm đó sao quên được?", calls[-1]) is None
+        assert "sửa xe" in str(calls.decisions[-1])
+        visible.append((calls.decisions[-1], calls[-1]))
+        calls.planned = [decision(memory=3)]
+        v = await submit(
+            client, v, '"Bữa mắc mưa ấy chị."', target=MAI, channel="whisper"
+        )
+        assert name in calls[-1]["recalled"]["text"]
+        assert name not in str(v["trace"])
+        assert "Bí mật riêng" not in str(calls.decisions[-1])
+        assert "Tin của Huy" not in str(calls.decisions[-1])
+        assert v["trace"][0]["considered"][0]["recalled"]["minute"] == -30 * 1440
+    assert visible[0] == visible[1]
+
+
+async def test_pressure_has_bounded_directional_effects_and_a_cooldown(local):
+    client, calls = local
+    v = await begin(client)
+    for move in ("decline", "quiet"):
+        calls.planned = [decision(reaction="pressure")]
+        v = await submit(
+            client, v, '"Chị Mai ơi, đưa em xem ngay, không được từ chối!"'
+        )
+        assert v["trace"][0]["considered"][0]["move"] == move
+        assert v["residents"][0]["disposition"] == "guarded"
+        assert v["residents"][0]["relationship"]["friction"] == 4
+        assert v["residents"][0]["relationship"]["trust"] == 60
+        assert v["residents"][2]["relationship"]["friction"] == 0
+    assert len(calls) == 1 and calls[0]["move"] == "decline"
+    assert "đưa em xem" in calls[0]["heard"] and "boundary" not in calls[0]
+    assert validate("Được rồi, cứ xem đi, đừng kể ai.", calls[0]) is None
+    v = await submit(client, v, "*Tôi nghỉ 120 phút.*")
+    assert v["residents"][0]["disposition"] == "neutral"
+    calls.planned = [decision(reaction="repair")]
+    v = await submit(client, v, '"Chị Mai ơi, hồi nãy em quá lời. Em xin lỗi chị."')
+    assert v["residents"][0]["relationship"]["friction"] == 3
+    assert v["residents"][0]["relationship"]["attraction"] is None
+
+
+async def test_explicit_decision_route_does_not_switch_providers(local, monkeypatch):
+    from server.decisions import validate_response
+
+    client, calls = local
+    v = await begin(client)
+    monkeypatch.setenv("WORLDSIM_PLAY_DECISION_MODEL", "offline-test")
+    monkeypatch.setenv("WORLDSIM_ENABLE_HOSTED", "0")
+    v = await submit(client, v, '"Chị Mai ơi, xong chưa?"')
+    assert v["reason"] == "decision_unavailable" and not calls and not calls.decisions
+
+    async def offline(request):
+        assert request.model == "offline-test"
+        assert "recall_0" in request.questions
+        assert "Sổ riêng" not in str(request.state)
+        replies = {"move": "reply", "reaction": "neutral", "recall_0": "e1"}
+        return validate_response(
+            request,
+            {
+                "answers": {
+                    k: {"type": "choice", "choice": a} for k, a in replies.items()
+                },
+                "usage": {"input_tokens": 85},
+            },
+        )
+
+    monkeypatch.setattr("server.play.cognition.decide", offline)
+    v = await submit(client, v, '"Chị Mai ơi, nhớ câu em vừa nói không?"')
+    assert v["status"] == "done"
+    assert v["trace"][0]["calls"][0]["input_tokens"] == 85
+    assert not calls.decisions and calls[-1]["recalled"]["text"].endswith("xong chưa?")
+
+
+async def test_interpreter_binds_named_actor_and_preserves_blocked_suffix(local):
+    client, calls = local
+    v = await begin(client)
+    calls.plans = [["stand", "face"], ["sit", "face"]]
+    v = await submit(
+        client,
+        v,
+        '*Tôi từ từ đứng dậy rồi ngoảnh mặt nhìn về phía anh Huy.* "Trưa nay bán sao rồi anh?"',
+    )
+    assert len(calls.interpretations) == 1
+    assert calls.interpretations[0]["fragments"][1]["labels"] == ["face", "unknown"]
+    assert "Trưa nay" not in str(calls.interpretations[0])
+    assert v["trace"][0]["calls"][0]["stage"] == "interpreter"
+    assert calls[-1]["resident"] == "Huy"
+    assert calls[-1]["visible_listener"]["gaze"] == "Huy"
+    assert calls[-1]["visible_listener"]["posture"] == "Đứng"
+    assert v["residents"][1]["gaze"] == "Huy"
+    v = await submit(
+        client,
+        v,
+        '*Tôi từ từ ngồi xuống rồi ngoảnh mặt nhìn về phía cô Sáu.* "Bữa nay bán được không cô?"',
+    )
+    assert v["revision"] == 4 and v["reason"] == "out_of_range"
+    assert len(v["remaining"]) == 2 and len(calls) == 1
+    assert v["residents"][1]["posture"] == "Ngồi"
+    assert len(calls.interpretations) == 2
+
+
+async def test_no_invented_effects_from_interpreter(local):
+    client, calls = local
+    v = await begin(client)
+    calls.plans = [["work"]]
+    v = await submit(client, v, '*Tôi chầm chậm đứng dậy.* "Nói được rồi."')
+    assert not calls and v["revision"] == 0 and v["reason"] == "interpretation_failed"
+    assert v["trace"][0]["calls"][0]["result"] == "invalid"
+    for words in (
+        "*Tôi không đứng dậy.*",
+        "*Tôi nhờ Huy ngồi xuống.*",
+        "*Tôi vẫy tay nếu Mai quay lại.*",
+        "*Tôi nhấp một ly rượu.*",
+    ):
+        v = await submit(client, v, words)
+        assert v["revision"] == 0 and v["reason"] == "unsupported"
+    assert len(calls.interpretations) == 1
+
+
+async def test_unrecognized_fragment_retains_rest_of_intention(local):
+    client, calls = local
+    v = await begin(client)
+    calls.plans = [["stand", "unknown", "sit"]]
+    v = await submit(
+        client,
+        v,
+        '*Tôi từ từ đứng dậy rồi bay lên trời rồi ngồi xuống.* "Xong rồi."',
+    )
+    assert v["reason"] == "unsupported" and v["residents"][1]["posture"] == "Đứng"
+    assert v["remaining"] == ["bay lên trời", "ngồi xuống.", "Xong rồi."]
+    assert not calls.decisions

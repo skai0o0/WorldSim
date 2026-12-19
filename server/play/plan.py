@@ -37,6 +37,12 @@ def action(source, package):
     if re.fullmatch(r"(?:nghĩ(?: thầm)?|tự nhủ)(?:[ :,]+.+)?", value):
         return {"kind": "thought"}
     if m := re.fullmatch(
+        r"(?:quay|nhìn|ngó|ngoảnh)(?: mặt)? (?:sang|về phía|vào) (.+)", value
+    ):
+        target = lookup(people, m[1], person=True)
+        if target:
+            return {"kind": "face", "target": target}
+    if m := re.fullmatch(
         PHONE
         + r"(nhắn tin|nhắn|gửi tin|soạn tin|soạn nháp|viết nháp|nói nhỏ|thì thầm|nói)(?: cho| với| tới)? (.+)",
         value,
@@ -74,6 +80,8 @@ def action(source, package):
     ):
         return {"kind": "treat", "target": lookup(people, m[1], person=True)}
     for kind, pattern in (
+        ("sit", r"ngồi(?: xuống)?"),
+        ("stand", r"đứng (?:dậy|lên)"),
         (
             "take_drink",
             r"(?:cầm|lấy|nhấc) (?:cái )?(?:ly|cốc) nước(?: trên bàn)?(?: lên)?(?: rồi| và)? uống",
@@ -109,6 +117,13 @@ def plan(command, package):
                 if not addressee or (target and target != addressee):
                     steps.append({"kind": "ambiguous", "raw": raw})
                     continue
+            if (
+                channel == "room"
+                and not addressee
+                and steps
+                and steps[-1]["kind"] == "face"
+            ):
+                addressee = steps[-1]["target"]
             step = {"kind": channel, "target": addressee}
         elif raw and kind == "action":
             step = action(raw, package)

@@ -1334,6 +1334,26 @@ export interface components {
             /** Text */
             text: string;
         };
+        /**
+         * PlayMemory
+         * @description A named resident remembers an episode before the first day.
+         */
+        PlayMemory: {
+            /** Owner */
+            owner: string;
+            /** Contact */
+            contact: string;
+            /** Days Ago */
+            days_ago: number;
+            /**
+             * Disclosure
+             * @default pair
+             * @enum {string}
+             */
+            disclosure: "pair" | "open";
+            /** Text */
+            text: string;
+        };
         /** PlaySave */
         PlaySave: {
             /**
@@ -1382,6 +1402,12 @@ export interface components {
             notes?: {
                 [key: string]: string;
             };
+            /** Boundaries */
+            boundaries?: {
+                [key: string]: string;
+            };
+            /** Memories */
+            memories?: components["schemas"]["PlayMemory"][];
             /** Water */
             water?: {
                 [key: string]: number;
@@ -1455,6 +1481,12 @@ export interface components {
             voices: {
                 [key: string]: string;
             };
+            /** Boundaries */
+            boundaries: {
+                [key: string]: string;
+            };
+            /** Memories */
+            memories: components["schemas"]["PlayMemory"][];
         };
         /** PlayerCard */
         PlayerCard: {
@@ -1494,6 +1526,10 @@ export interface components {
             relationship?: {
                 [key: string]: unknown;
             } | null;
+            /** Disposition */
+            disposition: string;
+            /** Until */
+            until: number | null;
         };
         /** Presence */
         Presence: {

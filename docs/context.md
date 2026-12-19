@@ -48,6 +48,16 @@ At request time, combine relevant entries with the latest observation. Check the
 
 Measure records read, candidates before and after filtering within the allowed scope, tokens per section, omitted essential evidence and compilation latency. If tenfold growth increases unrelated residents' prompts, inspect retrieval boundaries before adding inference capacity.
 
+### Resident play
+
+The [play branch](play.md) keeps owner notes out of all model requests. The interpreter sees only uncertain physical fragments and a short list of actions per fragment. Code binds the named person or destination. The interpreter cannot authorize payments, change a recipient, generate speech or control another resident.
+
+For each candidate speaker the service partitions observations by viewer, compatible audience and channel in SQL. It filters starting episodes by owner, contact and disclosure before applying any ranking. It retains at most 16 candidates and 2,800 characters of episode text. Current observations longer than 600 characters are left out of this retrospective shortlist. The current utterance is passed intact. Decision references are local to a single call. An invalid reference cannot access other records.
+
+The local decision requests three fields in one inference. An explicitly selected OpenRouter decision route uses separate move and reaction questions plus one question per four episodes. In development leave `WORLDSIM_PLAY_DECISION_MODEL` unset and `WORLDSIM_ENABLE_HOSTED=0`. Setting the decision model selects the hosted adapter and requires the existing hosted opt-in and key. Its input includes the resident's boundary and scoped evidence. Tests exercise this path offline. No provider switch follows an outage.
+
+The writer receives the approved move, up to five nearby observations and the selected record. For a refusal it receives the request and address context without private rules or history. For a question about unsupported pre-session history, recognized by a bounded set of cues, the writer can ask for context without asserting a memory. Neither model writes to the database. The command rechecks session ownership and revision after inference and saves the accepted effects, per-observer records and trace atomically.
+
 ### Counter memory lookup
 
 The [reunion](scene.md#meeting-an-old-teammate) uses a [personal episode index](../server/memory.py). The three seeded memories belong to Huy. Each has a source, a time and a set of cues. The server partitions by observer and checks time and recognized contact before ranking. It ranks matching episodes by distinct cue coverage, recency and stable key, keeping up to three. The Vietnamese alias vocabulary and episode anchors belong to the [scene](../server/scene/reunion.py). The current implementation handles selected paraphrases without embeddings. Unsupported allusions can prompt a question or silence.

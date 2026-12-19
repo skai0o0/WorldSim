@@ -72,6 +72,23 @@
   padding: 0;
   min-width: 0;
 }
+.play-setup details + details {
+  margin-top: 12px;
+}
+.play-episode {
+  margin: 12px 0;
+  padding: 12px;
+  border-left: 3px solid #9ab59f;
+  background: #eef4ed;
+  border-radius: 0 8px 8px 0;
+  font-size: 13px;
+}
+.play-home .play-episode label {
+  margin: 6px 0 12px;
+}
+.play-episode button {
+  text-decoration: underline;
+}
 .play-shell :is(.play-home, .play-live, .play-columns) :is(input, select, textarea) {
   font: inherit;
   min-width: 0;
@@ -99,6 +116,23 @@
 }
 .play-home section {
   min-width: 0;
+}
+.play-quick .play-go {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  width: 100%;
+  padding: 10px 14px;
+  font-size: 14px;
+}
+.play-quick small {
+  margin: 8px 0 24px;
+}
+.play-shell .play-example {
+  width: fit-content;
+  margin: 12px auto;
+  font-size: 13px;
 }
 .play-choice,
 .play-save,
@@ -542,6 +576,12 @@
   .play-home section > * {
     width: auto;
     margin: 0;
+  }
+  .play-home section .play-quick {
+    width: 100%;
+  }
+  .play-quick small {
+    margin: 5px 0;
   }
   .play-home .play-choice,
   .play-home .play-save,

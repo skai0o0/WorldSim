@@ -10,8 +10,17 @@ from ..sessions import require
 from ..store import one, run
 from .actions import Halt, apply
 from .clock import World, fresh
+from .cognition import choose, evaluate, prepare
 from .contracts import PlayCommand, PlayEvent, PlaySave, PlayStart, PlayView
-from .dialogue import build_packet, recall, write
+from .dialogue import (
+    build_packet,
+    needs_evidence,
+    numbered_report,
+    recall,
+    supporting,
+    write,
+)
+from .interpret import interpret
 from .plan import plan
 
 
@@ -67,6 +76,16 @@ def view(conn, user, sid):
         .scalars()
         .all()
     )
+    if last and not log and last["plan"] and last["plan"][0].get("planner"):
+        log = [
+            {
+                "step": "interpret",
+                "at": world.state["at"],
+                "calls": [last["plan"][0]["planner"]],
+                "scheduled_events": 0,
+                "observations": 0,
+            }
+        ]
     draft = world.state["draft"]
     return PlayView(
         id=sid,
@@ -81,6 +100,8 @@ def view(conn, user, sid):
         setting=spec.setting,
         notes=spec.notes,
         voices=spec.voices,
+        boundaries=spec.boundaries,
+        memories=spec.memories,
         residents=list(world.cards()),
         meals=world.state["meals"],
         water=world.state["water"],
@@ -133,10 +154,132 @@ def finish(conn, sid, cid, status, reason, cursor):
     )
 
 
+def react(engine, user, sid, rev, world, choice, trace, settings, generator):
+    trace["considered"] = []
+    while choice:
+        with engine.begin() as conn:
+            if session(conn, user, sid)["revision"] != rev:
+                raise HTTPException(409, "stale_revision")
+            memories = recall(conn, sid, world, choice)
+        packet = prepare(world, choice, memories)
+        packet["numbered_report"] = numbered_report(
+            choice["text"], memories, packet["listener"]
+        )
+        decision, failure, calls = choose(settings, generator, packet)
+        trace["calls"].extend(calls)
+        entry = {
+            "speaker": choice["speaker"],
+            "listener": choice["listener"],
+            "eligible": len(memories),
+        }
+        trace["considered"].append(entry)
+        trace.update(
+            intent=packet["intent"],
+            checks=[
+                "owner",
+                "revision",
+                "presence" if choice["channel"] != "message" else "read",
+                "address",
+                "disclosure",
+            ],
+            speaker=choice["speaker"],
+            listener=choice["listener"],
+            channel=choice["channel"],
+            memories=0,
+            audience=choice["audience"],
+            address=world.terms(
+                choice["speaker"], choice["listener"], choice["channel"] == "message"
+            ),
+        )
+        if failure:
+            trace["decision"] = "failure"
+            return failure
+        entry["proposed"] = decision.move
+        if decision.move == "clarify" and packet["numbered_report"]:
+            # The specific number was supplied unambiguously by this listener.
+            # Refusal and silence remain available, even with perfect recall.
+            decision = decision.model_copy(update={"move": "reply"})
+            entry["resolution"] = "known_reference"
+        decision, effect = evaluate(world, choice, decision)
+        evidence, chosen = supporting(memories, decision)
+        if (
+            decision.move in ("reply", "clarify")
+            and not packet["numbered_report"]
+            and needs_evidence(choice["text"], evidence)
+        ):
+            decision = decision.model_copy(update={"move": "clarify"})
+            entry["resolution"] = "unverified"
+            evidence, chosen = [], None
+        entry.update(
+            move=decision.move,
+            reaction=decision.reaction,
+            effect=effect,
+            recalled={
+                "minute": chosen["minute"],
+                "channel": chosen["channel"],
+                "source": chosen["source"],
+            }
+            if chosen
+            else None,
+        )
+        trace["memories"] = len(evidence)
+        if decision.move == "quiet":
+            trace["decision"] = "silence"
+            if not choice["alternate"]:
+                return None
+            speaker, listener = choice["alternate"]
+            choice = {
+                **choice,
+                "speaker": speaker,
+                "listener": listener,
+                "alternate": None,
+            }
+            continue
+        with engine.begin() as conn:
+            if session(conn, user, sid)["revision"] != rev:
+                raise HTTPException(409, "stale_revision")
+        writing = build_packet(world, choice, evidence, decision, chosen)
+        if decision.move == "decline" or entry.get("resolution") == "unverified":
+            writing = {
+                k: writing[k]
+                for k in (
+                    "resident",
+                    "voice",
+                    "listener",
+                    "address",
+                    "channel",
+                    "move",
+                    "intent",
+                    "observations",
+                )
+            }
+            writing.update(
+                heard=choice["text"] if decision.move == "decline" else "",
+                unverified=entry.get("resolution") == "unverified",
+            )
+        writing["numbered_report"] = (
+            packet["numbered_report"] if decision.move == "reply" else None
+        )
+        line, failure, calls = write(settings, generator, writing)
+        trace["calls"].extend(calls)
+        trace["decision"] = "failure" if failure else "reply" if line else "silence"
+        if line:
+            world.emit(
+                choice["channel"],
+                choice["speaker"],
+                line,
+                choice["listener"],
+                audience=choice["audience"],
+            )
+        return failure
+
+
 def execute(engine, user, sid, command, steps, settings, generator):
     for index, step in enumerate(steps):
         rev = command.expected_revision + index
         trace = {"step": step["kind"], "bids": [], "calls": [], "revision": rev + 1}
+        if step.get("planner"):
+            trace["calls"].append(step["planner"])
         with engine.begin() as conn:
             row = session(conn, user, sid)
             if row["revision"] != rev:
@@ -147,39 +290,20 @@ def execute(engine, user, sid, command, steps, settings, generator):
                 choice, pause = apply(world, step, trace)
             except Halt as exc:
                 session(conn, user, sid, lock=True)
-                finish(conn, sid, command.id, "paused", str(exc), index)
-                return
-            if choice:
-                memories = recall(conn, sid, world, choice)
-                packet = build_packet(world, choice, memories)
-                trace.update(
-                    intent=packet["intent"],
-                    checks=[
-                        "owner",
-                        "revision",
-                        "presence" if choice["channel"] != "message" else "read",
-                        "address",
-                        "disclosure",
-                    ],
-                    speaker=choice["speaker"],
-                    listener=choice["listener"],
-                    channel=choice["channel"],
-                    memories=len(memories),
-                    audience=choice["audience"],
-                    address=packet["address"],
+                finish(
+                    conn,
+                    sid,
+                    command.id,
+                    "failed" if str(exc) == "interpretation_failed" else "paused",
+                    str(exc),
+                    index,
                 )
+                return
         failure = None
         if choice:
-            line, failure, trace["calls"] = write(settings, generator, packet)
-            trace["decision"] = "failure" if failure else "reply" if line else "silence"
-            if line:
-                world.emit(
-                    choice["channel"],
-                    choice["speaker"],
-                    line,
-                    choice["listener"],
-                    audience=choice["audience"],
-                )
+            failure = react(
+                engine, user, sid, rev, world, choice, trace, settings, generator
+            )
         if step["kind"] in ("room", "whisper", "message", "send"):
             world.advance(1)
         trace.update(
@@ -260,9 +384,22 @@ def play_router(engine, owner, settings, generator):
         if (
             spec.actor not in people
             or spec.place not in {s.id for s in spec.package.places}
-            or (spec.voices.keys() | spec.notes.keys()) - people
+            or (spec.voices.keys() | spec.notes.keys() | spec.boundaries.keys())
+            - people
+            or any(
+                m.owner not in people or m.contact not in people or m.owner == m.contact
+                for m in spec.memories
+            )
+            or any(sum(m.owner == i for m in spec.memories) > 12 for i in people)
             or spec.water.keys() - {s.id for s in spec.package.places}
-            or any(len(v) > 400 for v in [*spec.voices.values(), *spec.notes.values()])
+            or any(
+                len(v) > 400
+                for v in [
+                    *spec.voices.values(),
+                    *spec.notes.values(),
+                    *spec.boundaries.values(),
+                ]
+            )
         ):
             raise HTTPException(422, "invalid_setup")
         gate = spec.package.gate
@@ -289,7 +426,7 @@ def play_router(engine, owner, settings, generator):
             ).scalar()
             if inserted:
                 record(conn, spec.id, 0, world.receipts)
-            elif session(conn, user, spec.id)["spec"] != payload:
+            elif PlayStart.model_validate(session(conn, user, spec.id)["spec"]) != spec:
                 raise HTTPException(409, "different_request")
             return view(conn, user, spec.id)
 
@@ -341,6 +478,26 @@ def play_router(engine, owner, settings, generator):
                 plan=Jsonb(steps),
             )
         try:
+            steps = interpret(
+                steps,
+                PlayStart.model_validate(row["spec"]).package,
+                settings,
+                generator,
+            )
+            if steps[0].get("planner"):
+                with engine.begin() as conn:
+                    current = session(conn, user, sid, lock=True)
+                    if current["revision"] != command.expected_revision:
+                        raise HTTPException(409, "stale_revision")
+                    if not run(
+                        conn,
+                        """UPDATE play_commands SET plan=:plan
+                                     WHERE session_id=:sid AND id=:cid AND status='running' AND cursor=0""",
+                        plan=Jsonb(steps),
+                        sid=sid,
+                        cid=command.id,
+                    ).rowcount:
+                        raise HTTPException(409, "stale_revision")
             execute(engine, user, sid, command, steps, settings, generator)
         except Exception:
             with engine.begin() as conn:

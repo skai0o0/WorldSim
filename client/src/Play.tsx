@@ -11,6 +11,57 @@ type Schema = components['schemas']
 type Package = Schema['Package']
 type Save = Schema['PlaySave']
 type World = Schema['World']
+type Memory = Schema['PlayMemory']
+
+function QuickStart({ pkg }: { pkg: Package }) {
+  const [id] = useState(() => crypto.randomUUID())
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState(false)
+  async function enter() {
+    setBusy(true)
+    setError(false)
+    const owner = 'resident_01'
+    const actor = 'resident_02'
+    try {
+      const next = await api<Schema['PlayView']>('play', {
+        id,
+        package: { ...pkg, name: 'Bữa mưa ở quán' },
+        actor,
+        minute: 725,
+        place: 'rice_shop',
+        water: { rice_shop: 1 },
+        boundaries: { [owner]: 'Không cho người khác xem nhật ký của mình.' },
+        memories: [
+          [90, 'Vy và Mai đi chợ hoa mua cúc vàng cho má.'],
+          [
+            5110,
+            'Hồi đi học hai chị em lấy tấm bảng thực đơn của quán cơm che đầu chạy về trong cơn mưa rào.',
+          ],
+          [310, 'Vy cho Mai mượn bộ màu nước để vẽ thiệp tặng bạn.'],
+        ].map(([days_ago, text]) => ({
+          owner,
+          contact: actor,
+          days_ago,
+          text,
+          disclosure: 'pair',
+        })),
+      })
+      location.hash = 'play/save/' + next.id + '/rain'
+    } catch {
+      setBusy(false)
+      setError(true)
+    }
+  }
+  return (
+    <div className="play-quick">
+      <button className="play-go" disabled={busy} onClick={enter}>
+        {busy ? 'Đang mở quán…' : 'Chơi ngay · Bữa mưa ở quán'} <ArrowRight size={17} />
+      </button>
+      <small>Vào vai Vy, gặp Mai và Huy lúc 12:05. Mỗi lần vào là một phiên mới.</small>
+      {error && <p role="alert">Chưa mở được quán. Thử lại để tiếp tục.</p>}
+    </div>
+  )
+}
 
 function Setup({ pkg }: { pkg: Package }) {
   const [actor, setActor] = useState(pkg.people[1].id)
@@ -20,6 +71,12 @@ function Setup({ pkg }: { pkg: Package }) {
   const [person, setPerson] = useState(pkg.people[0].id)
   const [voices, setVoices] = useState<Record<string, string>>({})
   const [notes, setNotes] = useState<Record<string, string>>({})
+  const [boundaries, setBoundaries] = useState<Record<string, string>>({})
+  const [memories, setMemories] = useState<Memory[]>([])
+  const [owner, setOwner] = useState(pkg.people[0].id)
+  const personal = memories.filter((m) => m.owner === owner)
+  const updateMemory = (item: Memory, fields: Partial<Memory>) =>
+    setMemories((all) => all.map((m) => (m === item ? { ...m, ...fields } : m)))
   const [water, setWater] = useState<Record<string, number>>({})
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -39,6 +96,8 @@ function Setup({ pkg }: { pkg: Package }) {
         setting,
         voices,
         notes,
+        boundaries,
+        memories: memories.filter((m) => m.text.trim()),
         water,
       })
       location.hash = 'play/save/' + next.id
@@ -120,6 +179,16 @@ function Setup({ pkg }: { pkg: Package }) {
             />
           </label>
           <label>
+            Giới hạn riêng khi trò chuyện
+            <textarea
+              value={boundaries[person] || ''}
+              placeholder="Không muốn nói chuyện tiền nhà trước mặt khách."
+              maxLength={400}
+              onChange={(e) => setBoundaries({ ...boundaries, [person]: e.target.value })}
+            />
+            <small>Chỉ dùng để chọn phản ứng. Không gửi cho model viết lời.</small>
+          </label>
+          <label>
             Ghi chú riêng của người tạo · Chỉ hiện trên thẻ
             <input
               maxLength={400}
@@ -127,6 +196,102 @@ function Setup({ pkg }: { pkg: Package }) {
               onChange={(e) => setNotes({ ...notes, [person]: e.target.value })}
             />
           </label>
+        </details>
+        <details>
+          <summary>Ký ức trước ngày đầu{memories.length ? ' · ' + memories.length : ''}</summary>
+          <label>
+            Người nhớ
+            <select value={owner} onChange={(e) => setOwner(e.target.value)}>
+              {pkg.people.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <small>
+            Ký ức thuộc về một người. Người được nhắc tới có thể nhớ khác hoặc chưa biết chuyện.
+          </small>
+          {personal.map((m, index) => (
+            <div className="play-episode" key={index}>
+              <div className="play-pair">
+                <label>
+                  Chuyện với
+                  <select
+                    value={m.contact}
+                    onChange={(e) => updateMemory(m, { contact: e.target.value })}
+                  >
+                    {pkg.people
+                      .filter((p) => p.id !== owner)
+                      .map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.name}
+                        </option>
+                      ))}
+                  </select>
+                </label>
+                <label>
+                  Số ngày trước
+                  <input
+                    type="number"
+                    min={1}
+                    max={36500}
+                    value={m.days_ago}
+                    onChange={(e) =>
+                      updateMemory(m, {
+                        days_ago: Math.max(1, Math.min(36500, Math.trunc(+e.target.value))),
+                      })
+                    }
+                  />
+                </label>
+              </div>
+              <label>
+                Chuyện còn nhớ
+                <textarea
+                  value={m.text}
+                  maxLength={240}
+                  placeholder="Bữa mưa lớn, hai đứa lấy tấm bảng thực đơn che đầu chạy về."
+                  onChange={(e) => updateMemory(m, { text: e.target.value })}
+                />
+              </label>
+              <label>
+                Khi nào có thể nhắc lại
+                <select
+                  value={m.disclosure}
+                  onChange={(e) =>
+                    updateMemory(m, { disclosure: e.target.value as Memory['disclosure'] })
+                  }
+                >
+                  <option value="pair">Chỉ khi nói nhỏ hoặc nhắn riêng</option>
+                  <option value="open">Cả khi nói trước mọi người</option>
+                </select>
+              </label>
+              <button
+                type="button"
+                onClick={() => setMemories((all) => all.filter((value) => value !== m))}
+              >
+                Bỏ ký ức
+              </button>
+            </div>
+          ))}
+          <button
+            className="play-new"
+            disabled={personal.length >= 12 || memories.length >= 96}
+            onClick={() =>
+              setMemories([
+                ...memories,
+                {
+                  owner,
+                  contact: pkg.people.find((p) => p.id !== owner)!.id,
+                  days_ago: 1,
+                  text: '',
+                  disclosure: 'pair',
+                },
+              ])
+            }
+          >
+            <Plus /> Thêm ký ức
+          </button>
         </details>
         <details>
           <summary>Ly nước có sẵn trên bàn</summary>
@@ -191,7 +356,7 @@ export default function Play({ route }: { route: string }) {
       live = false
     }
   }, [mode, id])
-  if (mode === 'save') return <PlaySession id={id} />
+  if (mode === 'save') return <PlaySession id={id} examples={route.endsWith('/rain')} />
   return (
     <div className="play-shell">
       <div className="play-head">
@@ -224,6 +389,7 @@ export default function Play({ route }: { route: string }) {
       ) : (
         <div className="play-home">
           <section>
+            <QuickStart pkg={templates[0]} />
             <h2>Thế giới</h2>
             <a className="play-new" href="#create">
               <Plus size={17} /> Tạo thế giới

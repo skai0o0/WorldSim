@@ -8,6 +8,16 @@ class Halt(Exception):
     pass
 
 
+MOVEMENTS = {
+    "sit": "ngồi xuống.",
+    "stand": "đứng dậy.",
+    "wave": "vẫy tay.",
+    "nod": "gật đầu.",
+    "shake": "lắc đầu.",
+    "smile": "mỉm cười.",
+}
+
+
 def nearby(world, target):
     if not target or target == world.actor or target not in world.residents:
         raise Halt("recipient")
@@ -75,6 +85,8 @@ def walk(world, place):
     if duration and world.me["energy"] < 4:
         raise Halt("tired")
     if duration:
+        world.state.pop("posture", None)
+        world.state.pop("facing", None)
         if world.me["place"]:
             world.emit("leave", world.actor, "rời đi.")
         world.me.update(
@@ -151,6 +163,8 @@ def bid(world, target, channel, text, trace, *, initiative=False):
         basis = "addressed" if target else "nearby"
         if not world.available(i) or r["energy"] < 5:
             basis = "occupied"
+        elif not target and world.disposition(i, listener)[0] == "guarded":
+            basis = "keeping_distance"
         elif initiative and (
             not tie or tie["friction"] >= 20 or r["activity"] == "meal"
         ):
@@ -166,6 +180,8 @@ def bid(world, target, channel, text, trace, *, initiative=False):
     return {
         "speaker": speaker,
         "listener": listener,
+        "addressed": bool(target),
+        "alternate": sorted(offers)[1][2:] if len(offers) > 1 else None,
         "channel": channel,
         "text": text,
         "audience": audience,
@@ -214,7 +230,23 @@ def apply(world: World, step, trace):
         raise Halt("outside")
     if world.state["glass"] and kind in ("work", "eat", "sleep", "walk"):
         raise Halt("hands")
-    if kind == "mode":
+    if kind == "interpretation_failed":
+        raise Halt(kind)
+    if kind in MOVEMENTS:
+        if kind in ("sit", "stand"):
+            world.state["posture"] = "Ngồi" if kind == "sit" else "Đứng"
+        if kind == "smile":
+            world.state.update(
+                gesture_until=world.state["at"] + 2, gesture={"expression": "Mỉm cười"}
+            )
+        world.emit("movement", actor, MOVEMENTS[kind])
+    elif kind == "face":
+        nearby(world, target)
+        world.state.update(facing=target, attention_until=world.state["at"] + 2)
+        world.emit(
+            "movement", actor, "quay sang " + world.people[target].name + ".", target
+        )
+    elif kind == "mode":
         if not target or target == actor:
             raise Halt("recipient")
     elif kind in ("message", "draft", "send"):
@@ -301,8 +333,17 @@ def apply(world: World, step, trace):
         raise Halt(
             {"invalid": "syntax", "ambiguous": "recipient"}.get(kind, "unsupported")
         )
-    # A batch of messages can be noticed together. Only the latest gets the floor.
-    if world.due and not pause:
-        message = world.due[-1]
-        response = bid(world, message["target"], "message", message["text"], trace)
+    # Never let a delayed message displace a spoken turn, or run on a draft.
+    if not pause and world.due:
+        if kind in ("send", "message"):
+            threads = [target] if target in world.due else []
+        elif kind in ("wait", "rest", "sleep", "walk", "work", "eat"):
+            threads = sorted(world.due, key=lambda i: (world.due[i]["since"], i))
+        else:
+            threads = []
+        for person in threads:
+            response = bid(world, person, "message", world.due[person]["text"], trace)
+            if response:
+                del world.due[person]
+                break
     return response, pause

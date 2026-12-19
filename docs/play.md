@@ -2,6 +2,8 @@
 
 [Open WorldSim](http://127.0.0.1:8781/) in the browser profile you will use to return. Pick an existing setting, or choose **Tạo thế giới**, edit the cast, timetable, locations and rules and save. The editor returns to role selection. Select a starting place, time and resident. Each entry creates a new save from the immutable starting package. An autonomous preview retains its own clock and journal.
 
+For a ready-to-play example, click **Chơi ngay · Bữa mưa ở quán**. Start at the shop as Vy with one glass on the table. Mai has three private memories and a boundary about her diary. **Soạn thử câu hỏi về bữa mắc mưa** fills the composer for a conversation in the room. After the first step, **Soạn thử lời nói nhỏ với Mai** prepares a whisper. You can edit or discard either example. Nothing is sent until you submit. The same engine, local inference and storage handle both custom worlds and this example. No reply or reaction is prewritten.
+
 ## A practical check
 
 Try **Hẻm Bông Giấy**, Vy, **Quán cơm**, 12:05. Optional glasses start at zero. Set one at the shop to try handling a physical object.
@@ -19,13 +21,27 @@ Try **Hẻm Bông Giấy**, Vy, **Quán cơm**, 12:05. Optional glasses start at
 
 For a conditional pause, start at the shop at 14:58 on the first day as Vy. Submit `*Tôi chờ 20 phút, nếu anh Huy rời đi thì dừng.* "Anh về hả?"`. The departure at 15:00 stops the wait only if observed. The text after it remains unexecuted.
 
+## A past that belongs to one person
+
+Choose **Ký ức trước ngày đầu** during role selection. Set the owner to Mai and the contact to Vy. Add an episode from 101 days ago and leave it private.
+
+> Hồi đi học hai chị em lấy tấm bảng thực đơn của quán cơm che đầu chạy về trong cơn mưa rào.
+
+As Vy, address Mai at the shop. Ask `"Chị Mai ơi, chị có nhớ bữa hai chị em mình mắc mưa không?"` in the room. The private episode cannot be retrieved there. Switch to **Nói nhỏ** and ask `"Hồi còn mặc đồng phục, tụi mình quên mang dù. Chị nhớ hai đứa lấy cái gì đội cho khỏi ướt tóc không?"`. Look at **Luồng xử lý** to see the selected episode, scope and timings. **Ký ức** lets the owner inspect each resident's starting memories and recent observations separately.
+
+Each authored episode has a single observer and a contact. The other person can have a different account. **Cả khi nói trước mọi người** permits recall in a room when addressing that contact. A private episode requires a whisper or direct message to the contact. Private boundaries entered under **Bối cảnh và giọng nói** inform that resident's decision alone. Creator notes remain inspector-only.
+
+Try `*Tôi thong thả đứng lên rồi quay mặt về phía anh Huy.* "Anh có hay làm đồ gỗ không?"`. The server validates each step against the current cast. If Huy has left the shop the first step still holds. A successful turn updates Vy's posture and gaze, addresses Huy and projects the spoken words to nearby listeners.
+
 ## Execution boundaries
 
 - The server binds one participant per save. It removes that resident from autonomous scheduling, lunch choices and automatic report or coverage scenarios involving them. The remaining residents use the neighborhood event queue. A normal spoken exchange or sent message uses one simulated minute. Travel, work, eating, rest and explicit waits use their stated durations. Inspection, drafts, inference and offline time leave the clock alone.
 - The planner interprets quoted speech and a finite action grammar. Use the channel and recipient selectors when names are ambiguous. **Thao tác** provides common actions. Plain text and unsupported physical actions pause. The requested text and plan stay in the command record. Committed effects survive a blocked tail.
 - Each step can give the floor to at most one speaker. A wait of at least ten minutes can trigger an opening once per simulated hour. The potential listener may be another resident. The local model can answer freely, decline or yield. No hidden reasoning, drafts, owner notes, or unobserved messages enter the writer. A public statement can be mistaken and cannot create a place, debt, new relationship or action.
-- PostgreSQL records each observation per viewer. The writer queries only compatible audiences, excludes private channels on public turns, then combines recent evidence, two channel-specific records and word or alias matches among up to 100 eligible records. This is bounded recall. Unrelated paraphrases can be missed. The inspection panel shows the latest 180 observations per resident.
+- A resident can read a message while the clock is advancing. Each reader keeps one pending decision about the latest message in their thread across saves and day changes. A new send can prompt its recipient immediately. Waiting, resting, sleeping, travel, work or a meal can give the oldest available thread the floor. An interrupted wait leaves the thread pending. Preparing a draft never prompts a response.
+- PostgreSQL records each observation per viewer. Retrieval restricts the audience and channel before ranking. The decision stage matches meaning within a shortlist from up to 100 eligible observations and the resident's relevant starting memories. A shortlist can miss an older event or a complex paraphrase. The inspection panel shows the latest 180 observations per resident.
 - **Luồng xử lý** shows the last command's committed steps, speaker selection, address, audience, model result, token usage when reported and elapsed time. A malformed answer gets one more local attempt. A service failure publishes no reply. A submitted command ID is safe to replay. After a service restart interrupted work stays paused.
-- Playing uses the local owner endpoint only. The model writes dialogue. Address and format checks cannot verify every free-form claim. The simulation uses rules for effects, scheduling and speaker selection. Phone calls and fine-grained acoustic interruption remain in the separate counter scene. Creator notes are inspector-only. Session access depends on the original browser cookie.
+- The default route is the local owner endpoint. A decision selects a move, a response to the speaker's conduct and an optional memory. Deliberate silence skips the writer. On an open floor a second eligible person can independently decide if the first yields. The service caps changes in closeness and friction once per type of experience per simulated day. The affected resident's immediate disposition expires separately. Words alone grant no consent, attraction, debt or access.
+- The local action interpreter runs only for supported but unfamiliar phrasing. It chooses from grounded, per-fragment options before any effects. Explicit commands and unmarked text bypass this call. Address and format checks cannot verify every free-form claim. Phone calls and fine-grained acoustic interruption remain in the separate counter scene. Session access depends on the original browser cookie.
 
-Run `node client/tests/play.mjs` against the running local API and model. The browser check uses a fresh cookie and fictional data. Run `tests/test_play.py` against the isolated test database for deterministic checks including revocation, blocked actions, privacy and service failures.
+Run `node client/tests/play.mjs` and `node client/tests/cognition.mjs` against the running local API and model. The browser checks use fresh cookies and fictional data. Run `tests/test_play.py` against the isolated test database for deterministic checks including revocation, blocked actions, privacy and service failures.

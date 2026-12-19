@@ -21,6 +21,7 @@ type View = Schema['PlayView']
 type Event = Schema['PlayEvent']
 type Command = Schema['PlayCommand']
 const reasons: Record<string, string> = {
+  interpretation_failed: 'Chưa hiểu rõ hành động này. Hãy tách mỗi việc thành một cặp dấu sao.',
   syntax: 'Đặt lời trong “…” và hành động trong *…*. Mỗi lượt tối đa 16 bước.',
   recipient: 'Chưa rõ người nhận. Chọn người nghe hoặc ghi rõ tên.',
   already_here: 'Bạn đang ở đây.',
@@ -41,10 +42,38 @@ const reasons: Record<string, string> = {
   empty: 'Bạn cần cầm một ly còn nước.',
   no_glass: 'Bạn không cầm ly nào.',
   local_unavailable: 'Không kết nối được model tại máy. Chưa có lời đáp.',
+  decision_invalid: 'Không xác nhận được lựa chọn của cư dân. Chưa phát lời nào.',
+  decision_unavailable: 'Không kết nối được model quyết định. Chưa có lời đáp.',
   line_rejected: 'Lời đáp chưa qua kiểm tra. Chưa phát lời nào.',
   service_restart: 'Máy chủ khởi động lại. Đã giữ các bước trước đó.',
   no_draft: 'Chưa có tin nhắn nháp.',
   interrupted: 'Lượt bị gián đoạn. Những bước đã lưu vẫn còn.',
+}
+const moves: Record<string, string> = {
+  reply: 'Trả lời',
+  quiet: 'Im lặng',
+  decline: 'Từ chối',
+  clarify: 'Hỏi lại',
+}
+const feelings: Record<string, string> = {
+  neutral: 'Bình thường',
+  at_ease: 'Thoải mái hơn',
+  guarded: 'Muốn giữ khoảng cách',
+  upset: 'Đang khó chịu',
+  settling: 'Đang nguôi giận',
+}
+const origins: Record<string, string> = {
+  movement: 'Cử động',
+  recollection: 'Ký ức trước ngày đầu',
+  prior_message: 'Tin nhắn trước ngày đầu',
+  room: 'Lời nói',
+  whisper: 'Lời nói nhỏ',
+  read: 'Tin đã đọc',
+  message: 'Tin nhắn',
+  meal: 'Bữa ăn',
+  offer: 'Lời mời',
+  decline: 'Từ chối',
+  gesture: 'Cử chỉ',
 }
 const channels: Record<string, string> = {
   room: 'Nói',
@@ -55,6 +84,14 @@ const channels: Record<string, string> = {
   read: 'Tin đã đọc',
 }
 const stepNames: Record<string, string> = {
+  interpret: 'Hiểu hành động',
+  face: 'Quay sang',
+  stand: 'Đứng dậy',
+  sit: 'Ngồi xuống',
+  smile: 'Mỉm cười',
+  wave: 'Vẫy tay',
+  nod: 'Gật đầu',
+  shake: 'Lắc đầu',
   ...channels,
   mode: 'Chọn kênh',
   wait: 'Chờ',
@@ -152,6 +189,7 @@ function Inspector({
   const r = v.residents.find((r) => r.id === selected) ?? v.residents[0]
   const profile = v.package.people.find((p) => p.id === r.id)!
   const tie = r.relationship
+  const personal = v.memories.filter((m) => m.owner === r.id)
   useEffect(() => {
     if (tab !== 'memory') return
     let live = true
@@ -187,7 +225,11 @@ function Inspector({
           {v.trace.map((t, i) => (
             <div key={i} className="play-step">
               <b>
-                {i + 1}. {stepNames[String(t.step)] ?? 'Hành động'} · {stamp(Number(t.at))}
+                {i + 1}. {stepNames[String(t.step)] ?? 'Hành động'} ·{' '}
+                {t.started_at != null && t.started_at !== t.at
+                  ? stamp(Number(t.started_at)) + ' → '
+                  : ''}
+                {stamp(Number(t.at))}
               </b>
               {t.speaker ? (
                 <p>
@@ -203,11 +245,60 @@ function Inspector({
               {Array.isArray(t.audience) && (
                 <p>Người trong cuộc · {t.audience.map((a) => who(v, a)).join(', ')}</p>
               )}
+              {Array.isArray(t.considered) &&
+                t.considered.map((a, j) => (
+                  <div className="play-episode" key={j}>
+                    <b>
+                      {who(v, a.speaker)} → {who(v, a.listener)}
+                    </b>
+                    <p>
+                      {moves[a.move] ?? 'Chưa quyết định'} · {a.eligible} ký ức có thể dùng
+                    </p>
+                    {a.resolution === 'unverified' && (
+                      <p>Chưa có bằng chứng để xác nhận chuyện cũ.</p>
+                    )}
+                    {a.resolution === 'known_reference' && (
+                      <p>Đã đối chiếu con số với lời người hỏi.</p>
+                    )}
+                    {a.recalled && (
+                      <p>
+                        Gợi nhớ · {origins[a.recalled.channel]} ·{' '}
+                        {a.recalled.minute < 0
+                          ? Math.ceil(-a.recalled.minute / 1440) + ' ngày trước'
+                          : stamp(a.recalled.minute)}
+                      </p>
+                    )}
+                    {a.effect?.mood && (
+                      <p>
+                        {feelings[a.effect.mood]}
+                        {Object.entries(a.effect.changes).map(
+                          ([k, n]) =>
+                            ' · ' +
+                            (k === 'friction' ? 'Va chạm' : 'Gần gũi') +
+                            ' ' +
+                            (Number(n) > 0 ? '+' : '') +
+                            String(n),
+                        )}
+                      </p>
+                    )}
+                  </div>
+                ))}
               {Array.isArray(t.calls) &&
                 t.calls.map((c, j) => (
                   <p key={j}>
-                    {c.reported_model ?? c.requested_model} · {c.elapsed_ms} ms ·{' '}
-                    {c.total_tokens ?? '—'} token
+                    <b>
+                      {c.stage === 'decision'
+                        ? 'Quyết định · ' + c.questions + ' câu'
+                        : c.stage === 'interpreter'
+                          ? 'Hiểu hành động'
+                          : 'Viết lời'}
+                    </b>{' '}
+                    · {c.reported_model ?? c.requested_model} · {c.elapsed_ms} ms ·{' '}
+                    {c.total_tokens ??
+                      (c.input_tokens != null && c.output_tokens != null
+                        ? c.input_tokens + c.output_tokens
+                        : '—')}{' '}
+                    token
                   </p>
                 ))}
               <small>
@@ -231,6 +322,17 @@ function Inspector({
           </select>
           {tab === 'memory' ? (
             <>
+              {personal.map((m, i) => (
+                <div className="play-episode" key={i}>
+                  <b>
+                    {who(v, m.contact)} · {m.days_ago} ngày trước
+                  </b>
+                  <p>{m.text}</p>
+                  <small>
+                    {m.disclosure === 'pair' ? 'Chỉ nói riêng' : 'Có thể nhắc trước mọi người'}
+                  </small>
+                </div>
+              ))}
               <small>Chỉ những gì {r.name} ghi nhận trong phiên</small>
               {failure ? (
                 'Không tải được ký ức.'
@@ -279,6 +381,11 @@ function Inspector({
                   Với {who(v, v.actor)} · xưng “{String(tie.own)}”, gọi “{String(tie.other)}”
                 </p>
               )}
+              {r.until != null && (
+                <p className="play-episode">
+                  {feelings[r.disposition]} khi nói chuyện với {who(v, v.actor)}
+                </p>
+              )}
               <dl>
                 {Object.entries({
                   'Trang phục': r.outfit,
@@ -292,6 +399,7 @@ function Inspector({
                   'Ca làm':
                     where(v, profile.work) + ' · ' + at(profile.start) + ' – ' + at(profile.finish),
                   'Cách nói': v.voices[r.id],
+                  'Giới hạn': v.boundaries[r.id],
                   'Ghi chú riêng': v.notes[r.id],
                 }).map(([label, value]) =>
                   value ? (
@@ -310,7 +418,7 @@ function Inspector({
   )
 }
 
-export default function PlaySession({ id }: { id: string }) {
+export default function PlaySession({ id, examples }: { id: string; examples: boolean }) {
   const path = 'play/' + id
   const [v, setView] = useState<View>()
   const [selected, setSelected] = useState('')
@@ -537,6 +645,26 @@ export default function PlaySession({ id }: { id: string }) {
                     : 'Bạn có thể đi nơi khác, đợi một lúc hoặc nhắn tin.'}
                 </p>
               </div>
+            )}
+            {examples && revision < 2 && nearby.some((r) => r.id === 'resident_01') && (
+              <button
+                className="play-new play-example"
+                disabled={locked || !!text}
+                onClick={() => {
+                  setTarget('resident_01')
+                  setChannel(revision === 0 ? 'room' : 'whisper')
+                  setText(
+                    revision === 0
+                      ? '"Chị Mai ơi, chị có nhớ bữa hai chị em mình mắc mưa không?"'
+                      : '"Hồi còn mặc đồng phục, tụi mình quên mang dù. Chị nhớ hai đứa lấy cái gì đội cho khỏi ướt tóc không?"',
+                  )
+                  focus()
+                }}
+              >
+                {revision === 0
+                  ? 'Soạn thử câu hỏi về bữa mắc mưa'
+                  : 'Soạn thử lời nói nhỏ với Mai'}
+              </button>
             )}
             {pending && (
               <p className="play-wait" role="status">
