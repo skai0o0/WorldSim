@@ -7,6 +7,7 @@ import json
 import os
 import random
 import re
+import unicodedata
 from dataclasses import replace
 from getpass import getpass
 from pathlib import Path
@@ -15,6 +16,7 @@ from statistics import median
 from scripts.compare_routes import read_json
 from scripts.reader_forms import (
     adjudicated_ratings,
+    fingerprint,
     reading_form,
     render,
     review_form,
@@ -31,7 +33,9 @@ from server.scene.writer import (
     validate_line,
 )
 
-BASE = ROOT / ".local" / "reader-review"
+ROUNDS = {"original": "reader-review", "holdout": "reader-holdout"}
+BASE = ROOT / ".local" / ROUNDS["original"]
+HOLDOUT_ID = "844e61328c09639bd4a49e0468afdc2970c63f3d1c42e83533c7ef451d56605d"
 MEANINGS = {
     "handoff": "Nhận lời gửi cà mèn cho Huy vào chiều mai.",
     "ask_again": "Hỏi xem có gửi cà mèn cho Huy được không.",
@@ -80,15 +84,36 @@ TASKS = [
 FIELDS = ("natural", "role", "relationship", "implication", "fidelity")
 
 
-def read_scenes():
-    with (ROOT / "examples" / "reader-scenes.tsv").open(
-        encoding="utf-8", newline=""
-    ) as f:
+def read_scenes(filename="reader-scenes.tsv"):
+    with (ROOT / "examples" / filename).open(encoding="utf-8", newline="") as f:
         return list(csv.DictReader(f, delimiter="\t"))
 
 
+def materials(round_name):
+    if round_name == "original":
+        return read_scenes(), TASKS
+    rows = read_scenes("reader-holdout.tsv")
+    if round_name != "holdout" or fingerprint(rows) != HOLDOUT_ID:
+        raise ValueError("Unknown or modified reading set")
+    return (
+        [r for r in rows if r["intent"] != "voice"],
+        [r["cue"] for r in rows if r["intent"] == "voice"],
+    )
+
+
+def blinded_line(line):
+    # Preserve the original forms' one optional-object omission.
+    line = re.sub(r"\bgiúp mình (?=với|để)", "giúp ", line)
+    if re.search(
+        r"\b(mình|anh|chị|em|tui|tôi|bạn|cậu|cô|chú|bác)\b", line, re.IGNORECASE
+    ):
+        raise ValueError("Review a voice passage for identifying address")
+    return line
+
+
 def form_data(rows, index):
-    rng = random.Random(91403 + index)
+    seed = rows[0].get("set_id")
+    rng = random.Random(f"{seed}:{index}" if seed else 91403 + index)
     result = []
     key = {}
     for kind in ("scene", "voice"):
@@ -97,16 +122,7 @@ def form_data(rows, index):
         for row in order:
             public = {k: row[k] for k in ("kind", "context", "intent", "line")}
             if kind == "voice":
-                # Drop the optional object of a request in anonymized comparisons only.
-                public["line"] = re.sub(
-                    r"\bgiúp mình (?=với|để)", "giúp ", public["line"]
-                )
-                if re.search(
-                    r"\b(mình|anh|chị|em|tui|tôi|bạn|cậu|cô|chú|bác)\b",
-                    public["line"],
-                    re.IGNORECASE,
-                ):
-                    raise ValueError("Review a voice passage for identifying address")
+                public["line"] = blinded_line(public["line"])
             else:
                 public["context"] = public["context"].replace(
                     "tiền cọc. Vy nói", "tiền cọc. Vy nhắn"
@@ -147,19 +163,55 @@ def write_pages(folder, forms):
             output.write(page)
 
 
-def write_forms(rows):
+def write_forms(rows, folder):
+    if folder.exists() and any(folder.iterdir()):
+        raise FileExistsError("The existing reading round is preserved.")
     forms, keys = round_data(rows)
-    write_pages(BASE, forms)
-    (BASE / "keys.json").write_text(json.dumps(keys), encoding="utf-8")
+    folder.mkdir(parents=True, exist_ok=True)
+    with (folder / "audit.json").open("x", encoding="utf-8") as out:
+        json.dump(rows, out, ensure_ascii=False)
+    write_pages(folder, forms)
+    with (folder / "keys.json").open("x", encoding="utf-8") as out:
+        json.dump(keys, out)
+
+
+def verify_holdout(rows):
+    scenes, tasks = materials("holdout")
+    for idx, case in enumerate(scenes):
+        row = rows[idx]
+        if (
+            row["kind"] != "scene"
+            or row["case"] != f"scene_{idx:02}"
+            or row["intent"] != MEANINGS[case["intent"]]
+            or not row["context"].endswith("“" + case["cue"] + "”")
+        ):
+            raise ValueError("Unexpected holdout scene")
+    for idx, task in enumerate(tasks):
+        row = rows[len(scenes) + idx]
+        if (
+            row["kind"] != "voice"
+            or row["case"] != f"voice_{idx:02}"
+            or row["answer"] != idx % 3
+            or row["intent"] != task
+        ):
+            raise ValueError("Unexpected holdout comparison")
 
 
 def archived_round(folder):
-    forms, keys = round_data(read_json(folder / "audit.json"))
+    rows = read_json(folder / "audit.json")
+    expected = HOLDOUT_ID if folder.name == ROUNDS["holdout"] else None
+    if len(rows) != 84 or any(row.get("set_id") != expected for row in rows):
+        raise ValueError("Reading set mismatch")
+    if expected:
+        verify_holdout(rows)
+    forms, keys = round_data(rows)
     if keys != read_json(folder / "keys.json"):
         raise ValueError("Archived answer key mismatch")
     legacy = set()
     for reader, form in forms.items():
         if verify_original(folder / f"reader-{reader}.html", form):
+            if expected:
+                raise ValueError("The holdout requires bound reader forms")
             legacy.add(int(reader))
     return forms, keys, legacy
 
@@ -171,11 +223,72 @@ def refresh(folder):
     write_pages(target, forms)
 
 
-async def prepare():
-    if (BASE / "keys.json").exists():
-        raise RuntimeError(
-            "Existing review is preserved. Archive it before opening another round."
+def usage(settings, metrics):
+    return {
+        "requested_model": settings.model,
+        "reported_model": metrics.get("reported_model"),
+        "prompt_tokens": metrics.get("prompt_tokens"),
+        "completion_tokens": metrics.get("completion_tokens"),
+    }
+
+
+async def voice_sample(settings, idx, task):
+    """Return the first anonymous comparison. Keep only safe attempt metadata."""
+    attempts = []
+    for lead in (
+        "Omit the speaker and listener.",
+        "Use an impersonal construction with the subject omitted.",
+        "Speak directly about the task. Leave out every reference to either coworker.",
+    ):
+        messages = [
+            {
+                "role": "system",
+                "content": (
+                    "Write one short, natural Southern Vietnamese line to a coworker of similar age "
+                    "at a Ho Chi Minh City rice shop. "
+                    + VOICES[idx % 3]
+                    + " "
+                    + lead
+                    + " No names, address terms, personal pronouns, narration or explanation. "
+                    "Avoid these words even in requests: mình, anh, chị, em, tui, tôi, bạn, cậu, cô, chú, bác. "
+                    "Output only the line."
+                ),
+            },
+            {"role": "user", "content": task},
+        ]
+        metrics = {}
+        raw = await generate(
+            replace(settings, max_tokens=90), messages, lambda _: None, metrics
         )
+        attempt = usage(settings, metrics)
+        attempts.append(attempt)
+        line = unicodedata.normalize("NFC", raw).strip().strip('“”"')
+        if not line or len(line) > 200 or re.search(r'[<>*\n\r“”"]', line):
+            attempt["rejected"] = "format"
+            continue
+        try:
+            blinded_line(line)
+        except ValueError:
+            attempt["rejected"] = "address"
+            continue
+        return {
+            "case": f"voice_{idx:02}",
+            "kind": "voice",
+            "context": "Hai người cùng ca ở quán cơm.",
+            "intent": task,
+            "line": line,
+            "answer": idx % 3,
+            "source": "local_model",
+            "attempts": attempts,
+        }
+    raise ValueError(f"No anonymous passage for comparison {idx + 1}")
+
+
+async def prepare(round_name="original"):
+    folder = ROOT / ".local" / ROUNDS[round_name]
+    if folder.exists() and any(folder.iterdir()):
+        raise RuntimeError("The existing reading round is preserved.")
+    scenes, tasks = materials(round_name)
     settings = Settings.load()
     if settings.base != LOCAL or os.getenv("WORLDSIM_ENABLE_HOSTED", "0") != "0":
         raise RuntimeError("Loopback only")
@@ -183,11 +296,20 @@ async def prepare():
         settings = replace(settings, key=getpass("WorldSim inference key: "))
     if not settings.key:
         raise RuntimeError("Missing key")
+    comparisons = [
+        await voice_sample(settings, i, task) for i, task in enumerate(tasks)
+    ]
+    print(
+        "Comparisons",
+        len(comparisons),
+        "attempts",
+        sum(len(r["attempts"]) for r in comparisons),
+        flush=True,
+    )
     rows = []
-    BASE.mkdir(parents=True, exist_ok=True)
     residents = initial_state()["residents"]
     writer = LocalWriter(settings, generate)
-    for idx, case in enumerate(read_scenes()):
+    for idx, case in enumerate(scenes):
         choice = case["intent"]
         actor = LINES[choice][0]
         kind = "read" if actor == MAI else "speech"
@@ -215,6 +337,7 @@ async def prepare():
                 "intent": MEANINGS[choice],
                 "line": line,
                 "source": "local_model" if accepted else "approved_line",
+                "usage": usage(settings, metrics),
             }
         )
     print(
@@ -224,36 +347,11 @@ async def prepare():
         sum(r["source"] == "approved_line" for r in rows),
         flush=True,
     )
-    for idx, task in enumerate(TASKS):
-        messages = [
-            {
-                "role": "system",
-                "content": "Write one very short, natural Southern Vietnamese line at a Ho Chi Minh City rice shop. Keep regional speech consistent without forcing slang. "
-                + VOICES[idx % 3]
-                + " No name, title, personal pronoun, quote marks, narration, or explanation. Address a coworker of similar age.",
-            },
-            {"role": "user", "content": task},
-        ]
-        line = await generate(
-            replace(settings, max_tokens=90), messages, lambda _: None, {}
-        )
-        if len(line) > 200 or re.search(r"[<>*\n]", line):
-            raise ValueError("Unexpected voice output")
-        rows.append(
-            {
-                "case": f"voice_{idx:02}",
-                "kind": "voice",
-                "context": "Hai người cùng ca ở quán cơm.",
-                "intent": task,
-                "line": line.strip('“”"'),
-                "answer": idx % 3,
-                "source": "local_model",
-            }
-        )
-    (BASE / "audit.json").write_text(
-        json.dumps(rows, ensure_ascii=False), encoding="utf-8"
-    )
-    write_forms(rows)
+    rows.extend(comparisons)
+    if round_name == "holdout":
+        for row in rows:
+            row["set_id"] = HOLDOUT_ID
+    write_forms(rows, folder)
     print("Forms ready", len(rows))
 
 
@@ -392,6 +490,7 @@ def score_files(folder, readers, *, review_form_requested=False, adjudication=No
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
+    parser.add_argument("--round", choices=ROUNDS, default="original")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--score", nargs=3, type=Path)
     mode.add_argument("--refresh", action="store_true")
@@ -399,20 +498,21 @@ if __name__ == "__main__":
     review.add_argument("--review-form", action="store_true")
     review.add_argument("--adjudication", type=Path)
     args = parser.parse_args()
+    folder = ROOT / ".local" / ROUNDS[args.round]
     if (args.review_form or args.adjudication) and not args.score:
         parser.error("Review requires --score and three reader files")
     if not args.score and not args.refresh:
-        asyncio.run(prepare())
+        asyncio.run(prepare(args.round))
     else:
         try:
             if args.refresh:
-                refresh(BASE)
-                print("Verified offline forms in .local/reader-review/resumable")
+                refresh(folder)
+                print(f"Verified offline forms in .local/{folder.name}/resumable")
             else:
                 print(
                     json.dumps(
                         score_files(
-                            BASE,
+                            folder,
                             args.score,
                             review_form_requested=args.review_form,
                             adjudication=args.adjudication,

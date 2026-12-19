@@ -6,7 +6,10 @@ import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright-core'
 
 const root = new URL('../../', import.meta.url)
-const base = new URL('.local/reader-review/', root)
+const base = new URL(
+  process.argv.includes('--holdout') ? '.local/reader-holdout/' : '.local/reader-review/',
+  root,
+)
 const folder = existsSync(new URL('resumable/reader-1.html', base))
   ? new URL('resumable/', base)
   : base
@@ -24,11 +27,12 @@ function evaluateReturns(adjudication = null) {
       '-c',
       String.raw`
 import json, sys
-from scripts.reader_trial import BASE, archived_round, score
+from pathlib import Path
+from scripts.reader_trial import archived_round, score
 from scripts.reader_forms import review_form, render
 
 responses, resolution = json.load(sys.stdin)
-forms, keys, legacy = archived_round(BASE)
+forms, keys, legacy = archived_round(Path(sys.argv[1]))
 summary = score(keys, responses, forms=forms, legacy=legacy, adjudication=resolution)
 if resolution is None:
     page, _ = review_form(forms, responses, summary["review_index"])
@@ -36,6 +40,7 @@ if resolution is None:
 else:
     print(json.dumps(summary["adjudicated"]))
 `,
+      fileURLToPath(base),
     ],
     {
       cwd: root,
@@ -83,7 +88,7 @@ try {
     await page.goto(new URL('reader-' + reader + '.html', folder).href)
     first.add(await page.locator('#context').innerText())
     assert.equal(await page.locator('select').count(), 5)
-    assert(!/local_model|approved_line|"answer":/.test(await page.content()))
+    assert(!/local_model|approved_line|"answer":|"set_id":|"usage":/.test(await page.content()))
     await page.click('#save')
     assert.match(await page.locator('#error').innerText(), /chấm đủ/)
     assert.equal(

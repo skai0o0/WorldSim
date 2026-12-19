@@ -9,7 +9,7 @@ from pydantic import Field, ValidationError
 
 from scripts.compare_routes import Hash, Key, Record, from_files, read_json
 from scripts.live_trial import language_cases, summary
-from scripts.reader_trial import score_files
+from scripts.reader_trial import ROUNDS, score_files
 from server.config import ROOT
 
 
@@ -100,7 +100,14 @@ def measurements(folder):
     return reports
 
 
-def report(folder, readers=None, session=None, routes=None, adjudication=None):
+def report(
+    folder,
+    readers=None,
+    session=None,
+    routes=None,
+    adjudication=None,
+    reader_round="original",
+):
     if adjudication and not readers:
         raise ValueError("Adjudication requires the original responses")
     results = {
@@ -111,7 +118,7 @@ def report(folder, readers=None, session=None, routes=None, adjudication=None):
     }
     if readers:
         scored = score_files(
-            folder / "reader-review", readers, adjudication=adjudication
+            folder / ROUNDS[reader_round], readers, adjudication=adjudication
         )
         pending = scored["needs_review"] and "adjudicated" not in scored
         results["readers"] = {
@@ -120,6 +127,7 @@ def report(folder, readers=None, session=None, routes=None, adjudication=None):
         }
     if session:
         results["creator"] = creator(read_json(session))
+    results["readers"]["round"] = reader_round
     if routes:
         results["routing"] = from_files(*routes)
     return results
@@ -128,6 +136,7 @@ def report(folder, readers=None, session=None, routes=None, adjudication=None):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--readers", nargs=3, type=Path)
+    parser.add_argument("--round", choices=ROUNDS, default="original")
     parser.add_argument("--adjudication", type=Path)
     parser.add_argument("--creator", type=Path)
     parser.add_argument(
@@ -136,7 +145,12 @@ if __name__ == "__main__":
     args = parser.parse_args()
     try:
         data = report(
-            ROOT / ".local", args.readers, args.creator, args.routes, args.adjudication
+            ROOT / ".local",
+            args.readers,
+            args.creator,
+            args.routes,
+            args.adjudication,
+            args.round,
         )
     except (ValueError, KeyError, TypeError, AttributeError, OSError, ValidationError):
         parser.error(

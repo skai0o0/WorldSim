@@ -4,6 +4,14 @@
 
 **Scope.** This is the local M4 and M5 engineering trial. The week, month, creator editor, private counter and replay paths ran on this workstation. Reader scores, an independent creator session and a comparative routing cost remain open. These results do not establish readiness for public release.
 
+## Second offline reader round
+
+The [frozen inputs](../examples/reader-holdout.tsv) contain 60 new scenes and 24 coworker tasks. None matched an original cue after normalization. Each of the seven scene intents appears eight or nine times. The project authored the prompts and supplied the intended action to the writer. The trial measures expression conditional on that action. Human scores are pending.
+
+The first preparation stopped before writing any forms because a comparison contained identifying address. The scene portion of that attempt had 60 accepted lines. After moving the anonymity check to each individual comparison and clarifying the omission instruction, the completed run used the same frozen inputs. The loopback service reported `gemma-4-26b-a4b-hauhaucs-balanced` for 84 requests. All 24 comparisons passed on their first attempt in that run. Of the 60 scene lines, 59 used the model output and one used a separately validated local phrase. The completed run reported 18,265 input tokens and 1,070 completion tokens. These counts exclude the aborted preparation. No billing estimate was inferred.
+
+The three new offline pages have distinct form identities and contain no model attribution, answer keys or attempt logs. The earlier audit and key remained unchanged. Chrome tested both collections with synthetic responses that were discarded. The scorer rejected cross-round returns. See the [reader protocol](alpha-protocol.md#review-the-evidence) for scoring and adjudication.
+
 ## Follow-up turns at the counter
 
 The [follow-up exercise](scene.md#following-an-exchange) ran against local FastAPI with schema `0005_sessions` and loopback `gemma-4-26b-a4b-hauhaucs-balanced`. The baseline was `a3a9dc8`. Both builds received the same 22 fictional turns in five fresh sessions, with explicit listeners and five-second waits. After each turn a reload and an identical retry returned the stored view. Counts below refer to the addressed resident.

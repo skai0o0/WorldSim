@@ -9,14 +9,24 @@ from scripts.alpha_review import report
 from scripts.reader_forms import render
 from scripts.reader_trial import (
     FIELDS,
+    HOLDOUT_ID,
+    MEANINGS,
+    ROUNDS,
     TASKS,
+    archived_round,
     form_data,
+    materials,
     read_scenes,
     refresh,
     round_data,
     score,
     score_files,
+    voice_sample,
+    write_forms,
 )
+from server.config import Settings
+from server.inference import StreamError
+from server.scene.planner import normalize
 
 
 def sample():
@@ -79,6 +89,120 @@ def test_blinded_forms_and_scoring():
     returns[0]["local"] = False
     with pytest.raises(ValueError):
         score(keys, returns)
+
+
+def test_held_out_prompts_are_frozen_distinct_and_balanced(monkeypatch):
+    scenes, voices = materials("holdout")
+    assert len(scenes) == 60 and len(voices) == 24
+    assert set(MEANINGS) == {s["intent"] for s in scenes}
+    assert all(8 <= sum(s["intent"] == k for s in scenes) <= 9 for k in MEANINGS)
+    old = {normalize(r["cue"]) for r in read_scenes()} | {normalize(t) for t in TASKS}
+    fresh = {normalize(r["cue"]) for r in scenes} | {normalize(t) for t in voices}
+    assert len(fresh) == 84 and not old.intersection(fresh)
+    monkeypatch.setattr("scripts.reader_trial.read_scenes", lambda _: scenes[::-1])
+    with pytest.raises(ValueError, match="modified"):
+        materials("holdout")
+
+
+def test_rounds_are_isolated_and_cannot_mix_returns(trial_root):
+    old = trial_root / ROUNDS["original"]
+    new = trial_root / ROUNDS["holdout"]
+    rows, _, old_returns = archive(old)
+    scenes, tasks = materials("holdout")
+    for idx, case in enumerate(scenes):
+        rows[idx].update(
+            case=f"scene_{idx:02}",
+            intent=MEANINGS[case["intent"]],
+            context="Vy nói “" + case["cue"] + "”",
+        )
+    for idx, task in enumerate(tasks):
+        rows[len(scenes) + idx].update(case=f"voice_{idx:02}", intent=task)
+    for r in rows:
+        r.update(set_id=HOLDOUT_ID, usage={"reported_model": "fixture-only"})
+    write_forms(rows, new)
+    forms, keys, legacy = archived_round(new)
+    assert not legacy
+    assert keys != archived_round(old)[1]
+    assert HOLDOUT_ID not in str(forms) and "fixture-only" not in str(forms)
+    with pytest.raises(ValueError, match="matching"):
+        score_files(new, old_returns)
+    responses = []
+    for reader in range(1, 4):
+        form = forms[str(reader)]
+        answers = {
+            i["id"]: {"voice": 1} if i["kind"] == "voice" else dict.fromkeys(FIELDS, 4)
+            for i in form["items"]
+        }
+        path = new / f"return-{reader}.json"
+        save(
+            path,
+            {
+                "reader": reader,
+                "local": True,
+                "protocol": "reader_v2",
+                "form_id": form["form_id"],
+                "answers": answers,
+            },
+        )
+        responses.append(path)
+    result = report(trial_root, readers=responses, reader_round="holdout")
+    assert result["readers"]["round"] == "holdout"
+    assert result["readers"]["status"] == "verify_independence"
+    with pytest.raises(ValueError, match="matching"):
+        score_files(old, responses)
+    before = {p: p.read_bytes() for p in new.iterdir()}
+    with pytest.raises(FileExistsError):
+        write_forms(rows, new)
+    assert all(p.read_bytes() == b for p, b in before.items())
+    rows[1].pop("set_id")
+    save(new / "audit.json", rows)
+    with pytest.raises(ValueError, match="set mismatch"):
+        archived_round(new)
+    rows[1]["set_id"] = HOLDOUT_ID
+    rows[1]["context"] = rows[0]["context"]
+    save(new / "audit.json", rows)
+    with pytest.raises(ValueError, match="holdout scene"):
+        archived_round(new)
+
+
+async def test_voice_comparison_checks_anonymity_without_retaining_drafts(monkeypatch):
+    drafts = iter(
+        ["<think>draft</think>", "Chị dọn giùm bàn này nha.", "Lau bàn này giùm nha."]
+    )
+
+    async def fake(route, messages, publish, metrics):
+        assert messages[1]["content"] == TASKS[2]
+        assert "Chị dọn" not in str(messages)
+        metrics.update(prompt_tokens=22, reported_model="fixture")
+        return next(drafts)
+
+    monkeypatch.setattr("scripts.reader_trial.generate", fake)
+    sample_row = await voice_sample(Settings("fixture"), 2, TASKS[2])
+    assert sample_row["line"] == "Lau bàn này giùm nha."
+    assert sample_row["answer"] == 2
+    assert [a.get("rejected") for a in sample_row["attempts"]] == [
+        "format",
+        "address",
+        None,
+    ]
+    assert "Chị dọn" not in str(sample_row) and "<think>" not in str(sample_row)
+    assert sum(a["prompt_tokens"] for a in sample_row["attempts"]) == 66
+
+
+@pytest.mark.parametrize("outage", [True, False])
+async def test_no_transport_retry_or_unbounded_comparison_attempts(monkeypatch, outage):
+    calls = []
+
+    async def fake(*args):
+        calls.append(1)
+        if outage:
+            raise StreamError("timeout")
+        return "Chị lau bàn giùm em."
+
+    monkeypatch.setattr("scripts.reader_trial.generate", fake)
+    with pytest.raises(StreamError if outage else ValueError):
+        await voice_sample(Settings("fixture"), 2, TASKS[2])
+    assert len(calls) == (1 if outage else 3)
 
 
 def save(path, data):
