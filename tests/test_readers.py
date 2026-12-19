@@ -1,11 +1,25 @@
+import json
 from copy import deepcopy
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import pytest
 
-from scripts.reader_trial import FIELDS, TASKS, form_data, read_scenes, score
+from scripts.alpha_review import report
+from scripts.reader_forms import render
+from scripts.reader_trial import (
+    FIELDS,
+    TASKS,
+    form_data,
+    read_scenes,
+    refresh,
+    round_data,
+    score,
+    score_files,
+)
 
 
-def test_blinded_forms_and_scoring():
+def sample():
     rows = [
         {
             "kind": "scene",
@@ -48,6 +62,11 @@ def test_blinded_forms_and_scoring():
                 answers[item]["natural"] = 1
         returns.append({"reader": reader, "local": reader != 3, "answers": answers})
     assert len({k["item_01"]["case"] for k in keys.values()}) == 3
+    return rows, keys, returns
+
+
+def test_blinded_forms_and_scoring():
+    _, keys, returns = sample()
     result = score(keys, returns)
     assert result["natural_and_role"] == 60 and result["voice_correct"] == 72
     assert result["needs_review"] == ["12"]
@@ -60,3 +79,142 @@ def test_blinded_forms_and_scoring():
     returns[0]["local"] = False
     with pytest.raises(ValueError):
         score(keys, returns)
+
+
+def save(path, data):
+    path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+
+
+def archive(folder, legacy=False):
+    folder.mkdir()
+    rows, keys, returns = sample()
+    forms, _ = round_data(rows)
+    save(folder / "audit.json", rows)
+    save(folder / "keys.json", keys)
+    paths = []
+    for response in returns:
+        reader = response["reader"]
+        form = dict(forms[str(reader)])
+        if legacy:
+            form.pop("form_id")
+        else:
+            response.update(protocol="reader_v2", form_id=form["form_id"])
+        (folder / f"reader-{reader}.html").write_text(render(form), encoding="utf-8")
+        paths.append(folder / f"reader-{reader}.json")
+        save(paths[-1], response)
+    return rows, returns, paths
+
+
+@pytest.fixture
+def trial_root():
+    with TemporaryDirectory() as folder:
+        yield Path(folder)
+
+
+def test_refresh_keeps_legacy_pages_and_fails_on_drift(trial_root):
+    folder = trial_root / "reader-review"
+    rows, responses, paths = archive(folder, legacy=True)
+    original = {p: p.read_bytes() for p in folder.iterdir()}
+    refresh(folder)
+    refresh(folder)
+    assert all(p.read_bytes() == content for p, content in original.items())
+    assert len(list((folder / "resumable").glob("*.html"))) == 3
+    assert score_files(folder, paths)["unbound_readers"] == [1, 2, 3]
+    forms, _ = round_data(rows)
+    save(
+        paths[1],
+        dict(responses[1], protocol="reader_v2", form_id=forms["2"]["form_id"]),
+    )
+    assert score_files(folder, paths)["unbound_readers"] == [1, 3]
+    rows[4]["line"] = "Nội dung khác"
+    save(folder / "audit.json", rows)
+    with pytest.raises(ValueError, match="Original form"):
+        refresh(folder)
+    with pytest.raises(ValueError):
+        score_files(folder, paths)
+
+
+def test_final_forms_are_bound_and_drafts_cannot_be_scored(trial_root):
+    folder = trial_root / "reader-review"
+    _, responses, paths = archive(folder)
+    assert score_files(folder, paths)["unbound_readers"] == []
+    for replacement in (
+        dict(responses[0], protocol="reader_draft_v1"),
+        dict(responses[0], form_id=responses[1]["form_id"]),
+        dict(responses[0], cursor=0),
+        {k: v for k, v in responses[0].items() if k not in ("protocol", "form_id")},
+    ):
+        save(paths[0], replacement)
+        with pytest.raises(ValueError):
+            score_files(folder, paths)
+    save(paths[0], responses[0])
+    save(folder / "keys.json", {})
+    with pytest.raises(ValueError, match="answer key"):
+        refresh(folder)
+    assert not (folder / "resumable").exists()
+
+
+def test_adjudication_requires_exact_fields_and_reasons_and_keeps_original(trial_root):
+    folder = trial_root / "reader-review"
+    _, responses, paths = archive(folder)
+    answer = next(a for a in responses[0]["answers"].values() if a.get("natural") == 1)
+    answer.update(notes="Riêng tư </script>", fidelity=2)
+    save(paths[0], responses[0])
+    initial = score_files(folder, paths, review_form_requested=True)
+    assert initial["review_index"]["12"]["fields"] == ["natural", "fidelity"]
+    assert report(trial_root, paths)["readers"]["status"] == "adjudicate"
+    with pytest.raises(FileExistsError):
+        score_files(folder, paths, review_form_requested=True)
+    html = (folder / "adjudication.html").read_text(encoding="utf-8")
+    public = json.JSONDecoder().raw_decode(html.split("const data=")[1])[0]
+    assert "Riêng tư </script>" not in html
+    assert not any(
+        k in json.dumps(public) for k in ("reader", "source", "local", "case")
+    )
+    assert len(public["items"]) == 2
+    result = {
+        "protocol": "adjudication_v1",
+        "review_id": public["review_id"],
+        "answers": {
+            item["id"]: {"rating": 3, "notes": "Lý do riêng."}
+            for item in public["items"]
+        },
+    }
+    path = folder / "adjudication.json"
+    save(path, result)
+    scored = report(trial_root, list(reversed(paths)), adjudication=path)["readers"]
+    assert scored["status"] == "verify_independence"
+    assert scored["natural_and_role"] == scored["intent"] == 60
+    assert (
+        scored["adjudicated"]["natural_and_role"]
+        == scored["adjudicated"]["intent"]
+        == 59
+    )
+    assert scored["review_index"] == initial["review_index"]
+    assert "Riêng tư" not in str(scored) and "Lý do riêng" not in str(scored)
+    with pytest.raises(ValueError):
+        report(trial_root, adjudication=path)
+    for invalid in (
+        None,
+        dict(result, protocol="adjudication_draft_v1"),
+        dict(result, answers={}),
+        dict(result, answers=dict(result["answers"], extra={})),
+        dict(
+            result,
+            answers=dict(
+                result["answers"], review_001={"rating": True, "notes": "Lý do."}
+            ),
+        ),
+        dict(
+            result,
+            answers=dict(result["answers"], review_001={"rating": 4, "notes": "  "}),
+        ),
+    ):
+        save(path, invalid)
+        with pytest.raises(ValueError):
+            report(trial_root, paths, adjudication=path)
+    save(path, result)
+    responses[2]["answers"]["item_84"]["notes"] = "Đã sửa."
+    save(paths[2], responses[2])
+    with pytest.raises(ValueError, match="exact returns"):
+        report(trial_root, paths, adjudication=path)

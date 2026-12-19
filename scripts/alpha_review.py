@@ -9,7 +9,7 @@ from pydantic import Field, ValidationError
 
 from scripts.compare_routes import Hash, Key, Record, from_files, read_json
 from scripts.live_trial import language_cases, summary
-from scripts.reader_trial import score
+from scripts.reader_trial import score_files
 from server.config import ROOT
 
 
@@ -100,7 +100,9 @@ def measurements(folder):
     return reports
 
 
-def report(folder, readers=None, session=None, routes=None):
+def report(folder, readers=None, session=None, routes=None, adjudication=None):
+    if adjudication and not readers:
+        raise ValueError("Adjudication requires the original responses")
     results = {
         "measurements": measurements(folder),
         "readers": {"status": "awaiting_returns"},
@@ -108,12 +110,12 @@ def report(folder, readers=None, session=None, routes=None):
         "routing": {"holdout": "unverified"},
     }
     if readers:
-        scored = score(
-            read_json(folder / "reader-review" / "keys.json"),
-            [read_json(p) for p in readers],
+        scored = score_files(
+            folder / "reader-review", readers, adjudication=adjudication
         )
+        pending = scored["needs_review"] and "adjudicated" not in scored
         results["readers"] = {
-            "status": "adjudicate" if scored["needs_review"] else "verify_independence",
+            "status": "adjudicate" if pending else "verify_independence",
             **scored,
         }
     if session:
@@ -126,13 +128,16 @@ def report(folder, readers=None, session=None, routes=None):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--readers", nargs=3, type=Path)
+    parser.add_argument("--adjudication", type=Path)
     parser.add_argument("--creator", type=Path)
     parser.add_argument(
         "--routes", nargs=3, type=Path, metavar=("RUBRIC", "BASELINE", "ROUTED")
     )
     args = parser.parse_args()
     try:
-        data = report(ROOT / ".local", args.readers, args.creator, args.routes)
+        data = report(
+            ROOT / ".local", args.readers, args.creator, args.routes, args.adjudication
+        )
     except (ValueError, KeyError, TypeError, AttributeError, OSError, ValidationError):
         parser.error(
             "Invalid or missing trial file. Check the alpha protocol and input paths."

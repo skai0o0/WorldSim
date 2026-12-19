@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { components } from './schema'
 import { downloadJson } from './worldDraft'
 
@@ -8,40 +8,62 @@ export default function CreatorTrial({
   begin,
   view,
   receipt,
+  pending,
 }: {
   start?: number
   begin: () => void
   view?: Schema['WorldView']
   receipt?: Schema['Verification']
+  pending: boolean
 }) {
   const [role, setRole] = useState('')
   const [help, setHelp] = useState('')
   const [note, setNote] = useState('')
-  const [exported, setExported] = useState(false)
-  const checked = view && view.revision > 0 && receipt?.start === 0 && receipt.end === view.revision
+  const [exported, setExported] = useState<string>()
+  const checked =
+    !pending &&
+    view &&
+    view.revision > 0 &&
+    receipt?.start === 0 &&
+    receipt.end === view.revision &&
+    receipt.checkpoints.length === view.revision + 1
+  const response = {
+    role,
+    assistance: help,
+    note: note.trim(),
+    world: view
+      ? {
+          version: view.version,
+          engine: view.engine,
+          people: view.package.people.length,
+          places: view.package.places.length,
+          bonds: view.package.bonds.length,
+          days: view.revision,
+          checkpoints: checked ? receipt.checkpoints.length : 0,
+          final_hash: checked ? receipt.checkpoints.at(-1) : null,
+        }
+      : null,
+  }
+  const snapshot = JSON.stringify([view?.id, response])
+  const saved = exported === snapshot
+  useEffect(() => {
+    if (start == null || saved) return
+    function warn(event: BeforeUnloadEvent) {
+      event.preventDefault()
+      event.returnValue = true
+    }
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [start, saved])
   function save() {
     if (start == null) return
     const data = {
       protocol: 'creator_v1',
       elapsed_seconds: Math.round((performance.now() - start) / 1000),
-      role,
-      assistance: help,
-      note: note.trim(),
-      world: view
-        ? {
-            version: view.version,
-            engine: view.engine,
-            people: view.package.people.length,
-            places: view.package.places.length,
-            bonds: view.package.bonds.length,
-            days: view.revision,
-            checkpoints: checked ? receipt.checkpoints.length : 0,
-            final_hash: checked ? receipt.checkpoints.at(-1) : null,
-          }
-        : null,
+      ...response,
     }
     downloadJson('creator-review.json', data)
-    setExported(true)
+    setExported(snapshot)
   }
   if (start == null)
     return (
@@ -77,13 +99,15 @@ export default function CreatorTrial({
   return (
     <section className="life-trial">
       <b>
-        {!view
-          ? 'Đặt tên hai nơi, thêm cư dân và cách xưng hô.'
-          : !view.revision
-            ? 'Chạy ít nhất một ngày.'
-            : !checked
-              ? 'Xem nhật ký rồi chọn Phát lại từ đầu ở cuối trang.'
-              : 'Đã kiểm tra phát lại. Bạn có thể tải phiếu.'}
+        {pending
+          ? 'Đang chờ xác nhận lần chạy. Phiếu dở dang chỉ ghi nhận mốc đã xác nhận.'
+          : !view
+            ? 'Đặt tên hai nơi, thêm cư dân và cách xưng hô.'
+            : !view.revision
+              ? 'Chạy ít nhất một ngày.'
+              : !checked
+                ? 'Xem nhật ký rồi chọn Phát lại từ đầu ở cuối trang.'
+                : 'Đã kiểm tra phát lại. Bạn có thể tải phiếu.'}
       </b>
       <details>
         <summary>Ghi nhận xét và tải phiếu</summary>
@@ -120,7 +144,15 @@ export default function CreatorTrial({
         >
           {checked ? 'Tải phiếu nhận xét' : 'Tải phiếu dở dang'}
         </button>
-        {exported && <p role="status">Đã tạo phiếu trên máy. Bạn có thể đóng trang.</p>}
+        {exported && (
+          <p role="status">
+            {!saved
+              ? 'Phiếu đã thay đổi. Hãy tải lại nếu muốn giữ bản mới.'
+              : checked
+                ? 'Kiểm tra tệp creator-review.json trong thư mục tải xuống trước khi đóng trang.'
+                : 'Bạn vừa tải phiếu dở dang. Nếu làm tiếp, hãy tải lại khi hoàn tất.'}
+          </p>
+        )}
       </details>
     </section>
   )

@@ -5,67 +5,210 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
 <title>Đọc thử hội thoại · WorldSim</title>
 <style>
-*{box-sizing:border-box}body{font:16px/1.65 system-ui,sans-serif;color:#26352c;background:#faf9f4;margin:32px auto;width:min(675px,92%)}button,select,textarea{font:inherit;padding:8px 12px;border:1px solid #a6b3a4;background:white;border-radius:7px;color:inherit}button{cursor:pointer}select{margin:6px 0}label{display:block;margin:7px 0}textarea{width:100%}h1,blockquote{font:normal 32px/1.4 Georgia,serif}blockquote{margin:16px 0;background:#eaf0e5;padding:18px;font-size:24px}strong{font-weight:600}nav{display:flex;gap:12px;flex-wrap:wrap;align-items:center}#next{background:#263f2f;color:white}button:disabled{opacity:.45}#error{color:#a34123}small{color:#596357}#fields label{display:flex;justify-content:space-between;align-items:center;gap:10px}#fields input{width:20px;height:20px;flex-shrink:0}
+*{box-sizing:border-box}
+body{font:16px/1.55 system-ui,sans-serif;color:#26352c;background:#faf9f4;margin:28px auto;width:min(675px,92%);overflow-wrap:anywhere}
+button,select,textarea{font:inherit;padding:8px 12px;border:1px solid #a6b3a4;background:white;border-radius:7px;color:inherit}
+button{cursor:pointer}button:disabled{opacity:.45;cursor:default}
+label{display:block;margin:7px 0}textarea{width:100%}
+h1,blockquote{font:normal 32px/1.4 Georgia,serif}
+blockquote{margin:16px 0;background:#eaf0e5;padding:18px;font-size:24px}
+nav{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+#next{background:#263f2f;color:white}#error{color:#a34123}
+#status,small{display:block;color:#596357;margin:8px 0}
+#fields label{display:flex;justify-content:space-between;align-items:center;gap:10px}
+#fields input{width:20px;height:20px;flex-shrink:0}
+#choices li{margin:8px 0;white-space:pre-wrap}
+progress{accent-color:#355c45;width:100%}
+summary{cursor:pointer}
 </style>
-<h1>Đọc thử hội thoại</h1>
-<label><input type="checkbox" id="local"> Tôi quen cách nói chuyện quanh các quán cơm ở TP.HCM.</label>
-<details open><summary>Cách chấm</summary>
-<p>Đọc từng tình huống và câu trả lời thành tiếng. Chấm độc lập từ 1 đến 5. Điểm 1 là sai ý, sai vai hoặc khó tin. Điểm 3 là hiểu được nhưng còn gượng. Điểm 5 là tự nhiên, đúng người và đúng ý.</p>
-<p>Ghi rõ chỗ thừa, cách xưng hô lạ hay chi tiết nhân vật chưa thể biết. Ở phần cuối, chọn người có giọng gần với câu nhất. Phiếu này hoạt động ngoại tuyến. Tải kết quả trước khi đóng để giữ câu trả lời.</p></details>
-<p><strong id="progress"></strong></p>
+<h1 id="title">Đọc thử hội thoại</h1>
+<label id="familiar"><input type="checkbox" id="local"> Tôi quen cách nói chuyện quanh các quán cơm ở TP.HCM.</label>
+<details><summary>Cách chấm</summary>
+<p>Đọc tình huống và câu trả lời thành tiếng. Chấm độc lập từ 1 đến 5. Điểm 1 là sai ý, sai vai hoặc khó tin. Điểm 3 là hiểu được nhưng còn gượng. Điểm 5 là tự nhiên, đúng người và đúng ý.</p>
+<p id="help">Ghi rõ chỗ thừa, cách xưng hô lạ hay chi tiết nhân vật chưa thể biết. Ở phần cuối, chọn người có giọng gần với câu nhất.</p>
+</details>
+<small>Phiếu ngoại tuyến. Nếu cần nghỉ, hãy tải bản nháp trước khi đóng trang. Lần sau mở lại phiếu này và chọn tệp nháp đã lưu.</small>
+<nav>
+  <button id="draft">Lưu bản nháp</button>
+  <button id="open">Mở bản nháp</button>
+  <input id="file" hidden type="file" accept=".json,application/json">
+</nav>
+<span id="status" role="status"></span>
+<p><strong id="progress"></strong><progress id="meter" aria-label="Số câu đã xong"></progress></p>
 <p id="context"></p>
 <p id="intent"></p>
 <blockquote id="line"></blockquote>
+<section id="review" hidden><strong id="criterion"></strong><ul id="choices"></ul></section>
 <section id="fields"></section>
-<label>Nhận xét và lý do<textarea id="notes" rows="2"></textarea></label>
+<label><span id="reason">Nhận xét và lý do</span><textarea id="notes" rows="2" maxlength="3000"></textarea></label>
 <p id="error" role="alert"></p>
-<nav><button id="previous">Quay lại</button><button id="next">Câu sau</button><button id="save">Tải kết quả</button></nav>
+<nav>
+  <button id="previous">Quay lại</button>
+  <button id="next">Câu sau</button>
+  <button id="skip">Câu còn thiếu</button>
+  <button id="save">Tải kết quả</button>
+</nav>
 <script>
 const data=/*DATA*/null
-const answers={}
-const get=id=>document.getElementById(id)
-const labels={natural:'Độ tự nhiên',role:'Đúng vai',relationship:'Đúng quan hệ',implication:'Sắc thái và hàm ý',fidelity:'Giữ đúng ý định'}
-let cursor=0
-function show(){
- const item=data.items[cursor],values=answers[item.id]??={}
- get('error').textContent=''
- get('progress').textContent='Câu '+(cursor+1)+' / '+data.items.length
- get('context').textContent=item.context
- get('intent').textContent='Ý định · '+item.intent
- get('line').textContent=item.line
- get('fields').replaceChildren()
- get('notes').value=values.notes??''
- get('notes').oninput=e=>values.notes=e.target.value
- get('previous').disabled=cursor===0
- get('next').disabled=cursor===data.items.length-1
- for(const [key,text] of Object.entries(item.options??labels)){
-   const label=document.createElement('label')
-   label.textContent=text
-   const input=document.createElement(item.options?'input':'select')
-   if(item.options){
-      input.type='radio';input.name='voice';input.checked=values.voice===Number(key)+1
-      input.onchange=()=>values.voice=Number(key)+1
-   }else{
-      for(let i=0;i<=5;i++)input.add(new Option(i||'Chọn',i))
-      input.value=values[key]||0
-      input.onchange=()=>values[key]=Number(input.value)
-   }
-   label.append(input)
-   get('fields').append(label)
- }
+const get = id => document.getElementById(id)
+const labels = {
+  natural: 'Độ tự nhiên', role: 'Đúng vai', relationship: 'Đúng quan hệ',
+  implication: 'Sắc thái và hàm ý', fidelity: 'Giữ đúng ý định',
 }
-get('next').onclick=()=>{cursor++;show()}
-get('previous').onclick=()=>{cursor--;show()}
-get('save').onclick=()=>{
- const missing=data.items.findIndex(q=>!(q.options?answers[q.id]?.voice:Object.keys(labels).every(k=>answers[q.id]?.[k])))
- if(missing>=0){cursor=missing;show();get('error').textContent='Cần chấm đủ các mục của câu này.';return}
- const content=JSON.stringify({reader:data.reader,local:get('local').checked,answers})
- const link=document.createElement('a')
- link.download='reader-'+data.reader+'.json'
- link.href=URL.createObjectURL(new Blob([content],{type:'application/json'}))
- link.click()
- setTimeout(()=>URL.revokeObjectURL(link.href),5000)
+const review = Boolean(data.review_id)
+const filename = review ? 'adjudication' : 'reader-' + data.reader
+const draftProtocol = review ? 'adjudication_draft_v1' : 'reader_draft_v1'
+const items = new Map(data.items.map(item => [item.id, item]))
+let answers = {}
+let cursor = 0
+let dirty = false
+if (review) {
+  get('title').textContent = 'Đối chiếu nhận xét'
+  get('help').textContent = 'Mỗi mục chỉ xét một tiêu chí có điểm chênh lệch. Đọc cả ba nhận xét, chấm lại tiêu chí đó và ghi lý do. Giữ kín phiếu này.'
+  get('reason').textContent = 'Lý do chọn mức điểm này (bắt buộc)'
+  get('familiar').style.display = 'none'
+  get('review').hidden = false
+} else {
+  get('title').textContent += ' · Phiếu ' + data.reader
 }
+get('meter').max = items.size
+function complete(item) {
+  const answer = answers[item.id]
+  if (!answer) return false
+  if (review) return Boolean(answer.rating && answer.notes?.trim())
+  return item.options ? Boolean(answer.voice) : Object.keys(labels).every(key => answer[key])
+}
+function progress() {
+  const count = data.items.filter(complete).length
+  get('progress').textContent = 'Câu ' + (cursor + 1) + ' / ' + items.size + ' · Đã xong ' + count
+  get('meter').value = count
+  get('skip').disabled = count === items.size
+}
+function change() {
+  dirty = true
+  get('status').textContent = ''
+  get('error').textContent = ''
+  progress()
+}
+function show() {
+  const item = data.items[cursor]
+  const values = answers[item.id] ??= {}
+  get('error').textContent = ''
+  get('context').textContent = item.context
+  get('intent').textContent = 'Ý định · ' + item.intent
+  get('line').textContent = item.line
+  if (review) {
+    get('criterion').textContent = labels[item.field]
+    get('choices').replaceChildren()
+    for (const choice of item.choices) {
+      const row = document.createElement('li')
+      row.textContent = choice.rating + ' / 5 · ' + (choice.notes || 'Không có nhận xét')
+      get('choices').append(row)
+    }
+  }
+  get('fields').replaceChildren()
+  get('notes').value = values.notes ?? ''
+  get('notes').oninput = e => { values.notes = e.target.value; change() }
+  get('previous').disabled = cursor === 0
+  get('next').disabled = cursor === items.size - 1
+  const fields = review ? {rating: 'Điểm sau đối chiếu'} : item.options ?? labels
+  for (const [key, text] of Object.entries(fields)) {
+    const label = document.createElement('label')
+    label.textContent = text
+    const input = document.createElement(item.options ? 'input' : 'select')
+    if (item.options) {
+      input.type = 'radio'
+      input.name = 'voice'
+      input.checked = values.voice === Number(key) + 1
+      input.onchange = () => { values.voice = Number(key) + 1; change() }
+    } else {
+      for (let i = 0; i <= 5; i++) input.add(new Option(i || 'Chọn', i))
+      input.value = values[key] || 0
+      input.onchange = () => {
+        if (input.value === '0') delete values[key]
+        else values[key] = Number(input.value)
+        change()
+      }
+    }
+    label.append(input)
+    get('fields').append(label)
+  }
+  progress()
+}
+function missing() {
+  const index = data.items.findIndex(item => !complete(item))
+  if (index === -1) return false
+  cursor = index
+  show()
+  get('error').textContent = review ? 'Cần chọn điểm và ghi lý do.' : 'Cần chấm đủ các mục của câu này.'
+  return true
+}
+function identity() {
+  return review ? {review_id: data.review_id} :
+    {reader: data.reader, form_id: data.form_id, local: get('local').checked}
+}
+function download(draft) {
+  if (!draft && missing()) return
+  const protocol = draft ? draftProtocol : review ? 'adjudication_v1' : 'reader_v2'
+  const result = {protocol, ...identity(), answers}
+  if (draft) result.cursor = cursor
+  const link = document.createElement('a')
+  link.download = filename + (draft ? '-draft' : '') + '.json'
+  link.href = URL.createObjectURL(new Blob([JSON.stringify(result)], {type:'application/json'}))
+  link.click()
+  setTimeout(() => URL.revokeObjectURL(link.href), 5000)
+  dirty = false
+  get('error').textContent = ''
+  get('status').textContent = 'Kiểm tra tệp ' + link.download + ' trong thư mục tải xuống trước khi đóng.'
+}
+function record(value) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+}
+function validDraft(draft) {
+  if (!record(draft) || draft.protocol !== draftProtocol || !record(draft.answers) ||
+      !Number.isInteger(draft.cursor) || draft.cursor < 0 || draft.cursor >= items.size) return false
+  const expected = ['protocol', 'cursor', 'answers', ...Object.keys(identity())]
+  if (Object.keys(draft).some(key => !expected.includes(key))) return false
+  if (review ? draft.review_id !== data.review_id :
+      draft.form_id !== data.form_id || draft.reader !== data.reader || typeof draft.local !== 'boolean') return false
+  return Object.entries(draft.answers).every(([id, values]) => {
+    const item = items.get(id)
+    if (!item || !record(values)) return false
+    const fields = review ? ['rating'] : item.options ? ['voice'] : Object.keys(labels)
+    return Object.entries(values).every(([key, value]) => key === 'notes' ?
+      typeof value === 'string' && value.length <= get('notes').maxLength :
+      fields.includes(key) && Number.isInteger(value) && value >= 1 && value <= (item.options ? 3 : 5))
+  })
+}
+get('file').onchange = async e => {
+  const file = e.target.files[0]
+  if (!file) return
+  e.target.value = ''
+  try {
+    if (file.size > 6000000) throw Error()
+    const draft = JSON.parse(await file.text())
+    if (!validDraft(draft)) throw Error()
+    if (dirty && !confirm('Mở bản nháp sẽ thay các câu trả lời chưa lưu trên trang. Tiếp tục?')) return
+    answers = draft.answers
+    cursor = draft.cursor
+    if (!review) get('local').checked = draft.local
+    dirty = false
+    show()
+    get('status').textContent = 'Đã mở bản nháp.'
+  } catch {
+    get('status').textContent = 'Tệp không hợp lệ hoặc không thuộc phiếu này. Câu trả lời hiện tại vẫn được giữ.'
+  }
+}
+get('local').onchange = change
+get('next').onclick = () => { cursor++; show() }
+get('previous').onclick = () => { cursor--; show() }
+get('draft').onclick = () => download(true)
+get('open').onclick = () => get('file').click()
+get('skip').onclick = missing
+get('save').onclick = () => download(false)
+window.addEventListener('beforeunload', e => {
+  if (dirty) { e.preventDefault(); e.returnValue = true }
+})
 show()
 </script>
 </html>

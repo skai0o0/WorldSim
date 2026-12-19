@@ -411,6 +411,7 @@ export default function Neighborhood({ trial = false }: { trial?: boolean }) {
           }}
           view={v}
           receipt={receipt}
+          pending={!!pending}
         />
       )}
       {editor && (

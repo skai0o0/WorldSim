@@ -8,9 +8,11 @@
 *.dump
 *.pgpass
 .local/
-reader-[123].json
-reader-[123].html
-creator-review.json
+reader-[123]*.json
+reader-[123]*.html
+adjudication*.html
+adjudication*.json
+creator-review*.json
 world-package.json
 .venv/
 __pycache__/

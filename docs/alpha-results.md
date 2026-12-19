@@ -4,6 +4,12 @@
 
 **Scope.** This is the local M4 and M5 engineering trial. The week, month, creator editor, private counter and replay paths ran on this workstation. Reader scores, an independent creator session and a comparative routing cost remain open. These results do not establish readiness for public release.
 
+## Offline review and creator feedback
+
+The three original pages matched the archived prompts, answer keys and randomized option order for all 84 items apiece. The [offline review](alpha-protocol.md#external-evidence) now has separate resumable copies. Chrome restored partial ratings, Vietnamese notes, question position and voice choices. It rejected a draft from a different form. A synthetic discrepancy went through the private review page and scorer. Automated tests rejected incomplete decisions, changed returns and missing reasons. Original scores remained available.
+
+The creator exercise distinguished an early export from the later verified result. Editing feedback required a fresh download. The test print shop replay matched three checkpoints across 82 events. The market ran for 30 days. Ruff, the client build and 177 Python tests passed with the isolated PostgreSQL test database. Browser responses were synthetic and discarded. The independent reader and creator targets remain open.
+
 ## Action selection and option order
 
 The [order check](alpha-protocol.md#decision-packets-and-local-order-checks) used the local Gemma route described below, thinking off, 64 output tokens, no retries and no world writes. Round `68bb11f503dcf7b50e993f725e22f9877a955b3aa05ecd4aab2c376c8921e332` freezes 168 packets. Only the 18 development and 18 calibration cases were sent to the model. Each appeared under the same six permutations in both runs. Recomputing the metrics used the stored redacted logs.
