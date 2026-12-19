@@ -261,10 +261,11 @@ def test_scope_interruptions_and_publication():
     )
 
     def offline(_):
-        raise StreamError("timeout")
+        raise StreamError("timeout", metrics={"total_tokens": 22, "duration_ms": 10000})
 
     failed = say(f, ASK + WAIT, offline)[-1]
     assert failed["status"] == "failed" and "speech" not in failed
+    assert failed["writer"]["total_tokens"] == 22 and "source" not in failed["writer"]
     f["available"] = False
     assert say(f, ASK)[0]["decision"] == "occupied"
     with pytest.raises(HTTPException, match="out_of_range"):

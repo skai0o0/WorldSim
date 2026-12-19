@@ -30,6 +30,21 @@ Use the second configuration as the initial chat preset. These observations veri
 
 Both responses reported `gemma-4-26b-a4b-hauhaucs-balanced`. Keep both identifiers in the turn inspector. Treat this as verification of two request configurations on one server. The test does not establish that different weights were loaded. The two prompts differ, so these individual durations cannot isolate the latency cost of reasoning.
 
+### Local profile check
+
+On 2026-12-19 the [Chrome test](../client/tests/profiles.mjs) exercised every reasoning mode advertised by both configured profiles on `owner_inference` at loopback port 8765. The build used schema `0007_creator_trials` and the `gemma4_template` adapter in [inference.py](../server/inference.py), Git blob `8bd6f3de6271`. The six prompts were short Vietnamese questions in one fictional conversation.
+
+| Requested model | Mode | Sent enable_thinking | Limit | Reasoning signal | Total tokens | Time | Status |
+|---|---|---|---:|---|---:|---:|---|
+| `hauhaucs/gemma-4-26b-a4b-uncensored` | Off | false | 768 | No | 81 | 1,475 ms | Passed |
+| `google/gemma-4-26B-A4B-it` | On | true | 2,048 | Yes | 307 | 1,996 ms | Passed |
+| `google/gemma-4-26B-A4B-it` | Off | false | 768 | No | 146 | 775 ms | Passed |
+| `google/gemma-4-26B-A4B-it` | Default | omitted | 2,048 | Yes | 302 | 1,740 ms | Passed |
+| `hauhaucs/gemma-4-26b-a4b-uncensored` | On | true | 2,048 | Yes | 337 | 1,735 ms | Passed |
+| `hauhaucs/gemma-4-26b-a4b-uncensored` | Default | omitted | 2,048 | Yes | 434 | 2,232 ms | Passed |
+
+All six turns ended in `stop` and reported `gemma-4-26b-a4b-hauhaucs-balanced`. The underlying weights remain unverified. Each stored turn retained its original model and controls across reload. The inspector showed the reasoning signal without channel contents and preserved the two distinct model labels in context. Cost was unavailable throughout. These single observations include different history lengths. Recheck the default after any server change. Hosted and additional endpoints remain unverified live.
+
 ## 1. Select a route
 
 Resolve each task to one allowed profile. A profile identifies the endpoint, protocol, model ID, encoding rules, supported controls, stream format and data policy. Keep model family separate from the server's wire format. For example, a Qwen model behind OpenRouter uses the OpenRouter codec. A Qwen server that implements the reference template can use the Qwen codec.
@@ -88,7 +103,7 @@ These are example encodings for servers that actually implement the listed proto
 1. Decode UTF-8 incrementally and buffer full SSE events across network reads. Ignore keep-alive comments. Parse errors even after HTTP success. Follow the [OpenRouter stream contract](https://openrouter.ai/docs/api_reference/streaming) for errors after the first token.
 2. Accept one completion choice. Parse all fields independently so a mixed chunk can contribute valid public text exactly once. A role-only delta, an empty choice list with usage or a private placeholder contributes no answer. Never serialize unknown provider objects as text.
 3. For a verified inline format, keep candidate delimiter prefixes across chunks. Hold the entire answer for raw templates until the private channel closes cleanly. Reject malformed framing, unfamiliar channels and unfinished delimiters. For already separated formats, forward only verified text as provisional M0 drafts. Simulation output always waits for full validation.
-4. Require a supported successful finish and the endpoint's expected stream terminator. Reject truncation, errors, unexpected tools, an empty answer and a broken stream. Clear provisional text. Keep usage even when the response fails. Distinguish a failed request from a resident choosing silence.
+4. Require a supported successful finish and the endpoint's expected stream terminator. Reject truncation, errors, unexpected tools, an empty answer and a broken stream. Clear provisional text. Capture usage on the failure event. After a protocol failure, read up to four trailing data events within 500 ms for accounting only. Stop at the terminator, disconnect or caller deadline. A late completion cannot replace the failure. Cancellation preserves the counters already received.
 5. Normalize input, output, reasoning and cached token counts separately. Reasoning can already be included in output. Keep missing usage, cost and timings null. Record the model returned, upstream provider, request ID, first visible text time, total latency and billing source where available. Measure local compute separately.
 
 ## 3. OpenRouter Decisions
@@ -126,9 +141,9 @@ Use the [synthetic streams](../examples/stream-cases.json) to check the adapter 
 |---|---|
 | Endpoint changes or missing credentials | Preserve the full API prefix. No inherited credentials, requests to an unapproved origin or automatic paid retries |
 | Catalog lacks the requested control | Disable that setting or reject the override before a model call. Default mode still works on a verified profile |
-| Stream split at every byte of a Vietnamese line and a Gemma marker | Exact public Unicode text, zero private fragments. Malformed or unfinished boundaries produce a failure |
+| Stream split at every byte of a Vietnamese line and a Gemma marker | Exact public Unicode text, zero private fragments. Reject nested, incomplete and mismatched channels. Only the verified Gemma codec accepts inline thought blocks. Only nonempty blocks count as an observed signal |
 | Private delta, mixed delta, empty thought, direct answer, encrypted placeholder | Collect the complete answer once. No thinking in browser events, stored messages, trace metadata or subsequent prompts |
-| Usage-only event, keep-alive, missing usage or reasoning consuming the output budget | Correct nullable usage and no duplicate billing. Empty or truncated replies cannot commit |
+| Usage-only event, keep-alive, missing usage or reasoning consuming the output budget | Retain valid cumulative counters once, including a charge of zero. Ignore negative and mistyped counters. Preserve the original failure when the accounting stream stalls. Empty or truncated replies cannot commit |
 | Midstream error, cancellation or reconnect after success | No partial assistant message. Recover a committed result without another generation |
 | Decision returns a wrong type, unknown option, missing question, invalid probability or unsupported capability | No invented action. Record the cause and apply an allowed local policy |
 | Same family on two providers | Use each provider's own fields and parser. Record the two independent verification results |

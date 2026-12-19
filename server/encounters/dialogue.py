@@ -538,6 +538,7 @@ def publish(frame, state, writer):
     try:
         draft, metrics = writer(payload)
     except StreamError as error:
+        meta.update(error.metrics)
         return {**outcome, "status": "failed", "reason": str(error)}
     meta.update(metrics)
     allowed = alternatives(frame, choice)

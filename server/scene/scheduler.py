@@ -89,6 +89,7 @@ def perform(state, item, events, history, writer):
             raise StreamError("local_unavailable")
         draft, metrics = writer(payload)
     except StreamError as error:
+        reaction.writer.update(error.metrics)
         reaction.status, reaction.outcome = "failed", str(error)
         return
     reaction.writer.update(metrics)

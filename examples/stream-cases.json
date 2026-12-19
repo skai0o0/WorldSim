@@ -76,6 +76,7 @@
       ],
       "received_done": true,
       "expected": {
+        "metrics": {"reasoning_seen": true},
         "public_text": "Khoan chuyển cọc nha em.",
         "can_commit": true,
         "error": null
@@ -90,9 +91,37 @@
       ],
       "received_done": true,
       "expected": {
+        "metrics": {"reasoning_seen": false},
         "public_text": "Khoan chuyển cọc nha em.",
         "can_commit": true,
         "error": null
+      }
+    },
+    {
+      "id": "gemma4_nested",
+      "codec": "gemma4_template",
+      "input": [
+        {"choices":[{"delta":{"content":"<|channel>thought\n<|channel>thought\n<channel|>"}}]},
+        {"choices":[{"delta":{"content":"[private-test-marker]"},"finish_reason":"stop"}]}
+      ],
+      "received_done": true,
+      "expected": {
+        "public_text": null,
+        "can_commit": false,
+        "error": "unclosed_channel"
+      }
+    },
+    {
+      "id": "foreign_channel",
+      "codec": "openrouter",
+      "input": [
+        {"choices":[{"delta":{"content":"<|channel>thought\n[private-test-marker]<channel|>Dạ."},"finish_reason":"stop"}]}
+      ],
+      "received_done": true,
+      "expected": {
+        "public_text": null,
+        "can_commit": false,
+        "error": "unclosed_channel"
       }
     },
     {
@@ -129,10 +158,14 @@
       "codec": "openrouter",
       "input": [
         {"choices":[{"index":0,"delta":{"reasoning":"[private-test-marker]"},"finish_reason":null}]},
-        {"choices":[{"index":0,"delta":{},"finish_reason":"length"}]}
+        {"choices":[{"index":0,"delta":{},"finish_reason":"length"}]},
+        {"choices":[],"usage":{"prompt_tokens":11,"completion_tokens":10,"total_tokens":21,"completion_tokens_details":{"reasoning_tokens":10},"cost":0.001}},
+        {"choices":[],"usage":{"total_tokens":21,"cost":0.001}},
+        {"choices":[{"delta":{"content":"[private-test-marker]"},"finish_reason":"stop"}]}
       ],
       "received_done": true,
       "expected": {
+        "metrics": {"reasoning_seen":true,"completion_tokens":10,"reasoning_tokens":10,"total_tokens":21,"cost_usd":0.001,"finish_reason":"length"},
         "public_text": null,
         "can_commit": false,
         "error": "length"
@@ -143,10 +176,11 @@
       "codec": "openrouter",
       "input": [
         {"choices":[{"index":0,"delta":{"content":"Khoan "},"finish_reason":null}]},
-        {"error":{"code":502,"message":"Synthetic upstream error"},"choices":[{"index":0,"delta":{},"finish_reason":"error"}]}
+        {"error":{"code":502,"message":"[private-test-marker]"},"model":"fixture-v1","provider":"fixture","choices":[{"index":0,"delta":{},"finish_reason":"error"}],"usage":{"total_tokens":7,"cost":0}}
       ],
       "received_done": true,
       "expected": {
+        "metrics": {"reported_model":"fixture-v1","upstream_provider":"fixture","total_tokens":7,"cost_usd":0,"billing_source":"usage.cost"},
         "public_text": null,
         "can_commit": false,
         "error": "upstream_error"

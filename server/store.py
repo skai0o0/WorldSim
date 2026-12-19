@@ -38,14 +38,17 @@ def add_stage(conn, tid, seq, details=None, status="running"):
     )
 
 
-def close_stage(conn, tid, status, details):
+def close_stage(conn, tid, status, details, metrics=None):
+    # An interrupt can race the transition to validation. Bill only the generation stage.
     return run(
         conn,
         """UPDATE turn_stages SET status=:status, ended_at=clock_timestamp(),
-        details=details || :details WHERE turn_id=:id AND status='running' RETURNING seq""",
+        details=details || :details || CASE WHEN stage='generate' THEN :metrics ELSE '{}'::jsonb END
+        WHERE turn_id=:id AND status='running' RETURNING seq""",
         id=tid,
         status=status,
         details=Jsonb(details),
+        metrics=Jsonb(metrics or {}),
     ).scalar_one()
 
 
@@ -66,7 +69,7 @@ def add_message(conn, cid, tid, role, content):
 
 
 def terminate(conn, tid, status, error, metrics=None):
-    seq = close_stage(conn, tid, status, {**(metrics or {}), "error": error})
+    seq = close_stage(conn, tid, status, {"error": error}, metrics)
     for n in range(seq + 1, 7):
         add_stage(conn, tid, n, {"reason": error}, "skipped")
     run(

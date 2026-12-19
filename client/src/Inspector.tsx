@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { CaretDown, Check, FlowArrow, X, XCircle } from '@phosphor-icons/react'
 import { api, stages, type Message, type Trace } from './api'
+import { modelName, reasoningName } from './ModelSettings'
 
 const stateLabels: Record<string, string> = {
   running: 'Đang chạy',
@@ -29,12 +30,16 @@ function StageInfo({ info }: { info: Record<string, unknown> }) {
     template: 'Chỉ dẫn',
     model: 'Model yêu cầu',
     reported_model: 'Model phản hồi',
+    upstream_provider: 'Nhà cung cấp',
+    request_id: 'Mã yêu cầu',
     reasoning: 'Mức suy luận',
+    reasoning_seen: 'Đã nhận tín hiệu suy luận',
     budget: 'Token dành cho suy luận',
     endpoint: 'Máy chủ',
     codec: 'Giao thức',
     cached_tokens: 'Token đã lưu đệm',
     cost_usd: 'Chi phí (USD)',
+    billing_source: 'Nguồn chi phí',
     max_tokens: 'Giới hạn token',
     first_text_ms: 'Có chữ đầu tiên',
     prompt_tokens: 'Token đầu vào',
@@ -65,11 +70,9 @@ function StageInfo({ info }: { info: Record<string, unknown> }) {
                 ? value
                   ? 'Có'
                   : 'Không'
-                : key === 'reasoning' && value === 'off'
-                  ? 'Tắt'
-                  : key === 'reasoning' && value === 'on'
-                    ? 'Bật'
-                    : String(value)
+                : key === 'reasoning'
+                  ? reasoningName(String(value))
+                  : String(value)
           return (
             <div key={key}>
               <dt>{label}</dt>
@@ -171,7 +174,7 @@ export default function Inspector({
                   <p>{descriptions[i]}</p>
                   {included.map((m) => (
                     <div key={m.id} className="evidence">
-                      <b>{m.role === 'user' ? 'Bạn' : 'Gemma'}</b> {m.content}
+                      <b>{m.role === 'user' ? 'Bạn' : modelName(m.model)}</b> {m.content}
                     </div>
                   ))}
                   {stage && <StageInfo info={stage.details} />}

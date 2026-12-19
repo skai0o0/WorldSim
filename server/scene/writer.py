@@ -141,7 +141,9 @@ class LocalWriter:
         start = perf_counter()
         try:
             draft = from_thread.run(self.request, payload, metrics)
-        except TimeoutError:
-            raise StreamError("timeout") from None
-        metrics["duration_ms"] = round((perf_counter() - start) * 1000)
+        except (TimeoutError, StreamError) as error:
+            code = "timeout" if isinstance(error, TimeoutError) else str(error)
+            raise StreamError(code, metrics=metrics) from None
+        finally:
+            metrics["duration_ms"] = round((perf_counter() - start) * 1000)
         return draft, metrics

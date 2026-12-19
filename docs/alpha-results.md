@@ -4,6 +4,23 @@
 
 **Scope.** This is the local M4 and M5 engineering trial. The week, month, creator editor, private counter and replay paths ran on this workstation. Reader scores, an independent creator session and a comparative routing cost remain open. These results do not establish readiness for public release.
 
+## Counter timing and failure accounting
+
+On 2026-12-19 the [200-command repeat](alpha-protocol.md#repeat-the-latency-sample) used the same Windows host, isolated PostgreSQL on schema `0007_creator_trials`, stream adapter `8bd6f3de6271` and writer `fb02fd4efd74` (Git blob prefixes). The first four intents had 29 commands each and the remaining three had 28 each. Each command used a fresh counter scene. The loopback server received `google/gemma-4-26B-A4B-it` with thinking off and a 96-token limit. All calls reported `gemma-4-26b-a4b-hauhaucs-balanced`.
+
+| Measure | Result |
+|---|---:|
+| Validated replies matching a line in the packet | 200/200 |
+| Fallbacks and transport failures | 0 |
+| Median / p95 / maximum from ASGI send to persisted response | 648 / 737 / 1,025 ms |
+| Writer p95 / remaining work p95, ranked separately | 714 / 26 ms |
+| Input / output tokens | 50,592 / 2,307 |
+| Token reports / price reports | 200 / 0 |
+
+The p95 met the four-second target for this bounded workload. The [previous repeat](#counter-latency-after-adding-follow-up-turns) recorded 752 ms. Separate runs cannot isolate the effect of changing the stream adapter. Cost remains unknown. Selection from the offered lines does not establish naturalness or independent reader approval. See the [six chat checks](inference.md#local-profile-check) for default and forced reasoning modes.
+
+Separate synthetic tests covered nested channels, a failed finish followed by accounting, an error carrying a zero charge, late content, cancellation and timeout. The [chat tests](../tests/test_chat.py) checked that only generation carried the charge. The [counter tests](../tests/test_reactions.py) replayed failed calls with no duplicate request, words or interruption cue. Simulated residents received no usage data. A [timed outage](../tests/test_review.py) prevented a latency pass even with 199 completed replies.
+
 ## Creator recovery and stale exports
 
 The [Chrome check](../client/tests/creator.mjs) used two fictional exercises on schema `0007_creator_trials`. The print shop replay matched three checkpoints across 82 events. A reload kept the clock and required a fresh replay. Advancing the world from another request stopped an obsolete two-day export. The next complete export covered all four checkpoints through day three.

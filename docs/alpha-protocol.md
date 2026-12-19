@@ -19,7 +19,7 @@ Run `./.venv/Scripts/python.exe -m scripts.live_trial --mode counter` from the r
 
 Pass that file to `./.venv/Scripts/python.exe -m scripts.alpha_review --counter <path>`. Compare `measurements.counter_repeat` with `measurements.turn`. The repeat must cover all 200 commands in the specified order with one requested model. A failed attempt stays in the elapsed-time sample and prevents a pass. An abort after three consecutive outages leaves no completed report.
 
-For each completed reply the writer records its call duration. The remaining duration is the same turn's elapsed time minus the writer duration, including API handling, database work, validation and serialization. Each p95 uses its own sorted sample. Adding these two percentiles does not reproduce total p95. Missing prices remain unknown.
+The writer records call duration and available usage even on transport failure. Earlier failures may lack timing. Count failed calls in overall latency and cost coverage. Exclude them from the completed reply count and its timing breakdown. The remaining duration is the same completed turn's elapsed time minus the writer duration, including API handling, database work, validation and serialization. Each p95 uses its own sorted sample. Adding these two percentiles does not reproduce total p95. Missing prices remain unknown.
 
 ## External evidence
 

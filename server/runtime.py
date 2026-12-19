@@ -1,7 +1,7 @@
 import asyncio
 import logging
 from asyncio import to_thread
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from fastapi import HTTPException
 
@@ -18,6 +18,7 @@ class Live:
     draft: str = ""
     offset: int = 0
     task: asyncio.Task | None = None
+    metrics: dict = field(default_factory=dict)
 
     def publish(self, text):
         self.draft = text
@@ -53,7 +54,7 @@ class Runtime:
         return tid, status
 
     async def work(self, owner, cid, tid, live, route):
-        metrics = {"reasoning_seen": False, "cost_usd": None}
+        metrics = live.metrics
 
         async def advance(data):
             if not await to_thread(self.store.advance, tid, data):
@@ -64,6 +65,7 @@ class Runtime:
             messages, context = await to_thread(self.store.context, owner, cid, tid)
             await advance(context)
             await advance({**route.profile, "stream": True, "request_options": wire_fields(route)})
+            metrics.update(reasoning_seen=False, cost_usd=None)
             answer = await self.generate(route, messages, live.publish, metrics)
             await advance(metrics)
             if not answer.strip():
@@ -71,19 +73,20 @@ class Runtime:
             await advance({"nonempty": True, "public_only": True, "characters": len(answer)})
             await to_thread(self.store.commit, owner, cid, tid, answer)
         except asyncio.CancelledError:
-            await to_thread(self.store.end, owner, tid, "interrupted", "service_restart")
+            await to_thread(self.store.end, owner, tid, "interrupted", "service_restart", metrics)
         except StreamError as error:
             await to_thread(self.store.end, owner, tid, "failed", str(error), metrics)
         except HTTPException as error:
             reason = "session_revoked" if error.status_code == 401 else "internal_error"
-            await to_thread(self.store.end, owner, tid, "interrupted", reason)
+            await to_thread(self.store.end, owner, tid, "interrupted", reason, metrics)
         except Exception as error:  # noqa: BLE001 - isolate failures at the supervised task boundary
             logger.error("Turn %s failed (%s)", tid, type(error).__name__)
-            await to_thread(self.store.end, owner, tid, "failed", "internal_error")
+            await to_thread(self.store.end, owner, tid, "failed", "internal_error", metrics)
 
     async def cancel(self, owner, tid):
-        status = await to_thread(self.store.end, owner, tid, "cancelled", "user_cancelled")
         live = self.active.get(tid)
+        metrics = live.metrics.copy() if live else None
+        status = await to_thread(self.store.end, owner, tid, "cancelled", "user_cancelled", metrics)
         if live and status == "cancelled":
             live.task.cancel()
         return status

@@ -217,7 +217,7 @@ def test_wording_must_match_approved_address_and_meaning(line):
 
 
 @pytest.fixture
-async def live_scene():
+async def live_scene(request):
     cfg = Config(str(ROOT / "alembic.ini"))
     url = cfg.attributes["database_url"] = database_url(test=True)
     command.upgrade(cfg, "head")
@@ -229,6 +229,10 @@ async def live_scene():
         calls.append(packet)
         await asyncio.sleep(0.03)
         metrics["prompt_tokens"] = 155
+        if failure := getattr(request, "param", None):
+            metrics.update(reported_model="fixture-v1", total_tokens=170, cost_usd=0.002)
+            publish("private-test-marker")
+            raise failure
         return LINES.get(packet["intent"], packet["lines"][0])
 
     app = create_app(Settings("fixture"), url, render)
@@ -241,6 +245,27 @@ async def live_scene():
         await client.get("/api/profiles")
         first = (await client.post("/api/scenes")).json()
         yield client, "/api/scenes/" + first["id"], calls
+
+
+@pytest.mark.parametrize("live_scene", [StreamError("length"), TimeoutError()], indirect=True)
+async def test_failed_writer_keeps_accounting_once_and_emits_no_cue(live_scene):
+    client, path, calls = live_scene
+    body = {"text": GOODBYE + " " + CONDITION, "expected_revision": 0, "id": str(uuid4())}
+    view = (await client.post(path + "/turns", json=body)).raise_for_status().json()
+    assert view["elapsed"] == 24 and "private-test-marker" not in str(view)
+    failed = next(r for r in view["reactions"] if r["status"] == "failed")
+    metrics = failed["writer"]
+    assert failed["outcome"] in {"timeout", "length"} and not failed["words"]
+    assert "source" not in metrics and metrics["duration_ms"] >= 0
+    assert metrics["model"] == Settings("fixture").model
+    assert metrics["reported_model"] == "fixture-v1"
+    assert metrics["total_tokens"] == 170 and metrics["cost_usd"] == 0.002
+    assert (await client.get(path)).json() == view
+    assert (await client.post(path + "/turns", json=body)).json() == view
+    assert len(calls) == 1
+    for listener in (SAU, VY, HUY, MAI):
+        observations = (await client.get(path + "/observations/" + listener)).raise_for_status()
+        assert "fixture-v1" not in observations.text and "cost_usd" not in observations.text
 
 
 async def test_follow_up_links_survive_reload_and_retry_without_replaying_the_question(

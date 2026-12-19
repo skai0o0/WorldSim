@@ -94,14 +94,14 @@ def counter_summary(rows):
         if (
             (turn.status == "local_model") != (turn.selected is not None)
             or (turn.status == "approved_line") != (turn.rejection_reason is not None)
-            or (turn.status == "outage") != (turn.inference_ms is None)
+            or (turn.status != "outage" and turn.inference_ms is None)
             or (turn.inference_ms or 0) > turn.ms
         ):
             raise ValueError("Inconsistent counter result")
     if len({t.requested_model for t in turns}) != 1:
         raise ValueError("Mixed counter configurations")
     result = summary([t.model_dump(exclude_none=True) for t in turns])
-    complete = [t for t in turns if t.inference_ms is not None]
+    complete = [t for t in turns if t.status != "outage"]
     result.update(
         requested_model=turns[0].requested_model,
         by_intent=dict(Counter(t.intent for t in turns)),

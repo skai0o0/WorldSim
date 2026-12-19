@@ -15,6 +15,10 @@ const names: Record<string, string> = {
   max: 'Tối đa',
   budget: 'Theo số token',
 }
+export function reasoningName(mode: string) {
+  return names[mode] ?? mode
+}
+
 export function modelName(model: string) {
   if (model === 'google/gemma-4-26B-A4B-it') return 'Gemma 4 · 26B'
   if (model === 'hauhaucs/gemma-4-26b-a4b-uncensored') return 'Gemma 4 · HauhauCS'
@@ -150,7 +154,7 @@ export default function ModelSettings({
             >
               {options.map((m) => (
                 <option key={m} value={m}>
-                  {names[m] ?? m}
+                  {reasoningName(m)}
                 </option>
               ))}
             </select>

@@ -11,7 +11,7 @@ from sqlalchemy import create_engine, text
 
 from server.config import ROOT, Settings, database_url
 from server.contracts import Command
-from server.inference import StreamError, decode
+from server.inference import StreamError, decode, public_text
 from server.main import create_app
 from server.sessions import identity, issue, revoke
 from server.store import Store
@@ -41,7 +41,9 @@ async def test_stream(case):
         wire += "data: [DONE]\r\n\r\n"
     response = httpx.Response(200, stream=ByteStream(wire.encode()))
     drafts, metrics = [], {}
-    result = decode(response, drafts.append, metrics, perf_counter())
+    result = decode(
+        response, drafts.append, metrics, perf_counter(), codec=case["codec"]
+    )
     expected = case["expected"]
     if expected["can_commit"]:
         assert await result == expected["public_text"]
@@ -50,6 +52,72 @@ async def test_stream(case):
             await result
     assert not any("private-test-marker" in d or "<|" in d for d in drafts)
     assert "private-test-marker" not in str(metrics)
+    assert expected.get("metrics", {}).items() <= metrics.items()
+
+
+def test_inline_boundaries_and_public_comparisons():
+    for malformed in (
+        "<channel|>",
+        "<|channel>unknown\n",
+        "<|channel>thought\n<analysis><channel|>",
+        "<thi<|channel>thought\n<channel|>nk>",
+        "Dạ.<chan",
+    ):
+        with pytest.raises(StreamError, match="unclosed_channel"):
+            public_text(malformed, codec="gemma4_template")
+    text = "<|channel>thought\r\n<channel|>1 < 2 < 3."
+    assert public_text(text, codec="gemma4_template") == "1 < 2 < 3."
+
+
+@pytest.mark.parametrize("end", ["stall", "disconnect", "malformed"])
+async def test_accounting_tail_cannot_replace_failure(end):
+    class Failed(httpx.AsyncByteStream):
+        async def __aiter__(self):
+            yield b'data: {"choices":[{"finish_reason":"content_filter"}]}\n\n'
+            yield b'data: {"usage":{"total_tokens":15}}\n\n'
+            if end == "stall":
+                await asyncio.sleep(10)
+            elif end == "disconnect":
+                raise httpx.ReadError("closed")
+            else:
+                yield b"data: {\n\n"
+
+    response = httpx.Response(200, stream=Failed())
+    metrics = {}
+    with pytest.raises(StreamError, match="content_filter"):
+        await asyncio.wait_for(
+            decode(response, pytest.fail, metrics, perf_counter()), 2
+        )
+    assert metrics["total_tokens"] == 15 and "cost_usd" not in metrics
+
+
+async def test_untrusted_usage_and_diagnostics_stay_out_of_metrics():
+    event = {
+        "provider": "invalid\nname",
+        "model": {"name": "private"},
+        "usage": {
+            "total_tokens": -1,
+            "prompt_tokens": True,
+            "completion_tokens": 1.5,
+            "prompt_tokens_details": "invalid",
+            "completion_tokens_details": {"reasoning_tokens": -2},
+            "cost": False,
+        },
+        "choices": [{"delta": {"content": "Dạ."}, "finish_reason": "stop"}],
+    }
+    response = httpx.Response(
+        200,
+        text=f"data: {json.dumps(event)}\n\ndata: [DONE]\n\n",
+        headers={"x-request-id": "test-123"},
+    )
+    metrics = {}
+    assert await decode(response, lambda _: None, metrics, perf_counter()) == "Dạ."
+    assert metrics.pop("first_text_ms") >= 0
+    assert metrics == {
+        "request_id": "test-123",
+        "finish_reason": "stop",
+        "reasoning_seen": False,
+    }
 
 
 @pytest.fixture(scope="module")
@@ -74,9 +142,15 @@ async def chat(url):
         calls.append(messages)
         publish("partial")
         if messages[-1]["content"] == "Wait":
+            metrics.update(total_tokens=4, cost_usd=0.0001)
             await asyncio.sleep(15)
         if messages[-1]["content"] == "Fail":
-            raise StreamError("length")
+            case = next(c for c in FIXTURES if c["id"] == "no_answer")
+            wire = "".join(f"data: {json.dumps(e)}\n\n" for e in case["input"])
+            response = httpx.Response(200, text=wire + "data: [DONE]\n\n")
+            return await decode(
+                response, publish, metrics, perf_counter(), codec=case["codec"]
+            )
         return "Ừ, chị đây."
 
     app = create_app(Settings("test-token"), url, fake)
@@ -178,7 +252,17 @@ async def test_concurrent_cancel_and_retry(chat):
             "status"
         ] == "cancelled"
     failed = await client.post(path + "/turns", json=message("Fail"))
-    await client.get(failed.json()["events_url"])
+    events = await client.get(failed.json()["events_url"])
+    assert "private-test-marker" not in events.text
+    for turn_id, tokens, cost in [
+        (tid, 4, 0.0001),
+        (failed.json()["turn_id"], 21, 0.001),
+    ]:
+        trace = (await client.get(f"/api/turns/{turn_id}/trace")).json()
+        assert "private-test-marker" not in str(trace)
+        details = [s["details"] for s in trace["stages"] if "cost_usd" in s["details"]]
+        assert len(details) == 1 and details[0] == trace["stages"][3]["details"]
+        assert details[0]["total_tokens"] == tokens and details[0]["cost_usd"] == cost
     before = (await client.get(path)).json()
     assert before["revision"] == 0
     assert [m["status"] for m in before["messages"]] == ["cancelled", "failed"]
@@ -188,6 +272,31 @@ async def test_concurrent_cancel_and_retry(chat):
     await client.get(retry.json()["events_url"])
     assert len(calls) == 3 and len(calls[-1]) == 1
     assert (await client.get(path)).json()["revision"] == 1
+
+
+def test_cancel_after_generation_cannot_repeat_billing_in_validation(url):
+    store = Store(create_engine(url))
+    try:
+        with store.engine.begin() as conn:
+            owner = identity(issue(conn))
+        cid = store.create(owner)["id"]
+        tid, _, _ = store.reserve(
+            owner, cid, Command(**message()), Settings("test").profile
+        )
+        metrics = {"total_tokens": 42, "cost_usd": 0.003}
+        for details in ({}, {}, metrics):
+            assert store.advance(tid, details)
+        assert (
+            store.end(owner, tid, "cancelled", "user_cancelled", metrics) == "cancelled"
+        )
+        trace = store.trace(owner, tid)
+        assert trace["stages"][3]["details"] == metrics
+        assert trace["stages"][4]["details"] == {"error": "user_cancelled"}
+        assert [s["stage"] for s in trace["stages"] if "cost_usd" in s["details"]] == [
+            "generate"
+        ]
+    finally:
+        store.engine.dispose()
 
 
 def test_recover_orphan(url):

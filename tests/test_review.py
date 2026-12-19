@@ -41,6 +41,12 @@ def test_counter_repeat_separates_latency_and_preserves_unknown_cost():
     result = counter_summary(rows)
     assert result["timed_replies"] == 199 and not result["within_latency_target"]
     assert result["max_ms"] == 10_000
+    measured = deepcopy(rows)
+    measured[2].update(inference_ms=9800, cost_usd=0.0002)
+    timed = counter_summary(measured)
+    assert timed["cost_reports"] == 1 and timed["cost_usd"] is None
+    assert timed["timed_replies"] == 199 and not timed["within_latency_target"]
+    assert timed["inference_p95_ms"] == result["inference_p95_ms"]
     for row in rows[:11]:
         row.update(ms=4000)
     assert counter_summary(rows)["p95_ms"] == 4000
