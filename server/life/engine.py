@@ -263,6 +263,9 @@ class Day(Social, Access):
             and self.minute < self.shifts[actor].finish
         )
 
+    def collect_orders(self, diners):
+        """Autonomous diners order by default. An encounter can pause here."""
+
     def lunch(self, _):
         # Collect intentions before settling scarce portions. No access to stock at choice time.
         diners = defaultdict(list)
@@ -280,6 +283,7 @@ class Day(Social, Access):
                 and r["hunger"] >= 30
             ):
                 diners[r["place"]].append(actor)
+        self.collect_orders(diners)
         for place in sorted(diners):
             order = sorted(
                 diners[place],

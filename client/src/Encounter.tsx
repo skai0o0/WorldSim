@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { ArrowLeft, ChatCircleText, CaretDown, PaperPlaneRight } from '@phosphor-icons/react'
 import { api, ApiError, issue } from './api'
 import { activity, at, money, name, place, type View } from './lifeText'
-import { describeMeal, MealChoice, MealReceipts } from './MealChoice'
+import { describeMeal, describeNotice, EncounterChoice, Receipts } from './EncounterChoice'
 import type { components } from './schema'
 import './encounter.css'
 
@@ -23,7 +23,7 @@ const reasons: Record<string, string> = {
   actor_required: 'Đã dừng trước hành động tiếp theo của bạn. Nhánh này không tự quyết thay bạn.',
   day_end: 'Đã đến cuối ngày.',
   encounter_ended: 'Cuộc trò chuyện này đã kết thúc. Bạn có thể mở lại để xem.',
-  meal_changed: 'Bữa trưa không khớp với dữ liệu đã lưu. Lựa chọn chưa được áp dụng.',
+  decision_changed: 'Diễn biến không khớp với dữ liệu đã lưu. Lựa chọn chưa được áp dụng.',
   choice_required: 'Đang chờ bạn quyết định.',
   check_listener: 'Lời gọi chưa khớp người nghe. Kiểm tra lại trước khi nói.',
   out_of_range: 'Hai người cần cùng ở một nơi và đang thức.',
@@ -114,7 +114,12 @@ function Inspect({ v, c }: { v: View; c: Exchange }) {
           </p>
         ))
       )}
-      {c.meal_cash != null && <MealReceipts key={person} v={v} c={c} person={person} />}
+      {v.package.exchange?.day === c.day + 1 && (
+        <Receipts key={'shifts-' + person} v={v} c={c} person={person} topic="shifts" />
+      )}
+      {c.meal_cash != null && (
+        <Receipts key={'meals-' + person} v={v} c={c} person={person} topic="meals" />
+      )}
       <h4>Nhật ký quản trò · Bản gốc {c.source_revision}</h4>
       {c.turns.map((turn, i) => (
         <details key={turn.id}>
@@ -136,6 +141,11 @@ function Inspect({ v, c }: { v: View; c: Exchange }) {
                 </small>
               )}
               {!!step.unspent && <small>Còn {step.unspent} giây chưa đợi.</small>}
+              {step.notices?.map((row) => (
+                <small key={'notice-' + row.number}>
+                  {clock(c, (row.minute - c.minute) * 60)} · {describeNotice(v, row)}
+                </small>
+              ))}
               {step.cash_change != null && (
                 <small>Thay đổi tiền mặt · {money(step.cash_change)}</small>
               )}
@@ -180,6 +190,36 @@ function StepLog({ v, c, step }: { v: View; c: Exchange; step: Schema['Encounter
       ),
     }
   })
+  for (const row of step.notices ?? []) {
+    const at = (row.minute - c.minute) * 60
+    changes.push({
+      at,
+      node: (
+        <p className="meet-notice" key={'notice-' + row.number}>
+          <time>{clock(c, at)}</time> · {describeNotice(v, row)}
+        </p>
+      ),
+    })
+  }
+  const options: Record<string, string> = {
+    unread: 'Tin nhắn vẫn chưa đọc.',
+    later: 'Sẽ nhắc lại sau 5 phút.',
+    no_reply: 'Bạn không trả lời tin nhắn.',
+    skip_request: 'Bạn không gửi lời nhờ đổi ca.',
+    submit: 'Bạn đã gửi đề nghị đổi ca cho quản lý.',
+    withhold: 'Bạn không gửi đề nghị đổi ca cho quản lý.',
+    accept_cover: 'Bạn chọn nhận làm thay. Tin nhắn sẽ gửi sau 1 phút.',
+    decline_cover: 'Bạn chọn từ chối. Tin nhắn sẽ gửi sau 1 phút.',
+  }
+  if (step.option && options[step.option] && !step.notices?.length)
+    changes.push({
+      at: step.elapsed,
+      node: (
+        <p key="option">
+          <time>{clock(c, step.elapsed)}</time> · {options[step.option]}
+        </p>
+      ),
+    })
   if (speech)
     changes.push({
       at: speech.at,
@@ -325,7 +365,12 @@ function Conversation({ v, initial, leave }: { v: View; initial: Exchange; leave
         )}
       </div>
       {c.choice ? (
-        <MealChoice v={v} c={c} disabled={locked || !!retry} send={(text) => void send(text)} />
+        <EncounterChoice
+          v={v}
+          c={c}
+          disabled={locked || !!retry}
+          send={(text) => void send(text)}
+        />
       ) : (
         <div role="status" className="meet-hint">
           {locked
@@ -485,6 +530,11 @@ function Picker({
           Chọn hai người ở cùng một nơi. Khi bạn đợi, cư dân vẫn sinh hoạt theo giờ của khu phố.
           Cuộc trò chuyện được lưu riêng.
         </span>
+        {v.minute !== 720 && v.package.exchange?.day === v.day + 1 && (
+          <button onClick={() => seek(720)} disabled={disabled || busy}>
+            Trước khi đọc tin · 12:00
+          </button>
+        )}
         {v.minute !== 736 && (
           <button onClick={() => seek(736)} disabled={disabled || busy}>
             Đến 12:16

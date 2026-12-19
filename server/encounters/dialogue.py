@@ -371,16 +371,15 @@ def advance(frame, state, step, writer, *, changes=None):
                     "left": sorted(before - after),
                 }
             )
+        if change.branch is not None:
+            state["branch"] = change.branch
+            state.pop("meal", None)
         if change.stop:
             end = change.at - int(change.stop in {"actor_required", "day_end"})
             state["ended"] = change.stop
             result["unspent"] = at + step["seconds"] - end
             if state.pop("pending", None):
                 result["superseded"] = True
-            break
-        if change.meal is not None:
-            end = change.at
-            state["meal"] = change.meal
             break
         # New information permits an updated answer. A source from the old
         # observation must never become the source of the new one.
@@ -393,9 +392,12 @@ def advance(frame, state, step, writer, *, changes=None):
         ):
             state.pop("topic")
             state.pop("last", None)
+        if change.branch and change.branch["question"]:
+            end = change.at
+            break
     if (bid := state.get("pending")) and bid["due"] <= end:
         result = publish(frame, state, writer)
-    if state.get("meal", {}).get("question"):
+    if state.get("branch", {}).get("question"):
         result["unspent"] = at + step["seconds"] - end
     state["elapsed"] = end
     # A pending follow-up was linked at the cue. An intermediate wait cannot

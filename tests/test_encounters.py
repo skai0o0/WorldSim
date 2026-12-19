@@ -19,7 +19,7 @@ from server.inference import StreamError
 from server.life.engine import Day
 from server.life.package import GateDelay, Package
 from server.life.state import ENGINE, digest, initial, replay
-from server.life.templates import alley, studio
+from server.life.templates import MANAGER, alley, studio
 from server.main import create_app
 from server.scene.contracts import SceneCommand
 from server.scene.seed import HUY, MAI, SAU, VY
@@ -665,8 +665,349 @@ async def test_explicit_skip_reallocates_a_real_portion(url):
         ).json() == original and not calls
 
 
-async def test_other_scheduled_actions_still_require_control(url):
+async def shift_log(c, path, person):
+    result = await c.get(path + "/shifts/" + person)
+    assert result.status_code == 200
+    return result.json()
+
+
+@pytest.mark.parametrize(
+    "choice", ["accept_cover", "decline_cover", "no_reply", "unread"]
+)
+async def test_private_request_changes_the_board_only_after_review(url, choice):
+    async with open_conversation(url, 720, actor=HUY, listener=VY) as (
+        c,
+        world,
+        _,
+        path,
+        calls,
+        _,
+        _,
+    ):
+        before = (await c.get(world + "?day=1&minute=741")).json()
+        pending = await play(c, path, 0, "*Đợi 20 phút.* " + ASK + WAIT)
+        assert pending["elapsed"] == 300 and pending["choice"]["kind"] == "inbox"
+        assert pending["choice"]["other"] is None
+        assert (
+            pending["meal_cash"] is None and pending["remainder"][0]["seconds"] == 900
+        )
+        assert alley().exchange.reason not in str(pending)
+        assert not calls and (await c.get(path)).json() == pending
+        (signal,) = await shift_log(c, path, HUY)
+        assert (signal["minute"], signal["source"], signal["channel"]) == (
+            721,
+            "phone",
+            "sound",
+        )
+        assert not {"reason", "target", "sent", "due"} & signal.keys()
+        for invalid in [
+            '"Tôi đọc tin nhắn."',
+            "*Tôi nhắn đồng ý làm thay.*",
+            "*Tôi đọc tin nhắn.* " + ASK,
+        ]:
+            assert (
+                await c.post(path + "/turns", json=turn(1, invalid))
+            ).status_code == 409
+        if choice != "unread":
+            cmd = turn(1, pending["choice"]["commands"]["open"])
+            pending = (await c.post(path + "/turns", json=cmd)).json()
+            assert (await c.post(path + "/turns", json=cmd)).json() == pending
+            assert pending["choice"]["kind"] == "cover_reply"
+            assert pending["choice"]["other"] == MAI
+            msg = (await shift_log(c, path, HUY))[-1]
+            assert (msg["minute"], msg["sent"], msg["source"], msg["reason"]) == (
+                725,
+                720,
+                MAI,
+                alley().exchange.reason,
+            )
+            assert msg["channel"] == "read" and msg["address_term"] and msg["self_term"]
+            assert not await shift_log(c, path, MAI)
+        ready = await select(c, path, pending, choice)
+        assert ready["choice"]["kind"] == "continuation" and ready["elapsed"] == 300
+        assert not calls and not await shift_log(c, path, VY)
+        final = await select(c, path, ready, "resume")
+        assert final["elapsed"] == 1203 and not final["ended"] and not final["choice"]
+        assert len(calls) == 1 and alley().exchange.reason not in str(calls)
+        yes = choice == "accept_cover"
+        assert calls[0]["evidence"]["minute"] == (736 if yes else 540)
+        for person in (VY, MANAGER):
+            rows = await shift_log(c, path, person)
+            assert bool(rows) == yes and alley().exchange.reason not in str(rows)
+        worker = await shift_log(c, path, MAI)
+        assert [(r["kind"], r["minute"]) for r in worker if r["channel"] == "read"] == (
+            [(choice, 731)] if choice in {"accept_cover", "decline_cover"} else []
+        )
+        own = await shift_log(c, path, HUY)
+        assert [r["minute"] for r in own if r["channel"] == "notice"] == (
+            [733] if yes else []
+        )
+        assert [r["minute"] for r in own if r["channel"] == "board"] == (
+            [736] if yes else []
+        )
+        assert (choice == "unread") == (alley().exchange.reason not in str(final))
+        assert not any(r["channel"] == "read" and r["source"] == HUY for r in own)
+        assert (await c.get(world + "?day=1&minute=741")).json() == before
+        assert (await c.get(path)).json() == final
+
+
+async def test_delayed_read_moves_review_and_preserves_lunch_queue(url):
     async with open_conversation(url, 724, actor=HUY, listener=VY) as (
+        c,
+        _,
+        _,
+        path,
+        calls,
+        _,
+        _,
+    ):
+        first = await play(c, path, 0, "*Đợi 15 phút.* " + ASK + WAIT)
+        deferred = await select(c, path, first, "later")
+        assert deferred["elapsed"] == 60
+        again = await select(c, path, deferred, "resume")
+        assert again["elapsed"] == 360 and again["choice"]["kind"] == "inbox"
+        assert not await shift_log(c, path, HUY)
+        opened = await select(c, path, again, "open")
+        accepted = await select(c, path, opened, "accept_cover")
+        early = await select(c, path, accepted, "resume")
+        assert calls[0]["evidence"]["minute"] == 540
+        assert [r["minute"] for r in await shift_log(c, path, HUY)] == [730, 731, 738]
+        assert not await shift_log(c, path, VY)
+        late = await play(c, path, early["revision"], "*Đợi 2 phút.* " + ASK + WAIT)
+        assert calls[1]["evidence"]["minute"] == 741
+        order = await play(c, path, late["revision"], "*Đợi 20 phút.*")
+        assert order["choice"]["kind"] == "order" and order["meal_cash"] == 85000
+        offer = await select(c, path, order, "buy")
+        assert offer["choice"]["kind"] == "offer" and offer["meal_cash"] == 60000
+        kept = await select(c, path, offer, "keep")
+        assert kept["choice"]["other"] == MAI
+        kept = await select(c, path, kept, "keep")
+        end = await select(c, path, kept, "resume")
+        assert end["cards"][HUY]["activity"] == "meal"
+        assert [r["minute"] for r in await shift_log(c, path, HUY)] == [
+            730,
+            731,
+            738,
+            741,
+        ]
+        assert [r["kind"] for r in (await c.get(path + "/meals/" + HUY)).json()] == [
+            "buy",
+            "kept",
+            "kept",
+        ]
+
+
+async def test_existing_shift_excludes_cover_and_preserves_silence(url):
+    p = alley()
+    next(r for r in p.people if r.id == HUY).day_off = 6
+    async with open_conversation(url, 724, p, HUY, VY) as (c, _, _, path, calls, _, _):
+        blind = await play(c, path, 0, "*Đợi 1 phút.*")
+        busy = await select(c, path, blind, "open")
+        assert busy["choice"]["kind"] == "cover_busy"
+        assert set(busy["choice"]["commands"]) == {"decline_cover", "no_reply"}
+        invalid = turn(busy["revision"], "*Tôi nhắn đồng ý làm thay.*")
+        assert (await c.post(path + "/turns", json=invalid)).status_code == 409
+        done = await select(c, path, busy, "no_reply")
+        assert not done["choice"] and not calls
+
+
+@pytest.mark.parametrize("option", ["confirm", "deny"])
+async def test_manager_only_gets_the_proposal(url, option):
+    async with open_conversation(url, 732, actor=MANAGER, listener=HUY) as (
+        c,
+        _,
+        _,
+        path,
+        calls,
+        _,
+        _,
+    ):
+        review = await play(c, path, 0, "*Đợi 5 phút.*")
+        assert review["choice"]["kind"] == "review"
+        assert (review["choice"]["worker"], review["choice"]["other"]) == (MAI, HUY)
+        approved = await select(c, path, review, option)
+        final = await select(c, path, approved, "resume")
+        assert alley().exchange.reason not in str(final) and not calls
+        assert bool(await shift_log(c, path, VY)) == (option == "confirm")
+        assert (await shift_log(c, path, HUY))[0]["kind"] == (
+            "confirmed" if option == "confirm" else "unconfirmed"
+        )
+
+
+@pytest.mark.parametrize("submit", [True, False])
+async def test_sender_chooses_request_and_opens_answer_separately(url, submit):
+    p = alley()
+    next(r for r in p.people if r.id == MAI).start = 600
+    async with open_conversation(url, 719, p, MAI, VY) as (c, _, _, path, calls, _, _):
+        draft = await play(c, path, 0, "*Đợi 20 phút.*")
+        assert draft["choice"]["kind"] == "request"
+        assert draft["choice"]["reason"] == p.exchange.reason
+        assert not await shift_log(c, path, HUY)
+        sent = await select(
+            c, path, draft, "send_request" if submit else "skip_request"
+        )
+        waiting = await select(c, path, sent, "resume")
+        if not submit:
+            assert not waiting["choice"] and not await shift_log(c, path, HUY)
+            return
+        assert waiting["choice"]["kind"] == "inbox" and waiting["elapsed"] == 720
+        assert [n["channel"] for n in await shift_log(c, path, MAI)] == [
+            "sent",
+            "sound",
+        ]
+        ignored = await select(c, path, waiting, "unread")
+        finished = await select(c, path, ignored, "resume")
+        assert not finished["choice"] and not calls
+        assert not await shift_log(c, path, MANAGER) and not await shift_log(
+            c, path, VY
+        )
+
+
+@pytest.mark.parametrize("decision", ["submit", "withhold"])
+async def test_worker_opening_an_acceptance_does_not_submit_it(url, decision):
+    async with open_conversation(url, 726, actor=MAI, listener=VY) as (
+        c,
+        _,
+        _,
+        path,
+        calls,
+        _,
+        _,
+    ):
+        pending = await play(c, path, 0, "*Đợi 15 phút.*")
+        read = await select(c, path, pending, "open")
+        assert read["choice"]["kind"] == "submission" and read["choice"]["other"] == HUY
+        assert read["elapsed"] == 300 and not await shift_log(c, path, MANAGER)
+        assert (await c.get(path)).json() == read
+        action = await select(c, path, read, decision)
+        assert not await shift_log(c, path, MANAGER)
+        done = await select(c, path, action, "resume")
+        assert not done["choice"] and not calls
+        assert [r["minute"] for r in await shift_log(c, path, MANAGER)] == (
+            [733, 736] if decision == "submit" else []
+        )
+        assert bool(await shift_log(c, path, VY)) == (decision == "submit")
+
+
+async def test_hidden_request_reason_is_irrelevant_to_the_listener_and_manager(url):
+    results = []
+    for reason in ["Có hẹn phỏng vấn", "Đưa em đi thi"]:
+        p = alley()
+        p.exchange.reason = reason
+        async with open_conversation(url, 720, p, HUY, VY) as (
+            c,
+            _,
+            _,
+            path,
+            calls,
+            _,
+            _,
+        ):
+            pending = await play(c, path, 0, "*Đợi 20 phút.* " + ASK + WAIT)
+            assert reason not in str(pending)
+            before = await shift_log(c, path, HUY)
+            read = await select(c, path, pending, "open")
+            assert reason in str(read)
+            sent = await select(c, path, read, "accept_cover")
+            await select(c, path, sent, "resume")
+            assert len(calls) == 1
+            results.append(
+                (
+                    pending["choice"],
+                    before,
+                    calls,
+                    await shift_log(c, path, VY),
+                    await shift_log(c, path, MANAGER),
+                )
+            )
+    assert results[0] == results[1]
+
+
+async def test_earlier_departure_cuts_off_private_notification_and_question(url):
+    p = alley()
+    next(r for r in p.people if r.id == VY).finish = 720
+    async with open_conversation(url, 719, p, HUY, VY) as (c, _, _, path, calls, _, _):
+        stop = await play(c, path, 0, "*Đợi 20 phút.* " + ASK + WAIT)
+        assert stop["ended"] == "listener_left" and stop["elapsed"] == 60
+        assert not stop["choice"] and not calls
+        assert not await shift_log(c, path, HUY) and p.exchange.reason not in str(stop)
+
+
+async def test_preexisting_autonomous_intent_cannot_send_for_the_participant(url):
+    async with open_conversation(url, 725, actor=HUY, listener=VY) as (
+        c,
+        _,
+        _,
+        path,
+        calls,
+        _,
+        _,
+    ):
+        pending = await play(c, path, 0, "*Đợi 15 phút.*")
+        assert pending["elapsed"] == 60 and pending["choice"]["kind"] == "cover_reply"
+        assert pending["choice"]["reason"] == alley().exchange.reason
+        assert not await shift_log(c, path, MAI)
+        skipped = await select(c, path, pending, "no_reply")
+        result = await select(c, path, skipped, "resume")
+        assert not result["choice"] and not calls
+        assert not await shift_log(c, path, MAI) and not await shift_log(c, path, VY)
+
+
+async def test_phone_and_order_at_the_same_minute_keep_the_original_tail(url):
+    async with open_conversation(url, 724, actor=HUY, listener=VY) as (
+        c,
+        _,
+        _,
+        path,
+        calls,
+        _,
+        _,
+    ):
+        pending = await play(c, path, 0, '*Đợi 37 phút.* "Chờ chút nha."')
+        for minute in range(725, 760, 5):
+            assert pending["choice"]["kind"] == "inbox"
+            assert pending["elapsed"] == (minute - 724) * 60
+            waiting = await select(c, path, pending, "later")
+            pending = await select(c, path, waiting, "resume")
+        assert pending["choice"]["kind"] == "inbox" and pending["elapsed"] == 2160
+        read = await select(c, path, pending, "open")
+        assert read["choice"]["kind"] == "cover_reply"
+        order = await select(c, path, read, "no_reply")
+        assert order["choice"]["kind"] == "order" and order["elapsed"] == 2160
+        assert order["remainder"] == [
+            {"kind": "wait", "seconds": 60},
+            {"kind": "say", "body": "Chờ chút nha."},
+        ]
+        assert not calls and not await shift_log(c, path, MAI)
+        assert not (await c.get(path + "/observations/" + VY)).json()
+
+
+async def test_legacy_lunch_branch_recovers_an_unanswered_invitation(url):
+    async with open_conversation(url, 759) as (c, _, origin, path, calls, _, _):
+        order = await play(c, path, 0, "*Đợi 2 phút.*")
+        offer = await select(c, path, order, "buy")
+        assert offer["choice"]["kind"] == "receive"
+        engine = create_engine(url)
+        with engine.begin() as conn:
+            conn.execute(
+                text("""
+                UPDATE encounters SET state = (state - 'branch') ||
+                  jsonb_build_object('meal', (state->'branch') - 'minute')
+                WHERE id=:id
+            """),
+                {"id": origin["id"]},
+            )
+        engine.dispose()
+        restored = (await c.get(path)).json()
+        assert restored == offer
+        answered = await select(c, path, restored, "accept")
+        final = await select(c, path, answered, "resume")
+        assert final["meal_cash"] == 85000 and final["elapsed"] == 120
+        assert final["cards"][VY]["activity"] == "meal" and not calls
+
+
+async def test_other_scheduled_actions_still_require_control(url):
+    async with open_conversation(url, 899, actor=HUY, listener=VY) as (
         c,
         _,
         _,

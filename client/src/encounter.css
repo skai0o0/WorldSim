@@ -155,6 +155,7 @@
   flex: 1 1 auto;
 }
 .meal-receipts {
+  margin-top: 8px;
   padding: 12px;
   border-radius: 8px;
   background: #f3f5ec;
@@ -169,6 +170,15 @@
   text-align: center;
   color: #556658;
   font-size: 13px;
+}
+.meet-feed .meet-notice {
+  background: #f3f5ec;
+  border-left: 3px solid #99b08a;
+  text-align: left;
+  padding: 8px 12px;
+  margin: 8px auto;
+  max-width: 34rem;
+  color: #354b38;
 }
 .meet-feed > div {
   width: fit-content;

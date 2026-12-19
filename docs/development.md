@@ -6,7 +6,7 @@ WorldSim includes [model chat](http://127.0.0.1:8781/), an independent [counter 
 
 Migration `0006_encounters` adds two tables for [participant conversations at a saved minute](neighborhood.md#speak-at-a-saved-minute). The original frame stays immutable. The current room, clock and stop state live in the branch state. New speech steps carry their own audiences. Old rows without that field use the original room. A restart marks any in-progress command interrupted. Future reads of the same ID return the saved prefix. The preview and its replay never call a model.
 
-The [lunch branch](neighborhood.md#choose-at-lunch) uses the same JSONB state and turn records. Run `./.venv/Scripts/python.exe -m pytest -q tests/test_encounters.py tests/test_life.py` to compare autonomous days and participant choices. The browser exercise uses only fictional orders and the local model for subsequent speech.
+The [shift](neighborhood.md#decide-about-a-shift) and [lunch](neighborhood.md#choose-at-lunch) decisions share one branch in the existing JSONB state. The server accepts earlier lunch-only saves. It replays the original prefix, committed answers and bounded events before applying the next decision. The per-resident shift inspector reads only the saved branch receipts. Run `./.venv/Scripts/python.exe -m pytest -q tests/test_encounters.py tests/test_life.py` to check the queue, including two different private reasons with identical bystander packets, a deferred request followed by lunch, and a departure before delivery. The browser exercise uses fictional decisions and the local model for subsequent speech.
 
 ## Start on this workstation
 

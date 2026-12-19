@@ -58,11 +58,42 @@ class MealObservation(BaseModel):
     amount: int | None
 
 
+class ShiftObservation(BaseModel):
+    kind: str
+    source: str
+    channel: str
+    minute: int
+    number: int
+    target: str | None = None
+    due: int | None = None
+    sent: int | None = None
+    reason: str | None = None
+    worker: str | None = None
+    cover: str | None = None
+    value: str | None = None
+    self_term: str | None = None
+    address_term: str | None = None
+
+
 class Choice(BaseModel):
-    kind: Literal["order", "offer", "receive", "continuation"]
+    kind: Literal[
+        "order",
+        "offer",
+        "receive",
+        "continuation",
+        "inbox",
+        "cover_reply",
+        "cover_busy",
+        "request",
+        "submission",
+        "review",
+    ]
     other: str | None
     commands: dict[str, str]
     price: int | None
+    due: int | None = None
+    worker: str | None = None
+    reason: str | None = None
 
 
 class EncounterStep(BaseModel):
@@ -80,6 +111,7 @@ class EncounterStep(BaseModel):
     unspent: int = Field(default=0, ge=0)
     option: str | None = None
     outcomes: list[MealObservation] = Field(default_factory=list)
+    notices: list[ShiftObservation] = Field(default_factory=list)
     cash_change: int | None = None
 
 

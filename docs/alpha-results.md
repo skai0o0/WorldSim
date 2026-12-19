@@ -4,6 +4,21 @@
 
 **Scope.** This is the local M4 and M5 engineering trial. The week, month, creator editor, private counter and replay paths ran on this workstation. Reader scores, an independent creator session and a comparative routing cost remain open. These results do not establish readiness for public release.
 
+## Private shift decisions on a participant branch
+
+The [Chrome exercise](../client/tests/encounters.mjs) used a fresh local session, the day-one alley and schema `0006_encounters`. Huy queued a 20-minute wait, a question to Vy and another three seconds. The phone sounded at 12:01. The first prompt at 12:05 disclosed neither sender nor reason. After a five-minute deferral and a reload, Huy opened the message at 12:10. Accepting and continuing led to a 12:11 send, a 12:16 read by Mai, a 12:18 confirmation and a 12:21 board observation by Vy.
+
+| Reply time | Evidence available to Vy | Local Gemma selection | Call time |
+|---|---|---|---|
+| 12:20:02 | Board checked at 09:00 | “Theo lịch thì ngày mai tới lượt Mai.” | 770 ms |
+| 12:21:05 | Board checked at 12:21 | “Theo lịch thì ngày mai tới lượt anh.” | 707 ms |
+
+The self-hosted endpoint reported `gemma-4-26b-a4b-hauhaucs-balanced`. Both calls selected a validated line from a small set. Neither packet contained the reason or message choices. The scheduling and phone decisions used zero model calls. These two measurements do not estimate a latency percentile. The endpoint supplied no price.
+
+On two additional branches the participant played Mai and then chị Lan. Mai opened Huy's acceptance and withheld the proposal after a reload. In the second branch chị Lan declined a submitted proposal. Vy received no update in either case. The [database suite](../tests/test_encounters.py) also varied the private reason while holding the decisions fixed. The two notification records, manager records, Vy's receipts and Vy's wording packets matched across the runs. The tests distinguish an unread request, no reply, a negative reply, an incompatible shift and a prior autonomous reply still waiting to be sent.
+
+The branch supports a single creator-defined exchange inside one day. It cannot establish whether the substitute actually turns up tomorrow. The independent [week exercise](neighborhood.md) covers attendance on the autonomous schedule.
+
 ## Lunch decisions on a participant branch
 
 The [Chrome run](../client/tests/encounters.mjs) used the day-one alley, a fresh local identity, the self-hosted Gemma route and schema `0006_encounters`. At 12:39 Vy queued a two-minute wait followed by a question and another three-second wait. The order prompt arrived at 12:40. Stock ran out before Vy's turn. Her balance remained 85,000 đồng. Huy offered food. Reload preserved this unanswered offer and the remaining three steps.

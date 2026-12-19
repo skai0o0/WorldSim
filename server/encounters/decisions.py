@@ -1,4 +1,4 @@
-"""Participant decisions within the same scarce lunch service as an autonomous day."""
+"""Replay a participant's explicit decisions on the same queue as the other residents."""
 
 from fastapi import HTTPException
 
@@ -7,15 +7,18 @@ from ..life.package import Package
 from ..life.state import digest
 from ..scene.planner import normalize, tokens
 from .dialogue import parse, room_frame
+from .shifts import SHIFT_ACTIONS, SHIFT_OPTIONS, ShiftDecisions
 
 LUNCH = 760
 MEAL_EVENTS = {"buy", "no_meal", "offer", "shared", "decline", "withhold"}
 OPTIONS = {
+    **SHIFT_OPTIONS,
     "order": ("buy", "skip"),
     "offer": ("share", "keep"),
     "receive": ("accept", "decline"),
 }
 ACTIONS = {
+    **SHIFT_ACTIONS,
     "buy": "Tôi mua một phần cơm.",
     "skip": "Tôi không mua cơm.",
     "share": "Tôi mời chia cơm.",
@@ -27,8 +30,13 @@ ACTIONS = {
 }
 
 
+def ledger(state):
+    # Branches created before phone decisions stored only the lunch prefix.
+    return state.get("branch", state.get("meal", {}))
+
+
 def choices(state):
-    question = state.get("meal", {}).get("question")
+    question = ledger(state).get("question")
     if question:
         return OPTIONS[question["kind"]]
     if state.get("remainder"):
@@ -50,66 +58,68 @@ def bind_plan(state, text):
     raise HTTPException(409, "choice_required")
 
 
-def first_order(world, state, actor, index):
-    return {
-        "question": {"kind": "order", "other": None},
-        "price": world["package"]["meal_price"],
-        "cash": state["people"][actor]["cash"],
-        "index": index,
-        "answers": [],
-        "events": [],
-    }
-
-
 class Pending(Exception):
     def __init__(self, question):
         self.question = question
 
 
-class MealDay(Day):
-    """Use the normal engine for everyone except the one explicitly selected diner."""
+class BranchDay(ShiftDecisions, Day):
+    """Take control only after the end of the selected minute."""
 
-    def __init__(self, world, previous, actor, answers):
+    def __init__(self, world, previous, origin, answers):
         super().__init__(
             Package.model_validate(world["package"]), previous, world["engine"]
         )
-        self.actor = actor
+        self.actor = origin.actor
+        self.start_minute = origin.minute
+        self.authorized = set()
+        self.reply = None
+        self.order = None
         self.answers = answers
         self.cursor = 0
         self.question = None
 
-    def ask(self, kind, other=None):
-        question = {"kind": kind, "other": other}
+    def controls(self, actor):
+        return actor == self.actor and self.minute > self.start_minute
+
+    def ask(self, kind, other=None, **details):
+        question = {"kind": kind, "other": other, **details}
         if self.cursor == len(self.answers):
             raise Pending(question)
         answer = self.answers[self.cursor]
         if answer["question"] != question or answer["option"] not in OPTIONS[kind]:
-            raise HTTPException(409, "meal_changed")
+            raise HTTPException(409, "decision_changed")
         self.cursor += 1
         return answer["option"]
 
+    def collect_orders(self, diners):
+        if self.controls(self.actor) and any(
+            self.actor in group for group in diners.values()
+        ):
+            self.order = self.ask("order")
+
     def buy(self, actor, place):
-        if actor == self.actor and self.ask("order") == "skip":
+        if self.controls(actor) and self.order == "skip":
             self.miss_meal(actor, place, "skipped")
             return
         super().buy(actor, place)
 
     def willing_to_share(self, helper, actor):
-        if helper == self.actor:
+        if self.controls(helper):
             return self.ask("offer", actor) == "share"
         return super().willing_to_share(helper, actor)
 
     def willing_to_accept(self, actor, helper):
-        if actor == self.actor:
+        if self.controls(actor):
             return self.ask("receive", helper) == "accept"
         return super().willing_to_accept(actor, helper)
 
     def record(self, kind, actor=None, **kwargs):
-        if actor == self.actor and kind == "decline":
+        if self.controls(actor) and kind == "decline":
             kwargs["seen"][actor] = self.observe(
                 actor, "decline", actor, target=kwargs["target"]
             )
-        if actor == self.actor and kind in {
+        if self.controls(actor) and kind in {
             "buy",
             "offer",
             "withhold",
@@ -121,20 +131,37 @@ class MealDay(Day):
         super().record(kind, actor, **kwargs)
 
 
-def branch_day(world, previous, events, actor, meal, until):
+def branch_day(world, previous, events, origin, saved, until):
     """Verify the original prefix and every previously committed branch event."""
-    day = MealDay(world, previous, actor, meal["answers"])
+    answers = saved.get("answers", [])
+    day = BranchDay(world, previous, origin, answers)
     try:
         day.run(until=until)
     except Pending as pending:
         day.question = pending.question
-    index = meal["index"]
-    prefix = events[:index] + meal["events"]
-    if day.cursor != len(meal["answers"]) or digest(
-        day.events[: len(prefix)]
-    ) != digest(prefix):
-        raise HTTPException(409, "meal_changed")
+    index = saved.get("index", sum(e["minute"] <= origin.minute for e in events))
+    prefix = events[:index] + saved.get("events", [])
+    if day.cursor != len(answers) or digest(day.events[: len(prefix)]) != digest(
+        prefix
+    ):
+        raise HTTPException(409, "decision_changed")
     return day
+
+
+def snapshot(day, saved, index):
+    result = {
+        **saved,
+        "index": index,
+        "answers": day.answers,
+        "events": day.events[index:],
+        "question": day.question,
+        "minute": day.minute,
+    }
+    if day.order or (day.question and day.question["kind"] == "order"):
+        result.update(
+            price=day.package.meal_price, cash=day.residents[day.actor]["cash"]
+        )
+    return result
 
 
 def decide(world, previous, events, origin, state, option):
@@ -144,19 +171,17 @@ def decide(world, previous, events, origin, state, option):
     if option == "discard":
         state.pop("remainder")
         return event
-    meal = state["meal"]
+    saved = ledger(state)
     actor = origin.actor
-    answer = {"question": meal["question"], "option": option}
-    meal["answers"].append(answer)
-    day = branch_day(world, previous, events, actor, meal, LUNCH)
-    start = meal["index"] + len(meal["events"])
+    answer = {"question": saved["question"], "option": option}
+    saved["answers"].append(answer)
+    day = branch_day(world, previous, events, origin, saved, saved.get("minute", LUNCH))
+    start = saved["index"] + len(saved["events"])
     event["outcomes"] = observations(day.events[start:], actor)
-    event["cash_change"] = day.residents[actor]["cash"] - meal["cash"]
-    meal.update(
-        question=day.question,
-        cash=day.residents[actor]["cash"],
-        events=day.events[meal["index"] :],
-    )
+    if "cash" in saved:
+        event["cash_change"] = day.residents[actor]["cash"] - saved["cash"]
+    state["branch"] = snapshot(day, saved, saved["index"])
+    state.pop("meal", None)
     frame = room_frame(world, day.state, origin)
     if frame["body"] != state["current"]["body"]:
         state.pop("last", None)

@@ -100,6 +100,8 @@ class Social:
         if r["activity"] in ("walk", "sleep", "appointment"):
             self.schedule(self.minute + 5, 2, actor, self.read, sender, intent)
             return
+        if not self.open_message(actor, sender, intent):
+            return
         source = next(
             e["seen"][sender]
             for e in reversed(self.events)
@@ -122,33 +124,53 @@ class Social:
             seen={actor: receipt},
         )
         if intent == "cover_request":
-            p = self.people[actor]
-            free = (self.weekday + 1) % 7 == p.day_off
-            available = (
-                free and r["energy"] >= 45 and r["ties"][sender]["friction"] < 20
-            )
-            choice = "accept_cover" if available else "decline_cover"
-            self.record(
-                choice,
-                actor,
-                target=sender,
-                basis="free" if available else "conflict",
-                options=["accept_cover", "decline_cover"],
-            )
-            self.schedule(self.minute + 1, 2, actor, self.send, sender, choice)
-        elif intent == "accept_cover":
+            self.decide_cover(actor, sender)
+        elif intent == "accept_cover" and self.submit_cover(actor, sender):
             self.schedule(self.minute + 2, 3, self.exchange.manager, self.review)
+
+    def open_message(self, actor, sender, intent):
+        return True
+
+    def free_for_cover(self, actor):
+        return (self.weekday + 1) % 7 == self.people[actor].day_off
+
+    def decide_cover(self, actor, sender):
+        r = self.residents[actor]
+        available = (
+            self.free_for_cover(actor)
+            and r["energy"] >= 45
+            and r["ties"][sender]["friction"] < 20
+        )
+        choice = "accept_cover" if available else "decline_cover"
+        self.queue_reply(actor, sender, choice, "free" if available else "conflict")
+
+    def queue_reply(self, actor, sender, choice, basis):
+        self.record(
+            choice,
+            actor,
+            target=sender,
+            basis=basis,
+            options=["accept_cover", "decline_cover"],
+        )
+        self.schedule(self.minute + 1, 2, actor, self.send, sender, choice)
+
+    def confirm_cover(self, manager):
+        return True
+
+    def submit_cover(self, worker, cover):
+        return True
 
     def review(self, manager):
         x = self.exchange
         # The submission transmits names and the proposed shift, never the private reason.
-        approved = (
+        eligible = (
             self.on_duty(manager)
             and self.people[manager].manager
             and self.people[x.cover].day_off == (self.weekday + 1) % 7
             and self.state["exchange"] == "offered"
             and self.state["slot"] is None
         )
+        approved = eligible and self.confirm_cover(manager)
         result = "confirmed" if approved else "unconfirmed"
         seen = {}
         for i in (x.worker, x.cover):
@@ -167,9 +189,13 @@ class Social:
             )
         self.record(
             result,
-            manager if approved else None,
+            manager if eligible else None,
             target=x.cover,
-            basis="eligible" if approved else "unavailable",
+            basis="eligible"
+            if approved
+            else "participant"
+            if eligible
+            else "unavailable",
             seen=seen,
             world={"exchange": result},
             changes={

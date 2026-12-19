@@ -17,17 +17,20 @@ from .contracts import (
     Encounter,
     EncounterRef,
     MealObservation,
+    ShiftObservation,
     Spoken,
     StartEncounter,
 )
-from .dialogue import advance, make_frame
-from .meals import (
+from .decisions import (
     ACTIONS,
     bind_plan,
     choices,
     decide,
+    ledger,
 )
-from .meals import observations as meal_observations
+from .decisions import observations as meal_observations
+from .dialogue import advance, make_frame
+from .shifts import observations as shift_observations
 from .timeline import changes_during_wait, checked_source
 
 
@@ -75,8 +78,8 @@ def view(conn, user, eid):
         for step in turn["steps"]:
             if "speech" in step:
                 step.setdefault("audience", row["frame"]["audience"])
-    meal = row["state"].get("meal", {})
-    question = meal.get("question") or {}
+    saved = ledger(row["state"])
+    question = saved.get("question") or {}
     options = choices(row["state"])
     return Encounter(
         **summary(row),
@@ -98,12 +101,15 @@ def view(conn, user, eid):
             kind=question.get("kind", "continuation"),
             other=question.get("other"),
             commands={key: f"*{ACTIONS[key]}*" for key in options},
-            price=meal.get("price"),
+            price=saved.get("price") if question.get("kind") == "order" else None,
+            due=question.get("due"),
+            worker=question.get("worker"),
+            reason=question.get("reason"),
         )
         if options
         else None,
         remainder=row["state"].get("remainder", []),
-        meal_cash=meal.get("cash"),
+        meal_cash=saved.get("cash"),
         turns=turns,
     )
 
@@ -204,10 +210,13 @@ def apply_step(engine, user, eid, tid, writer):
         event = decide(world, previous, events, origin, state, step["option"])
     else:
         event = advance(frame, state, step, writer, changes=changes)
+    previous_count = len(ledger(row["state"]).get("events", []))
+    added = ledger(state).get("events", [])[previous_count:]
+    event["notices"] = list(shift_observations(added, row["origin"]["actor"]))
     blocked = event["status"] == "blocked"
     stopped = state.get("ended")
     if step["kind"] != "decision" and not blocked:
-        if state.get("meal", {}).get("question"):
+        if ledger(state).get("question"):
             stopped = "choice_required"
         if stopped == "choice_required" or "remainder" in state:
             tail = turn["plan"][cursor + 1 :]
@@ -313,8 +322,17 @@ def encounter_router(engine, owner, settings, generator):
     ) -> list[MealObservation]:
         with engine.begin() as conn:
             row = branch(conn, owner(request), eid)
-            events = row["state"].get("meal", {}).get("events", [])
+            events = ledger(row["state"]).get("events", [])
             return meal_observations(events, person)
+
+    @router.get("/encounters/{eid}/shifts/{person}", response_model_exclude_none=True)
+    def shift_receipts(
+        eid: UUID, person: str, request: Request
+    ) -> list[ShiftObservation]:
+        with engine.begin() as conn:
+            row = branch(conn, owner(request), eid)
+            events = ledger(row["state"]).get("events", [])
+            return list(shift_observations(events, person))
 
     @router.post("/encounters/{eid}/turns")
     def play(eid: UUID, command: SceneCommand, request: Request) -> Encounter:

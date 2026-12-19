@@ -245,6 +245,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/encounters/{eid}/shifts/{person}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Shift Receipts */
+        get: operations["shift_receipts_api_encounters__eid__shifts__person__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/encounters/{eid}/turns": {
         parameters: {
             query?: never;
@@ -539,7 +556,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "order" | "offer" | "receive" | "continuation";
+            kind: "order" | "offer" | "receive" | "continuation" | "inbox" | "cover_reply" | "cover_busy" | "request" | "submission" | "review";
             /** Other */
             other: string | null;
             /** Commands */
@@ -548,6 +565,12 @@ export interface components {
             };
             /** Price */
             price: number | null;
+            /** Due */
+            due?: number | null;
+            /** Worker */
+            worker?: string | null;
+            /** Reason */
+            reason?: string | null;
         };
         /** Command */
         Command: {
@@ -720,6 +743,8 @@ export interface components {
             option?: string | null;
             /** Outcomes */
             outcomes?: components["schemas"]["MealObservation"][];
+            /** Notices */
+            notices?: components["schemas"]["ShiftObservation"][];
             /** Cash Change */
             cash_change?: number | null;
         };
@@ -1299,6 +1324,37 @@ export interface components {
             expected_revision: number;
             /** Text */
             text: string;
+        };
+        /** ShiftObservation */
+        ShiftObservation: {
+            /** Kind */
+            kind: string;
+            /** Source */
+            source: string;
+            /** Channel */
+            channel: string;
+            /** Minute */
+            minute: number;
+            /** Number */
+            number: number;
+            /** Target */
+            target?: string | null;
+            /** Due */
+            due?: number | null;
+            /** Sent */
+            sent?: number | null;
+            /** Reason */
+            reason?: string | null;
+            /** Worker */
+            worker?: string | null;
+            /** Cover */
+            cover?: string | null;
+            /** Value */
+            value?: string | null;
+            /** Self Term */
+            self_term?: string | null;
+            /** Address Term */
+            address_term?: string | null;
         };
         /** Snapshot */
         Snapshot: {
@@ -2078,6 +2134,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MealObservation"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    shift_receipts_api_encounters__eid__shifts__person__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                eid: string;
+                person: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShiftObservation"][];
                 };
             };
             /** @description Validation Error */
