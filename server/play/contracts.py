@@ -146,6 +146,8 @@ class PlaySave(BaseModel):
 
 class PlayEvent(BaseModel):
     at: int
+    second: int | None = Field(default=None, ge=0, le=59)
+    addressees: list[Key] | None = None
     kind: str
     source: str
     target: str | None = None

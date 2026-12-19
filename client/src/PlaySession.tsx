@@ -230,6 +230,33 @@ const addressReasons: Record<string, string> = {
   recent: 'Tiếp lời người vừa nói',
   gaze: 'Hướng nhìn',
   floor: 'Nói chung với mọi người',
+  group: 'Hỏi cả nhóm',
+  named_group: 'Gọi đích danh nhiều người',
+  group_followup: 'Hỏi tiếp cùng nhóm',
+}
+
+const bidOutcomes: Record<string, string> = {
+  silence: 'Im lặng',
+  failure: 'Lỗi dịch vụ',
+  answered: 'Đã có người đáp',
+  expired: 'Hết lượt',
+  keeping_distance: 'Giữ khoảng cách',
+  occupied: 'Đang bận',
+  interrupted: 'Đã dừng',
+  changed: 'Người nghe đã thay đổi',
+  action: 'Rót nước',
+  reply: 'Lên tiếng',
+}
+
+type RoomAddress = {
+  target?: string
+  basis: string
+  repeat?: boolean
+  heard_at?: number
+  members?: string[]
+  mode?: string
+  edge?: string
+  prior_at?: number
 }
 
 const decisionIssues: Record<string, string> = {
@@ -239,8 +266,7 @@ const decisionIssues: Record<string, string> = {
 }
 
 function RoomTrace({ v, step }: { v: View; step: View['trace'][number] }) {
-  const a = step.addressing as
-    { target?: string; basis: string; repeat?: boolean; heard_at?: number } | undefined
+  const a = step.addressing as RoomAddress | undefined
   if (!a) return null
   return (
     <div className="play-episode">
@@ -248,6 +274,26 @@ function RoomTrace({ v, step }: { v: View; step: View['trace'][number] }) {
         {addressReasons[a.basis]}
         {a.target && ' · ' + who(v, a.target)}
       </b>
+      {a.members && (
+        <>
+          <p>
+            {a.mode === 'one'
+              ? 'Chỉ cần một câu trả lời'
+              : 'Mỗi người tự quyết định có trả lời hay không'}
+          </p>
+          {a.prior_at != null && <p>Tiếp câu hỏi lúc {stamp(a.prior_at)}</p>}
+          {Array.isArray(step.bids) &&
+            step.bids.map((bid) => (
+              <div className="play-bid" key={bid.id}>
+                <time>{bid.second == null ? '—' : '+' + bid.second + ' giây'}</time>
+                <span>
+                  <b>{who(v, bid.id)}</b> · {bidOutcomes[bid.basis]}
+                  {bid.heard > 0 && <small>Đã nghe {bid.heard} lời đáp trước đó</small>}
+                </span>
+              </div>
+            ))}
+        </>
+      )}
       {a.repeat && (
         <p>
           {a.heard_at != null
@@ -265,8 +311,8 @@ function who(v: View, id: unknown) {
 function where(v: View, id: unknown) {
   return v.package.places.find((r) => r.id === id)?.name ?? 'Trên đường'
 }
-function stamp(n: number) {
-  return at(n % 1440)
+function stamp(n: number, second?: number | null) {
+  return at(n % 1440) + (second == null ? '' : ':' + String(second).padStart(2, '0'))
 }
 function Log({ v, events, actor }: { v: View; events: Event[]; actor: string }) {
   return (
@@ -287,13 +333,18 @@ function Log({ v, events, actor }: { v: View; events: Event[]; actor: string }) 
               >
                 <small>
                   {name}
-                  {e.target ? ' → ' + who(v, e.target) : ''} · {kind} · {stamp(e.at)}
+                  {e.addressees?.length
+                    ? ' → ' + e.addressees.map((id) => who(v, id)).join(', ')
+                    : e.target
+                      ? ' → ' + who(v, e.target)
+                      : ''}{' '}
+                  · {kind} · {stamp(e.at, e.second)}
                 </small>
                 <p>{e.text}</p>
               </div>
             ) : (
               <p className="play-event">
-                {e.kind !== 'time' && <time>{stamp(e.at)} </time>}
+                {e.kind !== 'time' && <time>{stamp(e.at, e.second)} </time>}
                 {[
                   'time',
                   'enter',
@@ -388,7 +439,7 @@ function Inspector({
               <SpaceTrace v={v} step={t} />
               <RoomTrace v={v} step={t} />
               <LoanTrace v={v} step={t} />
-              {t.speaker ? (
+              {t.speaker && !(t.addressing as RoomAddress | undefined)?.members ? (
                 <p>
                   {who(v, t.speaker)} ·{' '}
                   {t.decision === 'silence'
@@ -487,6 +538,7 @@ function Inspector({
                 t.calls.map((c, j) => (
                   <p key={j}>
                     <b>
+                      {c.resident && who(v, c.resident) + ' · '}
                       {c.stage === 'decision'
                         ? 'Quyết định · ' + c.questions + ' câu'
                         : c.stage === 'interpreter'
@@ -688,6 +740,12 @@ export default function PlaySession({ id, example }: { id: string; example?: str
     (t) => t.friendship === 'offered' && nearby.some((p) => p.id === t.target),
   )
   const revision = v.revision
+  const lastAddress = v.trace.at(-1)?.addressing as RoomAddress | undefined
+  function draftQuestion(words: string) {
+    setOpen(false)
+    setText('"' + words + '"')
+    focus()
+  }
   function draftLoan(person: string, words: string, message = false) {
     setTarget(person)
     setChannel(!message && nearby.some((p) => p.id === person) ? 'whisper' : 'message')
@@ -1203,6 +1261,36 @@ export default function PlaySession({ id, example }: { id: string; example?: str
               )}
               {open && !line && channel !== 'call' && (
                 <div className="play-actions">
+                  {channel === 'room' && !recipient && nearby.length >= 2 && (
+                    <div>
+                      {lastAddress?.members &&
+                        lastAddress.edge === 'finish' &&
+                        v.trace.at(-1)?.decision === 'reply' && (
+                          <button
+                            disabled={locked || !!text}
+                            onClick={() => draftQuestion('Còn giờ vô ca thì sao?')}
+                          >
+                            Hỏi tiếp giờ vô ca
+                          </button>
+                        )}
+                      <button
+                        disabled={locked || !!text}
+                        onClick={() =>
+                          draftQuestion('Mọi người ơi, bữa nay mỗi người mấy giờ tan ca?')
+                        }
+                      >
+                        Soạn câu hỏi cả nhóm
+                      </button>
+                      <button
+                        disabled={locked || !!text}
+                        onClick={() =>
+                          draftQuestion('Mọi người ơi, dạo này mỗi người đang tính làm gì vậy?')
+                        }
+                      >
+                        Hỏi về dự định
+                      </button>
+                    </div>
+                  )}
                   {link && (
                     <LoanDraft
                       key={recipient}

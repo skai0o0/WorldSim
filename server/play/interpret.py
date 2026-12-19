@@ -120,6 +120,7 @@ def resolve(steps, parts, labels):
             and resolved[-1]["kind"] == "face"
             and step["kind"] == "room"
             and not step.get("target")
+            and not step.get("vocative")
         ):
             step = {**step, "target": resolved[-1]["target"]}
         resolved.extend(updates.get(i, [step]))

@@ -238,6 +238,7 @@ def refill(world, choice, trace):
         speaker,
         "rót đầy một ly nước rồi đặt lại trên bàn.",
         audience=witnesses,
+        second=choice.get("second"),
     )
     trace["surface"] = {
         "site": place,

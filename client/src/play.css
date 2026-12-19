@@ -89,6 +89,21 @@
 .play-episode button {
   text-decoration: underline;
 }
+.play-bid {
+  display: grid;
+  grid-template-columns: 4.6em 1fr;
+  gap: 8px;
+  border-top: 1px solid #cbdccb;
+  padding: 7px 0;
+}
+.play-bid time {
+  font-variant-numeric: tabular-nums;
+}
+.play-bid small {
+  display: block;
+  color: var(--fade);
+  font-size: 12px;
+}
 .play-shell :is(.play-home, .play-live, .play-columns) :is(input, select, textarea) {
   font: inherit;
   min-width: 0;

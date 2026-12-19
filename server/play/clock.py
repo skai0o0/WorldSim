@@ -196,7 +196,18 @@ class World(Day):
             and space.zone(self, i) == area
         )
 
-    def emit(self, kind, source, text, target=None, *, audience=None, place=None):
+    def emit(
+        self,
+        kind,
+        source,
+        text,
+        target=None,
+        *,
+        audience=None,
+        place=None,
+        second=None,
+        addressees=None,
+    ):
         remote = kind in (
             "message",
             "sent",
@@ -222,6 +233,8 @@ class World(Day):
             audience = self.present(place, source)
         event = PlayEvent(
             at=self.state["at"],
+            second=second,
+            addressees=addressees,
             kind=kind,
             source=source,
             target=target,

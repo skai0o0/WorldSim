@@ -1,7 +1,16 @@
 """Effects, evidence and eligible speakers for one ordered step."""
 
 from ..scene.planner import normalize
-from . import conversation, courtship, loans, money, phone, relationships, space
+from . import (
+    conversation,
+    courtship,
+    discussion,
+    loans,
+    money,
+    phone,
+    relationships,
+    space,
+)
 from .clock import World
 from .development import experience, traits
 
@@ -331,8 +340,11 @@ def apply(world: World, step, trace):
             trace["delivery"] = "delivered"
             world.check_mail()
     elif kind in ("room", "whisper"):
+        members = None
         if kind == "room":
             address = conversation.resolve(world, step)
+            if address["basis"] == "out_of_range":
+                raise Halt("out_of_range")
             if address["basis"] == "day_or_person":
                 raise Halt("day_or_person")
             if address.get("choices"):
@@ -340,6 +352,7 @@ def apply(world: World, step, trace):
             if address["basis"] == "conflict":
                 raise Halt("recipient")
             target = address["target"]
+            members = address.get("members")
             trace["addressing"] = address
         if target or kind == "whisper":
             nearby(world, target)
@@ -348,7 +361,15 @@ def apply(world: World, step, trace):
         ):
             raise Halt("recipient")
         audience = present if kind == "room" else [actor, target]
-        world.emit(kind, actor, raw, target, audience=audience)
+        world.emit(
+            kind,
+            actor,
+            raw,
+            target,
+            audience=audience,
+            addressees=members,
+            second=0 if members is not None else None,
+        )
         if (
             hand
             and hand["target"] in audience
@@ -357,6 +378,8 @@ def apply(world: World, step, trace):
         ):
             courtship.cancel_contact(world, hand["target"], actor)
             trace["decision"] = "stopped_contact"
+        elif members is not None:
+            response = discussion.schedule(world, address, raw, audience, trace)
         else:
             response = bid(world, target, kind, raw, trace)
             if response and kind == "room" and address.get("repeat"):

@@ -4,6 +4,23 @@
 
 For a ready-to-play example, click **Chơi ngay · Bữa mưa ở quán**. Start at the shop as Vy with one glass on the table. Mai has three private memories and a boundary about her diary. **Soạn thử câu hỏi về bữa mắc mưa** fills the composer for a conversation in the room. After the first step, **Soạn thử lời nói nhỏ với Mai** prepares a whisper. You can edit or discard either example. Nothing is sent until you submit. The same engine, local inference and storage handle both custom worlds and this example. No reply or reaction is prewritten.
 
+## Group questions
+
+Choose **Vào vai Vy** at 12:05 in the default setting. Keep **Nói trực tiếp** and **Mọi người** selected. Open **Thao tác** and choose **Soạn câu hỏi cả nhóm**. Edit the text or send it with **Thực hiện lượt**. The shortcut never submits a turn or replaces a draft. The same rule applies to questions typed directly in any playable save.
+
+| Participant input | Evidence and speaking order |
+|---|---|
+| `"Mọi người ơi, bữa nay mỗi người mấy giờ tan ca?"` | Huy, Mai and chị Lan can each choose whether to answer. Their own shifts finish at 15:00, 19:00 and 20:00 respectively. |
+| `"Còn giờ vô ca thì sao?"` | After a reply, the same audience and place allow the same group to answer about start times for up to five minutes. Changing the audience or waiting beyond that window invalidates the link. |
+| `"Anh Huy với chị Mai ơi, dạo này hai người đang tính làm gì?"` | Only the named pair get the floor. Chị Lan can hear both of them. A missing or ambiguous name pauses the question before anyone hears it. |
+| `"Mọi người ơi, trên bàn còn mấy ly nước?"` | One useful answer about the current table is enough. A silent resident leaves an opening for another person. |
+| `"Mọi người ơi, rót giùm em ly nước nha?"` | With an empty glass and water in a pitcher, one willing person can refill it. The remaining bids close. The visible action and stock change have their own witnesses. |
+| `"Mọi người ơi, hôm qua chị Mai hứa cho em mượn 5 triệu đúng không?"` | A public claim can prompt a request for privacy. It grants no access to an account or private evidence and creates no debt. |
+
+The transcript shows the intended recipients and the simulated second of each line. **Luồng xử lý** distinguishes people who passed, people who never got the floor and a failed call. It lists decisions and model usage by resident. Only listeners who heard an earlier public line can use it. Other people's proposed choices, unsent text, motives and private memories stay out of the packet.
+
+The [scheduler](turn-taking.md#group-questions-in-resident-play) has a one-minute window for a group question. It considers up to four speakers and publishes at most three replies. A service error stops the remaining bids and preserves earlier validated lines and the participant's pending steps. A reload reads the committed events without new calls. The current shortcuts and shift interpretation cover today's own hours. More general questions use the resident's usual evidence and free wording.
+
 ## Passing a question around the table
 
 From the home screen choose **Vào vai Vy** with the default cast at the rice shop at 12:05. Leave the controls on **Nói trực tiếp** and **Mọi người**. Send one line at a time. Reloading between questions is safe. Each resident can still decline or stay silent.
@@ -186,7 +203,7 @@ An explicit request to pause replies in a direct message, such as `"Chị đừn
 
 - The server binds one participant per save. It removes that resident from autonomous scheduling, lunch choices and automatic report or coverage scenarios involving them. The remaining residents use the neighborhood event queue. A normal spoken exchange or sent message uses one simulated minute. Travel, work, eating, rest and explicit waits use their stated durations. Inspection, drafts, inference and offline time leave the clock alone.
 - The planner interprets quoted speech and a finite action grammar. Use the channel and recipient selectors when names are ambiguous. **Thao tác** provides common actions. Plain text and unsupported physical actions pause. The requested text and plan stay in the command record. Committed effects survive a blocked tail.
-- Each step can give the floor to at most one speaker. A wait of at least ten minutes can trigger an opening once per simulated hour. The potential listener may be another resident. The local model can answer freely, decline or yield. No hidden reasoning, drafts, owner notes, or unobserved messages enter the writer. A public statement can be mistaken and cannot create a place, debt, new relationship or action.
+- A recognized [group invitation](#group-questions) opens a short sequence of turns. Other steps give the floor to at most one speaker. A wait of at least ten minutes can trigger an opening once per simulated hour. The potential listener may be another resident. The local model can answer freely, decline or yield. No hidden reasoning, drafts, owner notes, or unobserved messages enter the writer. A public statement can be mistaken and cannot create a place, debt, new relationship or action.
 - A resident can read a message while the clock is advancing. Each reader keeps one pending decision about the latest message in their thread across saves and day changes. A new send can prompt its recipient immediately. Waiting, resting, sleeping, travel, work or a meal can give the oldest available thread the floor. An interrupted wait leaves the thread pending. Preparing a draft never prompts a response.
 - PostgreSQL records each observation per viewer. Retrieval restricts the audience and channel before ranking. The decision stage matches meaning within a shortlist from up to 100 eligible observations and the resident's relevant starting memories. A shortlist can miss an older event or a complex paraphrase. The inspection panel shows the latest 180 observations per resident.
 - **Luồng xử lý** shows the last command's committed steps, speaker selection, address, audience, model result, token usage when reported and elapsed time. A malformed answer gets one more local attempt. A service failure publishes no reply. A submitted command ID is safe to replay. After a service restart interrupted work stays paused.

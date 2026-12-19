@@ -8,6 +8,12 @@
 
 The [GM prepares the participant's entire proposed sequence](conversation.md) before any resident response. The scheduler then reveals events one step at a time. A response may occur during a later action, using only what has already become perceptible. Preparing the plan consumes no simulated time and changes no character card.
 
+## Group questions in resident play
+
+In [resident play](play.md#group-questions) a direct public question to several people occupies one simulated minute. The service estimates spoken duration from Vietnamese syllables at four per second, then schedules openings using initiative and current activity. Names break equal ties in an explicit invitation. Open invitations rotate ties by simulated minute. Recheck availability, distance and the audience before each contribution. Each speaker can see up to two preceding public replies they heard in this step. Those words remain attributed reports.
+
+Allow a beat after each published line. A pass consumes no speaking time. Stop when a shared issue has a useful answer, four residents have considered the question, three have spoken or the next contribution would no longer fit. The model's runtime has no effect on this order. The entire minute uses the save's existing revision and ownership checks. All committed utterances retain their own audience, order and time offset.
+
 ## 1. One possible run
 
 Set zero at the end of Vy's spoken answer about Mai staying with a friend. Assume both listeners hear it, the screen remains private and Mai reads the message later. Vy already supplied the text and the intention to send it.

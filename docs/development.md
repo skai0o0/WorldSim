@@ -102,6 +102,7 @@ npm --prefix client run build
 node client/tests/play.mjs
 node client/tests/cognition.mjs
 node client/tests/conversation.mjs
+node client/tests/discussion.mjs
 node client/tests/relationships.mjs
 node client/tests/courtship.mjs
 node client/tests/play-calls.mjs

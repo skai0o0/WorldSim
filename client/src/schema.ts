@@ -1530,6 +1530,10 @@ export interface components {
         PlayEvent: {
             /** At */
             at: number;
+            /** Second */
+            second?: number | null;
+            /** Addressees */
+            addressees?: string[] | null;
             /** Kind */
             kind: string;
             /** Source */

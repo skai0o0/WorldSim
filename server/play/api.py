@@ -1,5 +1,6 @@
 """One durable writer per branch, with a fresh ownership check after inference."""
 
+from functools import partial
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Request
@@ -8,7 +9,7 @@ from sqlalchemy import text
 
 from ..sessions import require
 from ..store import one, run
-from . import cognition, conversation, loans, phone, sightings, space
+from . import cognition, conversation, discussion, loans, phone, sightings, space
 from .actions import Halt, apply
 from .clock import World, fresh
 from .cognition import choose, evaluate, prepare
@@ -192,7 +193,11 @@ def react(engine, user, sid, rev, world, choice, trace, settings, generator):
             )
             memories = (
                 []
-                if trip or loan or pause_requested or choice.get("repeat")
+                if trip
+                or loan
+                or pause_requested
+                or choice.get("repeat")
+                or choice.get("edge")
                 else recall(conn, sid, world, choice)
             )
             if shared and needs_evidence(shared["text"], []):
@@ -200,6 +205,10 @@ def react(engine, user, sid, rev, world, choice, trace, settings, generator):
                 # The previous answer is never evidence of their experience.
                 memories = candidates(world, {**choice, "text": shared["text"]}, [])
         packet = prepare(world, choice, memories)
+        if choice.get("group"):
+            packet["group"] = choice["group"]
+            if choice["earlier"]:
+                packet["earlier_answers"] = choice["earlier"]
         if shared:
             packet["shared_question"] = shared["text"]
             trace["addressing"]["heard_at"] = shared["at"]
@@ -277,7 +286,7 @@ def react(engine, user, sid, rev, world, choice, trace, settings, generator):
                 update={"move": "quiet", "reaction": "neutral"}
             )
         if decision.move == "clarify" and (
-            packet["numbered_report"] or (shared and schedule)
+            packet["numbered_report"] or ((shared or choice.get("group")) and schedule)
         ):
             # An exact report or a shared question about known hours needs no guess.
             # Refusal and silence remain available.
@@ -332,6 +341,9 @@ def react(engine, user, sid, rev, world, choice, trace, settings, generator):
             if session(conn, user, sid)["revision"] != rev:
                 raise HTTPException(409, "stale_revision")
         writing = build_packet(world, choice, evidence, decision, chosen)
+        if choice.get("group") and decision.move == "reply":
+            writing["group"] = choice["group"]
+            writing["earlier_answers"] = choice["earlier"]
         if shared and decision.move == "reply":
             writing["shared_question"] = shared["text"]
         if missing_topic and decision.move == "clarify":
@@ -413,12 +425,16 @@ def react(engine, user, sid, rev, world, choice, trace, settings, generator):
         if line and choice["channel"] == "call":
             phone.say(world, choice["speaker"], line, trace)
         elif line:
+            if choice.get("group") and choice["second"] + discussion.seconds(line) > 60:
+                trace["decision"] = "expired"
+                return None
             world.emit(
                 choice["channel"],
                 choice["speaker"],
                 line,
                 choice["listener"],
                 audience=choice["audience"],
+                second=choice.get("second"),
             )
         return failure
 
@@ -475,6 +491,22 @@ def execute(engine, user, sid, command, steps, settings, generator):
             trace["decision"] = "failure" if failure else "reply"
             if line:
                 publish(world, line)
+        elif choice and choice.get("discussion"):
+            failure = discussion.run(
+                world,
+                choice,
+                trace,
+                partial(
+                    react,
+                    engine,
+                    user,
+                    sid,
+                    rev,
+                    world,
+                    settings=settings,
+                    generator=generator,
+                ),
+            )
         elif choice:
             failure = react(
                 engine, user, sid, rev, world, choice, trace, settings, generator

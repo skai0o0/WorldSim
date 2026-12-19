@@ -103,6 +103,7 @@ class WriterCalls(list):
         self.personal_lines = []
         self.loan_lines = []
         self.voice_lines = []
+        self.discussion_lines = []
 
 
 @pytest.fixture
@@ -132,6 +133,11 @@ async def local(monkeypatch):
                 return json.dumps(calls.planned.pop(0))
             return json.dumps({"move": "reply", "reaction": "neutral", "memory": 0})
         calls.append(packet)
+        if packet.get("channel") == "room" and calls.discussion_lines:
+            line = calls.discussion_lines.pop(0)
+            if line is None:
+                raise StreamError("timeout")
+            return line
         if packet.get("task") == "loan":
             if calls.loan_lines:
                 line = calls.loan_lines.pop(0)
@@ -1132,18 +1138,36 @@ async def test_late_opening_and_idle_conversation(local):
     assert calls[-1]["intent"] == "open"
 
 
-async def test_revoked_owner_cannot_write_model_result(local):
+@pytest.mark.parametrize(
+    ("question", "second_writer"),
+    [
+        ('"Chị Mai ơi, thu hồi phiên."', False),
+        ('"Mọi người ơi, mỗi người tính làm gì sau khi thu hồi phiên?"', True),
+    ],
+)
+async def test_revoked_owner_cannot_write_model_result(local, question, second_writer):
     client, calls = local
     v = await begin(client)
+    if second_writer:
+        calls.discussion_lines = ["Chắc về nhà."]
     cmd = {
         "id": str(uuid4()),
         "expected_revision": 0,
-        "text": '"Chị Mai ơi, thu hồi phiên."',
+        "text": question,
     }
     response = await client.post(path(v) + "/commands", json=cmd)
-    assert response.status_code == 401 and len(calls) == 1
+    assert response.status_code == 401 and len(calls) == (2 if second_writer else 1)
     engine = create_engine(database_url(test=True))
     with engine.connect() as conn:
+        assert (
+            conn.scalar(
+                text(
+                    "SELECT count(*) FROM play_memories WHERE session_id=:id AND revision>0"
+                ),
+                {"id": v["id"]},
+            )
+            == 0
+        )
         assert (
             conn.scalar(
                 text("SELECT revision FROM play_sessions WHERE id=:id"), {"id": v["id"]}

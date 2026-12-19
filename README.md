@@ -119,6 +119,8 @@ Choose one eligible route per task. Use [provider and model profiles](docs/infer
 
 ## 4. Delivery order
 
+Open [WorldSim](http://127.0.0.1:8781/) and choose **Vào vai Vy → Thao tác → Soạn câu hỏi cả nhóm** to [ask several people at once](docs/play.md#group-questions). Send the question, compare the replies with each person's schedule and open **Luồng xử lý** to inspect the order, silence and model calls. Try **Hỏi tiếp giờ vô ca** after reloading.
+
 Choose **Vào vai Vy** in the default setting and [pass a question around the table](docs/play.md#passing-a-question-around-the-table). Ask Huy about his plans, then ask “Còn chị Mai thì sao?” without using a recipient selector. Check who heard the original question and try resolving “Chị ơi” after a reload.
 
 Choose **Chơi ngay · Lời hứa hôm qua** to test [a claim about five million đồng](docs/play.md#loans-and-repayments). Vary yesterday's message, ask for a new loan, then check both wallets and what Huy saw. In a custom world, select a listener and open **Thao tác** to draft either side of a loan.

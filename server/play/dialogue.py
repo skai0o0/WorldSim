@@ -327,6 +327,10 @@ def shift_question(world, choice, shared=None):
     if choice["initiative"] or not choice["addressed"]:
         return None
     speaker = choice["speaker"]
+    if choice.get("edge"):
+        return shift_time(world, speaker, choice["edge"])
+    if shared and shared.get("addressees") and shared.get("edge"):
+        return shift_time(world, speaker, shared["edge"])
     original = shared["target"] if shared else speaker
     if not original:
         return None
@@ -349,11 +353,15 @@ def shift_question(world, choice, shared=None):
         question,
     ):
         return None
+    entering = bool(re.search(rf"\b(?:{start}|làm từ)\b", question))
+    return shift_time(world, speaker, "start" if entering else "finish")
+
+
+def shift_time(world, speaker, edge):
     shift = world.shifts.get(speaker)
     if not shift:
         return {"edge": "off"}
-    entering = bool(re.search(rf"\b(?:{start}|làm từ)\b", question))
-    minute = shift.start if entering else shift.finish
+    minute = shift.start if edge == "start" else shift.finish
     hour, extra = divmod(minute, 60)
     period = (
         "sáng"
@@ -365,7 +373,7 @@ def shift_question(world, choice, shared=None):
         else "tối"
     )
     label = f"{hour % 12 or 12} giờ" + (f" {extra:02}" if extra else "") + " " + period
-    return {"edge": "start" if entering else "finish", "time": label}
+    return {"edge": edge, "time": label}
 
 
 def shift_packet(packet, schedule):
@@ -387,7 +395,10 @@ def shift_packet(packet, schedule):
             f"{label} {other} ơi.",
             f"{label} {own} {verb} nha.",
         ]
-        if packet.get("shared_question"):
+        earlier = packet.get("earlier_answers", [])
+        if len(earlier) > 1:
+            lines = [f"{start} thì {label}.", f"{label} {own} {verb}."]
+        elif packet.get("shared_question") or earlier:
             lines = (
                 [f"{start} vô từ {label}.", f"{label} là {own} vô ca."]
                 if edge == "start"
@@ -532,6 +543,11 @@ async def compose(settings, generator, packet):
         return None, "local_unavailable", calls
     for attempt in range(2):
         prompt = SYSTEM
+        if packet.get("group"):
+            prompt += """\nThe listener invited several people to answer. Respond for yourself in one short line.
+Earlier answers are words you just heard, never your own plans, identity or experiences.
+Offer a distinct detail from your own situation. Omit repeated greetings, introductions and filler.
+Do not claim a group decision or a commitment by someone else. If you have nothing to add, use SILENCE."""
         if "shared_question" in packet:
             prompt += """\nThe listener is now putting shared_question to YOU. Use your own circumstances.
 Do not copy somebody else's answer or speak for them. Avoid restating your visible job or location."""

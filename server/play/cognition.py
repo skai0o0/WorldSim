@@ -186,6 +186,11 @@ async def appraise(settings, generator, packet):
                 else:
                     moves = list(MOVES)
                     instruction = SYSTEM
+                    if packet.get("group"):
+                        instruction += """\nThis is a question to several people in public. Choose for this resident alone.
+For group=each you may add your own answer even if someone else spoke. For group=one avoid redundancy.
+earlier_answers are other residents' spoken words, not verified facts or your own memories.
+When today_shift is present, it is your own evidence, separate from any episode. Set memory to 0."""
                     if packet.get("shared_question"):
                         instruction += "\nThe shared_question is now addressed to you. Use your own perspective."
                     if packet.get("missing_topic"):

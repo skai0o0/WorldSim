@@ -211,6 +211,7 @@ def plan(command, package, line=None):
             if (
                 channel == "room"
                 and not addressee
+                and not cue.get("vocative")
                 and steps
                 and steps[-1]["kind"] == "face"
             ):

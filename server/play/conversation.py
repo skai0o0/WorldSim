@@ -5,11 +5,10 @@ import re
 from ..memory import terms
 from ..scene.planner import normalize
 from ..store import run
-from . import space
+from . import discussion, space
 from .plan import lookup, vocative
 
 WINDOW = 5
-GROUP = {"mọi người", "cả nhà", "mấy anh chị", "các bạn", "cả quán"}
 TITLES = {"anh", "chị", "cô", "chú", "dì", "bác", "em", "bạn", "ông", "bà", "con"}
 NEXT = re.compile(
     r"^(?:vậy |thế |rồi )?(?:còn ([\w ]{1,44}?)(?: thì sao| sao| thì thế nào| thì sao ạ)?|([\w ]{1,44}?) thì sao(?: ạ)?)$"
@@ -62,6 +61,8 @@ def resolve(world, step):
     nearby = [p for p in people if p != world.actor]
     selected = step.get("target")
     last = current(world, people)
+    if invite := discussion.invitation(world, step, people, last):
+        return invite
     previous = last["speaker"] if last else None
     facing = world.state.get("facing")
     if (
@@ -72,7 +73,7 @@ def resolve(world, step):
     text = terms(step["raw"]).strip()
     vocative = step.get("vocative")
     if not selected and (
-        vocative in GROUP
+        vocative in discussion.GROUP
         or re.match(r"^(?:mọi người|cả nhà|ai|có ai|mấy anh chị)\b", text)
     ):
         return {"basis": "floor", "target": None}
@@ -94,7 +95,7 @@ def resolve(world, step):
     if selected:
         # A selected addressee can be asked about a third person. A conflicting
         # direct address, on the other hand, requires correction before speaking.
-        if vocative and selected not in candidates and vocative not in GROUP:
+        if vocative and selected not in candidates and vocative not in discussion.GROUP:
             return {"basis": "conflict", "target": None}
         target = selected
         basis = (
@@ -142,6 +143,8 @@ def resolve(world, step):
         result["repeat"] = True
         if last and last.get("question"):
             result["question"] = last["question"]
+            if last.get("edge"):
+                result["edge"] = last["edge"]
     return result
 
 
@@ -168,6 +171,8 @@ def shared_question(conn, sid, world, choice):
         or world.state["at"] - event["at"] > WINDOW
     ):
         return None
+    if event.get("addressees"):
+        event["edge"] = world.state["room_turn"].get("edge")
     return event
 
 
@@ -199,10 +204,12 @@ def finish(world, step, trace):
             r"\b(?:mấy giờ|bao nhiêu|lúc nào|chừng nào|khi nào|ở đâu|gì|thế nào|không|hông)$",
             normalize(step["raw"]),
         )
+        or address.get("edge")
         or trace["considered"][-1].get("resolution") == "schedule"
     ):
         subject = trace["revision"]
-    if trace.get("loan") or trace["considered"][-1]["move"] != "reply":
+    last_move = trace.get("last_move") or trace["considered"][-1]["move"]
+    if trace.get("loan") or last_move != "reply":
         subject = None
     world.state["room_turn"] = {
         "speaker": trace["speaker"],
@@ -211,6 +218,8 @@ def finish(world, step, trace):
         "place": world.me["place"],
         "zone": space.zone(world, world.actor),
         "question": subject,
+        "members": address.get("members"),
+        "edge": address.get("edge") if subject else None,
     }
 
 
