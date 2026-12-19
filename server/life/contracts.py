@@ -3,7 +3,19 @@ from uuid import UUID
 
 from pydantic import BaseModel
 
-from .package import Package
+from .package import Package, Record
+
+
+class StartTrial(Record):
+    id: UUID
+
+
+class CreatorProgress(StartTrial):
+    elapsed_ms: int
+    world_id: UUID | None
+    version: str | None
+    revision: int | None
+    state_hash: str | None
 
 
 class World(BaseModel):

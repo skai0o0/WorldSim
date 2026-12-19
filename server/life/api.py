@@ -10,7 +10,7 @@ from psycopg.types.json import Jsonb
 from ..sessions import require
 from ..store import one, run
 from .access import gate_news
-from .contracts import Run, Verification, World, WorldView
+from .contracts import CreatorProgress, Run, StartTrial, Verification, World, WorldView
 from .engine import Day
 from .package import Advance, CreateWorld, Package
 from .state import (
@@ -190,6 +190,22 @@ def advance(conn, world, cmd):
     )
 
 
+def trial_progress(conn, user, tid, *, lock=False):
+    # Keep unfinished forms, review notes and the participant's identity off this record.
+    return one(
+        conn,
+        """SELECT t.id, t.world_id, w.version, w.revision, d.state_hash,
+                  GREATEST(0, FLOOR(EXTRACT(EPOCH FROM (clock_timestamp() - t.started_at)) * 1000)) AS elapsed_ms
+           FROM creator_trials t
+           LEFT JOIN worlds w ON w.id=t.world_id AND w.owner=t.owner
+           LEFT JOIN world_days d ON d.world_id=w.id AND d.day=w.revision
+           WHERE t.id=:tid AND t.owner=:owner"""
+        + (" FOR UPDATE OF t" if lock else ""),
+        tid=tid,
+        owner=user,
+    )
+
+
 def life_router(engine, owner):
     router = APIRouter(prefix="/api/worlds", tags=["worlds"])
 
@@ -209,6 +225,27 @@ def life_router(engine, owner):
                 .all()
             )
 
+    @router.post("/trials", status_code=201)
+    def start_trial(request: Request, command: StartTrial) -> CreatorProgress:
+        user = owner(request)
+        with engine.begin() as conn:
+            require(conn, user, writing=True)
+            run(
+                conn,
+                """INSERT INTO creator_trials(id,owner) VALUES (:tid,:owner)
+                   ON CONFLICT(id) DO NOTHING""",
+                tid=command.id,
+                owner=user,
+            )
+            return trial_progress(conn, user, command.id)
+
+    @router.get("/trials/{tid}")
+    def read_trial(request: Request, tid: UUID) -> CreatorProgress:
+        user = owner(request)
+        with engine.begin() as conn:
+            require(conn, user)
+            return trial_progress(conn, user, tid)
+
     @router.post("", status_code=201)
     def create_world(request: Request, command: CreateWorld) -> World:
         user = owner(request)
@@ -219,6 +256,11 @@ def life_router(engine, owner):
         version = digest(data)
         with engine.begin() as conn:
             require(conn, user, writing=True)
+            trial = None
+            if command.trial_id:
+                trial = trial_progress(conn, user, command.trial_id, lock=True)
+                if trial["world_id"] not in (None, command.id):
+                    raise HTTPException(409, "trial_world_changed")
             if command.parent:
                 parent = get_world(conn, user, command.parent, lock=True)
             created = run(
@@ -238,6 +280,17 @@ def life_router(engine, owner):
                 if command.parent and parent["revision"] != command.parent_revision:
                     raise HTTPException(409, "stale_revision")
                 store_day(conn, command.id, 0, initial(command.package), [])
+                if trial:
+                    run(
+                        conn,
+                        """UPDATE creator_trials SET world_id=:wid
+                           WHERE id=:tid AND owner=:owner""",
+                        wid=command.id,
+                        tid=command.trial_id,
+                        owner=user,
+                    )
+            elif trial and trial["world_id"] is None:
+                raise HTTPException(409, "trial_requires_new_world")
             row = one(conn, SUMMARY + " AND id=:id", owner=user, id=command.id)
             if (row["version"], row["parent"], row["parent_revision"]) != (
                 version,

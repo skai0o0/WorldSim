@@ -108,6 +108,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/worlds/trials": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Start Trial */
+        post: operations["start_trial_api_worlds_trials_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/worlds/trials/{tid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Trial */
+        get: operations["read_trial_api_worlds_trials__tid__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/worlds/{wid}": {
         parameters: {
             query?: never;
@@ -673,10 +707,30 @@ export interface components {
              */
             id: string;
             package: components["schemas"]["Package"];
+            /** Trial Id */
+            trial_id?: string | null;
             /** Parent */
             parent?: string | null;
             /** Parent Revision */
             parent_revision?: number | null;
+        };
+        /** CreatorProgress */
+        CreatorProgress: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Elapsed Ms */
+            elapsed_ms: number;
+            /** World Id */
+            world_id: string | null;
+            /** Version */
+            version: string | null;
+            /** Revision */
+            revision: number | null;
+            /** State Hash */
+            state_hash: string | null;
         };
         /** Encounter */
         Encounter: {
@@ -1668,6 +1722,14 @@ export interface components {
             /** Expected Revision */
             expected_revision: number;
         };
+        /** StartTrial */
+        StartTrial: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+        };
         /** Step */
         Step: {
             /**
@@ -2083,6 +2145,70 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["World"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_trial_api_worlds_trials_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StartTrial"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreatorProgress"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_trial_api_worlds_trials__tid__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreatorProgress"];
                 };
             };
             /** @description Validation Error */

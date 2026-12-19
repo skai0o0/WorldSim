@@ -4,6 +4,14 @@
 
 **Scope.** This is the local M4 and M5 engineering trial. The week, month, creator editor, private counter and replay paths ran on this workstation. Reader scores, an independent creator session and a comparative routing cost remain open. These results do not establish readiness for public release.
 
+## Creator recovery and stale exports
+
+The [Chrome check](../client/tests/creator.mjs) used two fictional exercises on schema `0007_creator_trials`. The print shop replay matched three checkpoints across 82 events. A reload kept the clock and required a fresh replay. Advancing the world from another request stopped an obsolete two-day export. The next complete export covered all four checkpoints through day three.
+
+In the pottery workshop, reloads preserved an invalid age for correction, the selected place and resident, and the directional terms “mình / bạn” on a 320-pixel viewport. A blocked request left zero runs. A deliberate retry reused its command ID. Dropping the response after commit and reopening the trial left exactly one run and one day. A fresh browser identity could not reopen the earlier exercise. No feedback text was stored in the tab draft.
+
+The [database tests](../tests/test_life.py) verified a preserved start time, creation retries, rejection of unrelated worlds and revoked sessions. These scripted checks used team feedback only. An independent creator's results remain outstanding.
+
 ## Speech at the lunch and departure decisions
 
 The [Chrome exercise](../client/tests/encounters.mjs) ran the [scheduled conversation](neighborhood.md#talk-during-a-scheduled-pause) on the local Gemma endpoint. These are five individual writer calls in one run with attribution enabled. They do not measure end-to-end latency or reader ratings. Billing was unavailable.

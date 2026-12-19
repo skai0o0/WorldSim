@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import {
   ArrowLeft,
   ArrowsClockwise,
@@ -27,6 +27,13 @@ import {
   type View,
 } from './lifeText'
 import CreatorTrial from './CreatorTrial'
+import {
+  readTrialTab,
+  storeTrialTab,
+  type EditorDraft,
+  type TrialProgress,
+  type TrialTab,
+} from './creatorSession'
 import { downloadJson } from './worldDraft'
 import './life.css'
 
@@ -277,7 +284,10 @@ function MapList({ v, actor, select }: { v: View; actor: string; select: (id: st
 }
 
 export default function Neighborhood({ trial = false }: { trial?: boolean }) {
-  const [started, setStarted] = useState<number>()
+  const [previous] = useState(() => (trial ? readTrialTab() : undefined))
+  const [session, setSession] = useState<TrialTab>()
+  const [storageIssue, setStorageIssue] = useState(false)
+  const [trialId] = useState(() => crypto.randomUUID())
   const [templates, setTemplates] = useState<Package[]>([])
   const [worlds, setWorlds] = useState<World[]>([])
   const [view, setView] = useState<View>()
@@ -292,6 +302,23 @@ export default function Neighborhood({ trial = false }: { trial?: boolean }) {
   const [minute, setMinute] = useState(1440)
   const [days, setDays] = useState(7)
   const [tab, setTab] = useState('journal')
+
+  const captureDraft = useCallback((editor: EditorDraft) => {
+    setSession((prev) => prev && { ...prev, editor })
+  }, [])
+
+  useEffect(() => {
+    if (!session) return
+    setStorageIssue(
+      !storeTrialTab({
+        id: session.id,
+        creationId: session.creationId,
+        recoveries: session.recoveries,
+        editor: view ? undefined : session.editor,
+        pending,
+      }),
+    )
+  }, [session, view, pending])
 
   async function load(id: string, day?: number, m = 1440) {
     const v = await api<View>(root + id + '?minute=' + m + (day === undefined ? '' : '&day=' + day))
@@ -315,9 +342,10 @@ export default function Neighborhood({ trial = false }: { trial?: boolean }) {
     setEditor(undefined)
     if (!trial) localStorage.setItem(branchKey, id)
     if (!view || view.id !== id) window.scrollTo(0, 0)
+    return v
   }
 
-  async function attempt(work: () => Promise<void>) {
+  async function attempt(work: () => Promise<unknown>) {
     setBusy(true)
     setError('')
     try {
@@ -328,6 +356,8 @@ export default function Neighborhood({ trial = false }: { trial?: boolean }) {
         if (e.message === 'stale_revision' && view) {
           await load(view.id).catch(() => {})
           setError('Nhánh vừa thay đổi. Đã yêu cầu tải lại mốc mới nhất.')
+        } else if (trial && (e.status === 404 || e.status === 401)) {
+          setError('Không thể mở buổi thử trong phiên này. Hãy kiểm tra lại hồ sơ trình duyệt.')
         } else setError('Không thể xác nhận trạng thái. Mã lỗi · ' + e.message)
       } else setError('Chưa xác nhận được kết quả. Hãy kiểm tra lại kết nối.')
     } finally {
@@ -352,6 +382,36 @@ export default function Neighborhood({ trial = false }: { trial?: boolean }) {
       else setEditor('new')
     })
   }, [])
+
+  function beginTrial(resume: boolean) {
+    if (busy || session) return
+    const saved = resume ? previous : undefined
+    if (
+      !saved &&
+      previous &&
+      !window.confirm(
+        'Bắt đầu buổi mới sẽ thay thế bản nháp trong thẻ này. Bạn muốn tiếp tục không?',
+      )
+    )
+      return
+    void attempt(async () => {
+      const progress = saved
+        ? await api<TrialProgress>(root + 'trials/' + saved.id)
+        : await api<TrialProgress>(root + 'trials', { id: trialId })
+      const next: TrialTab = saved
+        ? { ...saved, recoveries: saved.recoveries + 1 }
+        : { id: progress.id, creationId: crypto.randomUUID(), recoveries: 0 }
+      if (progress.world_id) {
+        const latest = await load(progress.world_id)
+        if (saved?.pending && saved.pending.expected_revision === latest.revision) {
+          setPending(saved.pending)
+          setDays(saved.pending.days)
+        }
+        next.editor = undefined
+      } else setEditor('new')
+      setSession(next)
+    })
+  }
 
   function advance() {
     if (!view || busy) return
@@ -405,11 +465,17 @@ export default function Neighborhood({ trial = false }: { trial?: boolean }) {
       {error && <p role="alert">{error}</p>}
       {trial && templates.length > 0 && (
         <CreatorTrial
-          start={started}
-          begin={() => {
-            setStarted(performance.now())
-            setEditor('new')
-          }}
+          session={session}
+          hasPrevious={!!previous}
+          begin={beginTrial}
+          busy={busy}
+          storageIssue={storageIssue}
+          refresh={(id) =>
+            void attempt(async () => {
+              await load(id)
+              setPending(undefined)
+            })
+          }
           view={v}
           receipt={receipt}
           pending={!!pending}
@@ -418,7 +484,8 @@ export default function Neighborhood({ trial = false }: { trial?: boolean }) {
       {editor && (
         <WorldEditor
           templates={templates}
-          trial={trial}
+          trial={session}
+          onDraft={session ? captureDraft : undefined}
           parent={editor === 'fork' ? v : undefined}
           cancel={v ? () => setEditor(undefined) : undefined}
           saved={(w) => void attempt(() => load(w.id))}

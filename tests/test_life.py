@@ -16,6 +16,7 @@ from server.life.state import assess_report, digest, initial, packet, replay
 from server.life.templates import MANAGER, alley, studio
 from server.main import create_app
 from server.scene.seed import HUY, MAI, VY
+from server.sessions import identity, revoke
 
 
 def simulate(package, days):
@@ -240,6 +241,102 @@ async def worlds(url):
 
 def advance(days, rev=0):
     return {"id": str(uuid4()), "expected_revision": rev, "days": days}
+
+
+async def test_creator_progress_tracks_a_single_fresh_setting_and_the_latest_replay(
+    worlds, url
+):
+    client, path = worlds
+    base = (await client.get(path)).json()
+    start = {"id": str(uuid4())}
+    runs = "/api/worlds/trials"
+    progress = runs + "/" + start["id"]
+    assert (
+        await client.post(runs, json={**start, "note": "Nhận xét riêng"})
+    ).status_code == 422
+    first = await client.post(runs, json=start)
+    assert first.status_code == 201
+    assert first.json()["world_id"] is None
+    engine = create_engine(url)
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "UPDATE creator_trials SET started_at=started_at-interval '90 seconds' WHERE id=:id"
+            ),
+            start,
+        )
+    engine.dispose()
+    assert (await client.post(runs, json=start)).json()["elapsed_ms"] >= 90000
+    data = {"id": base["id"], "package": base["package"], "trial_id": start["id"]}
+    assert (await client.post("/api/worlds", json=data)).status_code == 409
+    data["id"] = str(uuid4())
+    unrelated = {
+        **base["package"],
+        "bonds": [],
+        "exchange": None,
+        "report": None,
+        "prior_message": None,
+    }
+    empty = await client.post("/api/worlds", json={**data, "package": unrelated})
+    assert empty.status_code == 422 and "trial_missing_address" in empty.text
+    assert Package.model_validate(unrelated).bonds == []
+    assert (
+        await client.post(
+            "/api/worlds", json={**data, "parent": base["id"], "parent_revision": 0}
+        )
+    ).status_code == 422
+    assert (await client.get(progress)).json()["world_id"] is None
+    made = await client.post("/api/worlds", json=data)
+    assert made.status_code == 201 and made.json()["id"] == data["id"]
+    assert (await client.post("/api/worlds", json=data)).json() == made.json()
+    assert (
+        await client.post("/api/worlds", json={**data, "id": str(uuid4())})
+    ).status_code == 409
+    assert len((await client.get("/api/worlds")).json()) == 2
+    current = "/api/worlds/" + data["id"]
+    for n in (0, 1, 2):
+        if n:
+            assert (
+                await client.post(current + "/runs", json=advance(1, n - 1))
+            ).status_code == 200
+        state = (await client.get(progress)).json()
+        assert state["world_id"] == data["id"]
+        assert state["version"] == made.json()["version"] and state["revision"] == n
+        assert state["state_hash"] == (await client.get(current)).json()["state_hash"]
+        assert state["elapsed_ms"] >= 90000
+        assert set(state) == {
+            "id",
+            "world_id",
+            "revision",
+            "version",
+            "state_hash",
+            "elapsed_ms",
+        }
+        assert len((await client.get(current)).json()["runs"]) == n
+
+
+async def test_creator_progress_rejects_other_and_revoked_sessions(worlds, url):
+    client, path = worlds
+    payload = {"id": str(uuid4())}
+    runs = "/api/worlds/trials"
+    progress = runs + "/" + payload["id"]
+    assert (await client.post(runs, json=payload)).status_code == 201
+    world = {
+        "trial_id": payload["id"],
+        "package": (await client.get(path)).json()["package"],
+        "id": str(uuid4()),
+    }
+    engine = create_engine(url)
+    with engine.begin() as conn:
+        assert revoke(conn, identity(client.cookies["worldsim_session"]))
+    engine.dispose()
+    for status in (401, 404):
+        if status == 404:
+            await client.get("/api/profiles")
+        assert (await client.get(progress)).status_code == status
+        assert (await client.post(runs, json=payload)).status_code == status
+        assert (await client.post("/api/worlds", json=world)).status_code == status
+    assert (await client.get("/api/worlds")).json() == []
 
 
 async def test_persisted_preview_and_branch(worlds):

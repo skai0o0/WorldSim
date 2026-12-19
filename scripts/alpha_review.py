@@ -32,6 +32,7 @@ class Preview(Record):
 class Session(Record):
     protocol: Literal["creator_v1"]
     elapsed_seconds: int = Field(ge=0)
+    recoveries: int | None = Field(default=None, ge=0)
     role: Literal["team", "independent"]
     assistance: Literal["none", "engineering"]
     note: str = Field(max_length=1000)
@@ -55,11 +56,14 @@ def creator(data):
         status = "needed_help"
     elif not world or not world.final_hash or not world.bonds:
         status = "incomplete"
+    elif session.recoveries:
+        status = "verify_single_session_and_independence"
     else:
         status = "verify_independence_and_setting"
     return {
         "status": status,
         "elapsed_seconds": session.elapsed_seconds,
+        "recoveries": session.recoveries,
         "has_note": bool(session.note.strip()),
         "days": world.days if world else 0,
     }

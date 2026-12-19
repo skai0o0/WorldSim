@@ -159,6 +159,7 @@ class Package(Record):
 class CreateWorld(Record):
     id: UUID
     package: Package
+    trial_id: UUID | None = None
     parent: UUID | None = None
     parent_revision: int | None = Field(None, ge=0, strict=True)
 
@@ -166,6 +167,10 @@ class CreateWorld(Record):
     def ancestry(self) -> Self:
         if (self.parent is None) != (self.parent_revision is None):
             raise ValueError("missing_parent_revision")
+        if self.trial_id and self.parent:
+            raise ValueError("trial_requires_new_world")
+        if self.trial_id and not self.package.bonds:
+            raise ValueError("trial_missing_address")
         return self
 
 

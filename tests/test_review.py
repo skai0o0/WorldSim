@@ -286,6 +286,16 @@ def test_creator_keeps_feedback_private_and_records_help():
     assert creator(data)["status"] == "internal_check"
     data["role"] = "independent"
     assert creator(data)["status"] == "verify_independence_and_setting"
+    assert creator(data)["recoveries"] is None
+    assert (
+        creator({**data, "recoveries": 0})["status"]
+        == "verify_independence_and_setting"
+    )
+    recovered = creator({**data, "recoveries": 2})
+    assert recovered["status"] == "verify_single_session_and_independence"
+    assert recovered["recoveries"] == 2
+    with pytest.raises(ValueError):
+        creator({**data, "recoveries": -1})
     assert data["note"] not in str(creator(data))
     data["assistance"] = "engineering"
     assert creator(data)["status"] == "needed_help"

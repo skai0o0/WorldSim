@@ -21,6 +21,7 @@ In the neighborhood editor, set [a late opening](docs/neighborhood.md#one-late-o
 | [Scene guide](docs/scene.md) | Play the local counter scene, inspect decisions and scoped evidence, and compare interruptions |
 | [Neighborhood guide](docs/neighborhood.md) | Edit a package, inspect beliefs and compare two versions of a day |
 | [Alpha protocol](docs/alpha-protocol.md) | Reproduce local trials and separate generated checks from human evaluation |
+| [Creator exercise](docs/alpha-protocol.md#creator-exercise-and-recovery) | Recover an interrupted draft in the same tab and verify the latest replay before exporting feedback |
 | [Decision comparison](docs/alpha-protocol.md#decision-packets-and-local-order-checks) | Prepare identical evidence for two routes and test whether changing option order affects the local model |
 | [Paired decision trial](docs/alpha-protocol.md#paired-attempt-log) | Inspect the two request formats, rehearse abstention and replay every charge against the frozen cases |
 | [Results](docs/alpha-results.md) | Compare measured latency, reliability, inference costs and open checks with the targets |

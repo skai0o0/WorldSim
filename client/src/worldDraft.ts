@@ -98,6 +98,10 @@ const messages: Record<string, string> = {
   date_range: 'Chọn năm từ 1900 đến 9900.',
   int_type: 'Hãy nhập số nguyên.',
   key_reused: 'Mã này đã dùng cho một bản khác. Đóng trình tạo rồi mở lại.',
+  trial_world_changed: 'Buổi thử đã có thế giới. Tải lại trang và chọn tiếp tục để xem bản đã lưu.',
+  trial_requires_new_world: 'Buổi thử cần một thế giới được tạo từ đầu.',
+  trial_missing_address:
+    'Mở mục Quan hệ và xưng hô rồi đặt cách xưng hô cho ít nhất một cặp cư dân.',
 }
 
 const fields: Record<string, string> = {

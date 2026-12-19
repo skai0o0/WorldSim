@@ -1,17 +1,27 @@
 import { useEffect, useState } from 'react'
+import { api } from './api'
+import type { TrialProgress, TrialTab } from './creatorSession'
 import type { components } from './schema'
 import { downloadJson } from './worldDraft'
 
 type Schema = components['schemas']
 export default function CreatorTrial({
-  start,
+  session,
+  hasPrevious,
+  storageIssue,
+  busy,
+  refresh,
   begin,
   view,
   receipt,
   pending,
 }: {
-  start?: number
-  begin: () => void
+  session?: TrialTab
+  hasPrevious: boolean
+  storageIssue: boolean
+  busy: boolean
+  refresh: (id: string) => void
+  begin: (resume: boolean) => void
   view?: Schema['WorldView']
   receipt?: Schema['Verification']
   pending: boolean
@@ -20,6 +30,8 @@ export default function CreatorTrial({
   const [help, setHelp] = useState('')
   const [note, setNote] = useState('')
   const [exported, setExported] = useState<string>()
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
   const checked =
     !pending &&
     view &&
@@ -47,25 +59,49 @@ export default function CreatorTrial({
   const snapshot = JSON.stringify([view?.id, response])
   const saved = exported === snapshot
   useEffect(() => {
-    if (start == null || saved) return
+    if (!session || saved) return
     function warn(event: BeforeUnloadEvent) {
       event.preventDefault()
       event.returnValue = true
     }
     window.addEventListener('beforeunload', warn)
     return () => window.removeEventListener('beforeunload', warn)
-  }, [start, saved])
-  function save() {
-    if (start == null) return
-    const data = {
-      protocol: 'creator_v1',
-      elapsed_seconds: Math.round((performance.now() - start) / 1000),
-      ...response,
+  }, [session?.id, saved])
+  async function save() {
+    if (!session || busy || saving) return
+    setSaving(true)
+    setError('')
+    try {
+      const latest = await api<TrialProgress>('worlds/trials/' + session.id)
+      if (
+        latest.world_id !== (view?.id ?? null) ||
+        latest.revision !== (view?.revision ?? null) ||
+        latest.version !== (view?.version ?? null) ||
+        (checked && latest.state_hash !== receipt.checkpoints.at(-1))
+      ) {
+        setExported(undefined)
+        setError(
+          'Thế giới đã thay đổi. Hãy kiểm tra mốc mới nhất và phát lại từ đầu trước khi tải phiếu.',
+        )
+        if (latest.world_id) refresh(latest.world_id)
+        return
+      }
+      downloadJson('creator-review.json', {
+        protocol: 'creator_v1',
+        elapsed_seconds: Math.round(latest.elapsed_ms / 1000),
+        recoveries: session.recoveries,
+        ...response,
+      })
+      setExported(snapshot)
+    } catch {
+      setError(
+        'Chưa xác nhận được buổi thử. Hãy kiểm tra kết nối và phiên trình duyệt rồi thử lại.',
+      )
+    } finally {
+      setSaving(false)
     }
-    downloadJson('creator-review.json', data)
-    setExported(snapshot)
   }
-  if (start == null)
+  if (!session)
     return (
       <section className="life-editor">
         <h1>Thử tạo một thế giới</h1>
@@ -84,20 +120,41 @@ export default function CreatorTrial({
           </li>
         </ol>
         <p>
-          Hãy làm trong một lần mở trang. Thời gian tính từ lúc bắt đầu đến lúc tải phiếu. Nếu gặp
-          khó, bạn vẫn có thể nộp phiếu dở dang.
+          Hãy làm trong một buổi. Nếu lỡ tải lại trang, bạn có thể tiếp tục trong thẻ này. Thời gian
+          vẫn tính từ lúc bắt đầu. Bạn có thể tải phiếu dở dang bất cứ lúc nào.
         </p>
         <p>
-          Thế giới được lưu trên máy này. Phiếu tải về có thời gian, các mốc kỹ thuật và nhận xét
-          của bạn. Không có tên hay lời thoại của cư dân. Phiếu không tự gửi đi.
+          Thẻ này tạm giữ bản nháp bối cảnh. Thế giới sau khi tạo được lưu trên máy này. Nhận xét
+          chưa tải sẽ mất nếu tải lại trang. Phiếu có thời gian, số lần tiếp tục, các mốc kỹ thuật
+          và nhận xét của bạn. Phiếu không tự gửi đi.
         </p>
-        <button className="life-primary" onClick={begin}>
-          Bắt đầu buổi thử
-        </button>
+        <div className="life-row">
+          {hasPrevious && (
+            <button className="life-primary" disabled={busy} onClick={() => begin(true)}>
+              Tiếp tục buổi thử
+            </button>
+          )}
+          <button
+            className={hasPrevious ? undefined : 'life-primary'}
+            disabled={busy}
+            onClick={() => begin(false)}
+          >
+            {hasPrevious ? 'Bắt đầu buổi mới' : 'Bắt đầu buổi thử'}
+          </button>
+        </div>
       </section>
     )
   return (
     <section className="life-trial">
+      {storageIssue && (
+        <p role="alert">Không thể giữ bản nháp trong thẻ này. Đừng tải lại trang khi đang làm.</p>
+      )}
+      {session.recoveries > 0 && (
+        <p>
+          Đã tiếp tục buổi thử. Thời gian vẫn tính từ lúc bắt đầu. Hãy điền lại phần nhận xét trước
+          khi tải phiếu.
+        </p>
+      )}
       <b>
         {pending
           ? 'Đang chờ xác nhận lần chạy. Phiếu dở dang chỉ ghi nhận mốc đã xác nhận.'
@@ -139,12 +196,13 @@ export default function CreatorTrial({
           />
         </label>
         <button
-          disabled={!role || !help || (help === 'engineering' && !note.trim())}
+          disabled={busy || saving || !role || !help || (help === 'engineering' && !note.trim())}
           onClick={save}
         >
-          {checked ? 'Tải phiếu nhận xét' : 'Tải phiếu dở dang'}
+          {saving ? 'Đang kiểm tra…' : checked ? 'Tải phiếu nhận xét' : 'Tải phiếu dở dang'}
         </button>
-        {exported && (
+        {error && <p role="alert">{error}</p>}
+        {exported && !error && (
           <p role="status">
             {!saved
               ? 'Phiếu đã thay đổi. Hãy tải lại nếu muốn giữ bản mới.'

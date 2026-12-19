@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import type { EditorDraft, TrialTab } from './creatorSession'
 import { ArrowRight, Buildings, PencilSimple, X } from '@phosphor-icons/react'
 import type { components } from './schema'
 
@@ -18,25 +19,30 @@ type Schema = components['schemas']
 export default function WorldEditor({
   templates,
   trial,
+  onDraft,
   parent,
   cancel,
   saved,
 }: {
   templates: Package[]
-  trial?: boolean
+  trial?: TrialTab
+  onDraft?: (data: EditorDraft) => void
   parent?: Schema['WorldView']
   cancel?: () => void
   saved: (world: Schema['World']) => void
 }) {
   const [blank] = useState(() => emptyWorld(templates[0].start_date))
   const [source, setSource] = useState(trial ? blank : (parent?.package ?? templates[0]))
-  const [draft, setDraft] = useState(source)
+  const [draft, setDraft] = useState(trial?.editor?.draft ?? source)
   const [raw, setRaw] = useState<string>()
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
-  const [identity] = useState(() => crypto.randomUUID())
-  const [person, setPerson] = useState(0)
-  const [site, setSite] = useState(0)
+  const [identity] = useState(() => trial?.creationId ?? crypto.randomUUID())
+  const [person, setPerson] = useState(trial?.editor?.person ?? 0)
+  const [site, setSite] = useState(trial?.editor?.site ?? 0)
+  useEffect(() => {
+    onDraft?.({ draft, person, site })
+  }, [onDraft, draft, person, site])
   const selected = draft.people[person]
   const place = draft.places[site]
   const canRemovePerson = draft.people.length > 2 && !personInUse(draft, selected.id)
@@ -71,6 +77,7 @@ export default function WorldEditor({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           id: identity,
+          trial_id: trial?.id,
           package: pkg,
           parent: parent?.id,
           parent_revision: parent?.revision,

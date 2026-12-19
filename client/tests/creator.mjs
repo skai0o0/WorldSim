@@ -23,6 +23,22 @@ const field = (label) =>
 const click = (name) => page.getByRole('button', { name, exact: true }).click()
 const open = (text) => page.locator('summary').filter({ hasText: text }).first().click()
 const wait = (text) => page.getByText(text, { exact: false }).first().waitFor()
+const trialUrl = 'http://127.0.0.1:8781/?trial=creator'
+const reloadTrial = async () => {
+  const count = requests.filter((path) => path.startsWith('POST ')).length
+  await page.reload()
+  await click('Tiếp tục buổi thử')
+  await wait('Đã tiếp tục buổi thử')
+  assert.equal(requests.filter((path) => path.startsWith('POST ')).length, count)
+}
+async function teamFeedback() {
+  await open('Ghi nhận xét')
+  assert.equal(await page.locator('.life-trial textarea').inputValue(), '')
+  assert.equal(await field('Bạn tham gia dự án này thế nào?').inputValue(), '')
+  await field('Bạn tham gia dự án này thế nào?').selectOption('team')
+  await field('Bạn có nhờ hỗ trợ kỹ thuật không?').selectOption('none')
+}
+page.on('dialog', (dialog) => dialog.accept())
 const shot = (name) =>
   page.screenshot({
     path: fileURLToPath(new URL('../../.local/' + name + '.png', import.meta.url)),
@@ -57,7 +73,7 @@ async function run() {
   return (await verified).json()
 }
 try {
-  await page.goto('http://127.0.0.1:8781/?trial=creator')
+  await page.goto(trialUrl)
   await click('Bắt đầu buổi thử')
   await open('Ghi nhận xét')
   await field('Bạn tham gia dự án này thế nào?').selectOption('team')
@@ -137,15 +153,49 @@ try {
   assert.deepEqual(updated.world, receipt.world)
   await wait('Kiểm tra tệp creator-review.json')
   assert.equal(receipt.role, 'team')
+  assert.equal(receipt.recoveries, 0)
   assert.equal(receipt.world.final_hash, verification.checkpoints.at(-1))
   assert.equal(receipt.world.version, world.version)
   assert.equal(receipt.world.places, 3)
   assert.equal(receipt.world.people, 3)
   assert.equal(receipt.world.bonds, 2)
   assert.doesNotMatch(JSON.stringify(receipt), /Hạnh|Tâm|Nhà trọ|khám|6000000|5000000|Xưởng/)
+  const stored = await page.evaluate(() => sessionStorage.getItem('worldsim.creator.v1'))
+  assert.doesNotMatch(stored, /Hạnh|Xưởng|khám|thử nghiệm|engineering|team|checkpoints/)
+  await reloadTrial()
+  await wait('Nhật ký ngày 2')
+  await wait('Xem nhật ký rồi chọn Phát lại từ đầu ở cuối trang.')
+  await teamFeedback()
+  const partial = await download('Tải phiếu dở dang')
+  assert.equal(partial.recoveries, 1)
+  assert.ok(partial.elapsed_seconds >= updated.elapsed_seconds)
+  assert.equal(partial.world.final_hash, null)
+  await click('Phát lại')
+  await wait('Khớp 3 mốc')
+  const recovered = await download('Tải phiếu nhận xét')
+  assert.deepEqual(recovered.world, updated.world)
+  const extra = await page.request.post('http://127.0.0.1:8781/api/worlds/' + world.id + '/runs', {
+    data: { id: crypto.randomUUID(), expected_revision: 2, days: 1 },
+  })
+  assert.equal(extra.status(), 200)
+  const unexpected = []
+  const capture = (download) => unexpected.push(download)
+  page.on('download', capture)
+  await click('Tải phiếu nhận xét')
+  await wait('Thế giới đã thay đổi')
+  await wait('Nhật ký ngày 3')
+  await wait('Xem nhật ký rồi chọn Phát lại từ đầu ở cuối trang.')
+  page.off('download', capture)
+  assert.equal(unexpected.length, 0)
+  await click('Phát lại')
+  await wait('Khớp 4 mốc')
+  const latest = await download('Tải phiếu nhận xét')
+  assert.equal(latest.world.days, 3)
+  assert.equal(latest.world.checkpoints, 4)
+  assert.notEqual(latest.world.final_hash, receipt.world.final_hash)
   assert.ok(!requests.some((path) => /conversations|GET \/api\/worlds$/.test(path)))
   await page.goto('http://127.0.0.1:8781/#worlds')
-  await wait('Nhật ký ngày 2')
+  await wait('Nhật ký ngày 3')
   await open('Phiên bản và lịch sử chạy')
   const pkg = await download('Tải bối cảnh')
   assert.equal(pkg.boards[0].audience, 'managers')
@@ -169,6 +219,89 @@ try {
   assert.notEqual(restored.id, world.id)
   const replay = await run()
   assert.deepEqual(replay, verification)
+  await page.goto(trialUrl)
+  await click('Bắt đầu buổi mới')
+  await field('Tên thế giới').fill('Tiệm gốm')
+  await field('Tên địa điểm').fill('Nhà sau')
+  await field('Địa điểm').selectOption('1')
+  await field('Tên địa điểm').fill('Lò gốm')
+  await field('Tên gọi').fill('Mận')
+  await field('Cư dân').selectOption('1')
+  await field('Tên gọi').fill('Tú')
+  await field('Tuổi').fill('17')
+  await create(422)
+  await wait('Cư dân · 2 · Tuổi · Tối thiểu 18')
+  await page.setViewportSize({ width: 320, height: 900 })
+  await reloadTrial()
+  assert.equal(await field('Tên thế giới').inputValue(), 'Tiệm gốm')
+  assert.equal(await field('Tên địa điểm').inputValue(), 'Lò gốm')
+  assert.equal(await field('Tên gọi').inputValue(), 'Tú')
+  assert.equal(await field('Tuổi').inputValue(), '17')
+  await field('Tuổi').fill('30')
+  await create(422)
+  await wait('Mở mục Quan hệ và xưng hô')
+  await open('Quan hệ và xưng hô')
+  const first = page.locator('.life-direction').first()
+  await first.getByRole('button', { name: 'Đặt xưng hô' }).click()
+  await first.getByLabel('Xưng').fill('mình')
+  await first.getByLabel('Gọi').fill('bạn')
+  await reloadTrial()
+  await open('Quan hệ và xưng hô')
+  assert.equal(await first.getByLabel('Xưng').inputValue(), 'mình')
+  assert.equal(await first.getByLabel('Gọi').inputValue(), 'bạn')
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+  await shot('creator-recovered')
+  // Lose a request first, then lose the response to an explicit retry.
+  const pottery = await create(201)
+  await wait('Một ngày chưa bắt đầu')
+  const runPath = '**/api/worlds/' + pottery.id + '/runs'
+  const worldPath = 'http://127.0.0.1:8781/api/worlds/' + pottery.id
+  await field('Số ngày chạy thêm').selectOption('1')
+  let command
+  await page.route(
+    runPath,
+    async (route) => {
+      command = route.request().postDataJSON()
+      await route.abort()
+    },
+    { times: 1 },
+  )
+  await click('Chạy thêm')
+  await wait('Chưa xác nhận được kết quả')
+  await reloadTrial()
+  await wait('Một ngày chưa bắt đầu')
+  await wait('Đang chờ xác nhận lần chạy')
+  assert.equal((await (await page.request.get(worldPath)).json()).runs.length, 0)
+  assert.equal(await field('Số ngày chạy thêm').inputValue(), '1')
+  await page.route(
+    runPath,
+    async (route) => {
+      assert.deepEqual(route.request().postDataJSON(), command)
+      assert.equal((await route.fetch()).status(), 200)
+      await route.abort()
+    },
+    { times: 1 },
+  )
+  await click('Kiểm tra lại')
+  await wait('Chưa xác nhận được kết quả')
+  await reloadTrial()
+  await wait('Nhật ký ngày 1')
+  await click('Phát lại')
+  await wait('Khớp 2 mốc')
+  await teamFeedback()
+  const potteryReview = await download('Tải phiếu nhận xét')
+  assert.equal(potteryReview.recoveries, 4)
+  assert.equal(potteryReview.world.days, 1)
+  assert.equal((await (await page.request.get(worldPath)).json()).runs.length, 1)
+  await page.context().clearCookies()
+  await page.reload()
+  await click('Tiếp tục buổi thử')
+  await wait('Không thể mở buổi thử trong phiên này')
+  assert.equal(await page.getByText('Tiệm gốm', { exact: true }).count(), 0)
+  assert.equal(await field('Tên gọi').count(), 0)
+  console.log(
+    'Draft, elapsed time, cross-session isolation, lost response and stale replay checks passed',
+  )
   assert.deepEqual(errors, [])
   console.log(
     'Creator checks passed',
