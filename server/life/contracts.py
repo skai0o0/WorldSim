@@ -41,16 +41,19 @@ class Belief(BaseModel):
     previous: dict | None
 
 
-class Card(BaseModel):
+class Appearance(BaseModel):
     activity: str
-    place: str | None
-    destination: str | None
     outfit: str
     posture: str
     gaze: str
     hands: str
     expression: str
     condition: str
+
+
+class Card(Appearance):
+    place: str | None
+    destination: str | None
     ties: dict[str, Tie]
 
 

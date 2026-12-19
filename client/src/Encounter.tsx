@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ArrowLeft, ChatCircleText, CaretDown, PaperPlaneRight } from '@phosphor-icons/react'
 import { api, ApiError, issue } from './api'
-import { at, name, place, type View } from './lifeText'
+import { activity, at, name, place, type View } from './lifeText'
 import type { components } from './schema'
 import './encounter.css'
 
@@ -18,6 +18,10 @@ type Props = {
 const reasons: Record<string, string> = {
   unsupported: 'Chỉ nhận lời nói trong ngoặc kép và hành động đợi. Phần còn lại chưa diễn ra.',
   minute_boundary: 'Đã chạm giới hạn của phút này. Hãy chọn một mốc khác trong khu phố.',
+  listener_left: 'Người nghe đã rời chỗ. Cuộc trò chuyện dừng ở đây.',
+  actor_required: 'Đã dừng trước hành động tiếp theo của bạn. Nhánh này không tự quyết thay bạn.',
+  day_end: 'Đã đến cuối ngày.',
+  encounter_ended: 'Cuộc trò chuyện này đã kết thúc. Bạn có thể mở lại để xem.',
   check_listener: 'Lời gọi chưa khớp người nghe. Kiểm tra lại trước khi nói.',
   out_of_range: 'Hai người cần cùng ở một nơi và đang thức.',
   missing_address: 'Cặp này chưa có đủ cách xưng hô.',
@@ -47,7 +51,8 @@ const status: Record<string, string> = {
 }
 const explain = (reason: string | null) => (reason && reasons[reason]) || issue(reason)
 const message = (error: unknown) => explain(error instanceof ApiError ? error.message : null)
-const clock = (c: Ref, seconds: number) => at(c.minute) + ':' + String(seconds).padStart(2, '0')
+const clock = (c: Ref, seconds: number) =>
+  at(c.minute + Math.floor(seconds / 60)) + ':' + String(seconds % 60).padStart(2, '0')
 const identify = (v: View, c: Ref) => name(v, c.actor) + ' → ' + name(v, c.listener)
 const questions = [
   'Đang làm gì vậy?',
@@ -101,7 +106,7 @@ function Inspect({ v, c }: { v: View; c: Exchange }) {
       ) : (
         observed?.map((s, i) => (
           <p key={i}>
-            <b>{name(v, s.actor)}</b> “{s.words}”
+            <time>{clock(c, s.at)}</time> · <b>{name(v, s.actor)}</b> “{s.words}”
           </p>
         ))
       )}
@@ -119,6 +124,13 @@ function Inspect({ v, c }: { v: View; c: Exchange }) {
               </b>
               {step.decision && ' · ' + reasons[step.decision]}
               {step.superseded && ' · Hủy lời đáp đang chờ'}
+              {step.speech && (
+                <small>
+                  Đã nghe lúc {clock(c, step.speech.at)} ·{' '}
+                  {step.audience?.map((id) => name(v, id)).join(', ')}
+                </small>
+              )}
+              {!!step.unspent && <small>Còn {step.unspent} giây chưa đợi.</small>}
               {step.writer && (
                 <small>
                   {step.writer.source === 'approved_line'
@@ -142,6 +154,45 @@ function Inspect({ v, c }: { v: View; c: Exchange }) {
   )
 }
 
+function StepLog({ v, c, step }: { v: View; c: Exchange; step: Schema['EncounterStep'] }) {
+  const speech = step.speech
+  const changes = (step.presence ?? []).map((change) => {
+    const movement = (ids: string[], verb: string) =>
+      ids.length ? ids.map((id) => name(v, id)).join(', ') + ' ' + verb + '. ' : ''
+    return {
+      at: change.at,
+      node: (
+        <p key={change.at}>
+          <time>{clock(c, change.at)}</time> · {movement(change.joined, 'đến')}
+          {movement(change.left, 'rời đi')}
+        </p>
+      ),
+    }
+  })
+  if (speech)
+    changes.push({
+      at: speech.at,
+      node: (
+        <div className={speech.actor === c.actor ? 'meet-mine' : 'meet-other'} key="speech">
+          <small>
+            {name(v, speech.actor)} · {clock(c, speech.at)}
+          </small>
+          <div>{speech.words}</div>
+        </div>
+      ),
+    })
+  if (step.status === 'failed')
+    changes.push({
+      at: step.due ?? step.elapsed,
+      node: (
+        <p key="error" role="alert">
+          Không có lời đáp do lỗi dịch vụ. {explain(step.reason ?? null)}
+        </p>
+      ),
+    })
+  return changes.sort((a, b) => a.at - b.at).map((item) => item.node)
+}
+
 function Conversation({ v, initial, leave }: { v: View; initial: Exchange; leave: () => void }) {
   const [c, setC] = useState(initial)
   const [draft, setDraft] = useState('')
@@ -157,7 +208,8 @@ function Conversation({ v, initial, leave }: { v: View; initial: Exchange; leave
   const own = c.address[c.actor]
   const others = c.audience.filter((id) => id !== c.actor && id !== c.listener)
   const latest = c.turns.at(-1)
-  const remaining = 59 - c.elapsed
+  const ended = !!c.ended
+  const unspent = latest?.steps.at(-1)?.unspent
   useEffect(() => {
     if (feed.current) feed.current.scrollTop = feed.current.scrollHeight
   }, [c])
@@ -215,98 +267,114 @@ function Conversation({ v, initial, leave }: { v: View; initial: Exchange; leave
         Bạn xưng “{own.self_term}”, gọi {name(v, c.listener)} là “{own.address_term}”.{' '}
         {name(v, c.listener)} xưng “{terms.self_term}”, gọi bạn là “{terms.address_term}”.
       </small>
-      <small>
-        {others.length
-          ? 'Cùng nghe có ' + others.map((id) => name(v, id)).join(', ') + '.'
-          : 'Chỉ có hai người nghe.'}
-      </small>
+      {!ended && (
+        <small>
+          {others.length
+            ? 'Cùng nghe có ' + others.map((id) => name(v, id)).join(', ') + '.'
+            : 'Chỉ có hai người nghe.'}
+        </small>
+      )}
+      <details className="meet-people">
+        <summary>Trạng thái tại {c.clock.slice(11, 19)}</summary>
+        {Object.entries(c.cards).map(([id, card]) => (
+          <div key={id}>
+            <b>{name(v, id)}</b> · {activity[card.activity]} · {card.condition}
+            <small>{card.outfit}</small>
+            <small>
+              {card.posture} · Hướng nhìn {card.gaze.toLocaleLowerCase('vi')} · Tay{' '}
+              {card.hands.toLocaleLowerCase('vi')} · Biểu cảm{' '}
+              {card.expression.toLocaleLowerCase('vi')}
+            </small>
+          </div>
+        ))}
+      </details>
       <div className="meet-feed" ref={feed} role="log" aria-label="Lời đã nói">
         {!c.turns.length && (
           <p>Bạn đang vào vai {name(v, c.actor)}. Chọn một câu gợi ý hoặc tự viết lời mở đầu.</p>
         )}
         {c.turns.flatMap((turn) =>
-          turn.steps.map((step) => {
-            const s = step.speech
-            if (!s)
-              return step.status === 'failed' ? (
-                <p role="alert" key={step.revision}>
-                  Không có lời đáp do lỗi dịch vụ. {explain(step.reason ?? null)}
-                </p>
-              ) : null
-            return (
-              <div className={s.actor === c.actor ? 'meet-mine' : 'meet-other'} key={step.revision}>
-                <small>
-                  {name(v, s.actor)} · {clock(c, s.at)}
-                </small>
-                <div>{s.words}</div>
-              </div>
-            )
-          }),
+          turn.steps.map((step) => <StepLog v={v} c={c} step={step} key={step.revision} />),
         )}
       </div>
       <div role="status" className="meet-hint">
         {locked
           ? 'Đang xử lý lượt…'
-          : latest?.reason
-            ? explain(latest.reason)
-            : c.due != null
-              ? 'Còn ' + (c.due - c.elapsed) + ' giây tới lượt đáp. Bạn có thể nói tiếp hoặc đợi.'
-              : latest?.steps.some((step) => step.speech) &&
-                  latest.steps.filter((step) => step.speech).at(-1)?.status === 'quiet'
-                ? name(v, c.listener) + ' im lặng.'
-                : 'Còn ' + remaining + ' giây trong phút này. Thời gian chỉ trôi khi bạn đợi.'}
+          : c.ended
+            ? explain(c.ended) + (unspent ? ' Còn ' + unspent + ' giây chưa đợi.' : '')
+            : latest?.reason
+              ? explain(latest.reason)
+              : c.due != null
+                ? 'Còn ' + (c.due - c.elapsed) + ' giây tới lượt đáp. Bạn có thể nói tiếp hoặc đợi.'
+                : latest?.steps.at(-1)?.status === 'quiet' ||
+                    (latest?.steps.some((step) => step.speech) &&
+                      latest.steps.filter((step) => step.speech).at(-1)?.status === 'quiet')
+                  ? name(v, c.listener) + ' im lặng.'
+                  : 'Thời gian chỉ trôi khi bạn đợi. Mỗi lần có thể đợi tối đa 60 phút.'}
       </div>
-      <div className="meet-prompts">
-        {questions.map((q) => (
-          <button
-            key={q}
-            disabled={locked || !!retry || remaining < 3 || !!draft.trim()}
-            onClick={() => setDraft('"' + q + '" ' + wait)}
-          >
-            {q}
-          </button>
-        ))}
-      </div>
+      {!ended && (
+        <div className="meet-prompts">
+          {questions.map((q) => (
+            <button
+              key={q}
+              disabled={locked || !!retry || !!draft.trim()}
+              onClick={() => setDraft('"' + q + '" ' + wait)}
+            >
+              {q}
+            </button>
+          ))}
+        </div>
+      )}
       <form
         onSubmit={(e) => {
           e.preventDefault()
           void send(draft)
         }}
       >
-        <textarea
-          rows={2}
-          aria-label="Lời của bạn"
-          maxLength={3000}
-          placeholder={'"Đang làm gì vậy?" *Tôi đợi 3 giây.*'}
-          value={draft}
-          disabled={locked || !!retry || remaining === 0}
-          onChange={(e) => setDraft(e.target.value)}
-        />
+        {!ended && (
+          <textarea
+            rows={2}
+            aria-label="Lời của bạn"
+            maxLength={3000}
+            placeholder={'"Đang làm gì vậy?" *Tôi đợi 3 giây.*'}
+            value={draft}
+            disabled={locked || !!retry}
+            onChange={(e) => setDraft(e.target.value)}
+          />
+        )}
         {error && <p role="alert">{error}</p>}
         <div className="meet-row">
           <button type="button" aria-expanded={inspect} onClick={() => setInspect(!inspect)}>
             Luồng dữ liệu <CaretDown />
           </button>
-          <span className="meet-controls">
-            {retry ? (
-              <button type="button" onClick={() => void send(retry.text)} disabled={locked}>
-                Thử lại lượt này
-              </button>
-            ) : (
-              <>
-                <button
-                  type="button"
-                  disabled={locked || remaining === 0 || !!draft.trim()}
-                  onClick={() => void send('*Tôi đợi ' + Math.min(3, remaining) + ' giây.*')}
-                >
-                  Đợi {Math.min(3, remaining)} giây
+          {!ended && (
+            <span className="meet-controls">
+              {retry ? (
+                <button type="button" onClick={() => void send(retry.text)} disabled={locked}>
+                  Thử lại lượt này
                 </button>
-                <button className="life-primary" disabled={locked || !draft.trim() || !remaining}>
-                  <PaperPlaneRight /> Gửi
-                </button>
-              </>
-            )}
-          </span>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    disabled={locked || !!draft.trim()}
+                    onClick={() => void send(wait)}
+                  >
+                    Đợi 3 giây
+                  </button>
+                  <button
+                    type="button"
+                    disabled={locked || !!draft.trim()}
+                    onClick={() => void send('*Tôi đợi 1 phút.*')}
+                  >
+                    Đợi 1 phút
+                  </button>
+                  <button className="life-primary" disabled={locked || !draft.trim()}>
+                    <PaperPlaneRight /> Gửi
+                  </button>
+                </>
+              )}
+            </span>
+          )}
         </div>
       </form>
       {inspect && <Inspect v={v} c={c} />}
@@ -380,8 +448,8 @@ function Picker({
     <>
       <div className="meet-row">
         <span>
-          Chọn hai người ở cùng một nơi. Nhánh riêng kéo dài tối đa 59 giây và giữ nguyên nhật ký
-          khu phố.
+          Chọn hai người ở cùng một nơi. Khi bạn đợi, cư dân vẫn sinh hoạt theo giờ của khu phố.
+          Cuộc trò chuyện được lưu riêng.
         </span>
         {v.minute !== 736 && (
           <button onClick={seek} disabled={disabled || busy}>

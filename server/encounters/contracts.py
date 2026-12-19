@@ -1,4 +1,4 @@
-"""Wire data for a private branch at one already simulated minute."""
+"""Wire data for a private branch anchored to a simulated day."""
 
 from datetime import datetime
 from typing import Literal
@@ -6,6 +6,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field
 
+from ..life.contracts import Appearance
 from ..life.package import Key, Record
 
 
@@ -41,6 +42,12 @@ class Spoken(BaseModel):
     address_term: str | None
 
 
+class Presence(BaseModel):
+    at: int
+    joined: list[str]
+    left: list[str]
+
+
 class EncounterStep(BaseModel):
     revision: int
     elapsed: int
@@ -51,6 +58,9 @@ class EncounterStep(BaseModel):
     superseded: bool = False
     writer: dict | None = None
     reason: str | None = None
+    audience: list[str] = Field(default_factory=list)
+    presence: list[Presence] = Field(default_factory=list)
+    unspent: int = Field(default=0, ge=0)
 
 
 class EncounterTurn(BaseModel):
@@ -65,6 +75,7 @@ class EncounterTurn(BaseModel):
 
 class Encounter(EncounterRef):
     clock: datetime
+    cards: dict[str, Appearance]
     source_revision: int
     state_hash: str
     place: str
@@ -72,3 +83,4 @@ class Encounter(EncounterRef):
     address: dict[str, dict[str, str]]
     turns: list[EncounterTurn]
     due: int | None
+    ended: str | None

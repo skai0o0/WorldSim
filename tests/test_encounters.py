@@ -14,6 +14,7 @@ from server.config import ROOT, Settings, database_url
 from server.encounters.api import apply_step, reserve
 from server.encounters.contracts import StartEncounter
 from server.encounters.dialogue import advance, make_frame, parse
+from server.encounters.timeline import Change
 from server.inference import StreamError
 from server.life.engine import Day
 from server.life.package import GateDelay, Package
@@ -134,15 +135,32 @@ def test_only_current_speaking_form_reaches_the_writer():
     assert f["address"][VY]["self_term"] == "em"
 
 
-def test_wait_cannot_jump_past_a_boundary_or_destroy_a_bid():
+def test_wait_needs_a_checked_projection_and_preserves_earlier_replies():
     p = alley()
     f = frame(p, snapshot(p, 736), 736)
     state = {"elapsed": 57}
-    result = say(f, ASK + WAIT, state=state)
-    assert result[-1]["reason"] == "minute_boundary"
+    with pytest.raises(ValueError, match="missing_wait_projection"):
+        say(f, ASK + WAIT, state=state)
     assert state["elapsed"] == 57 and state["pending"]["due"] == 59
     completion = say(f, "*Đợi 2 giây.*", state=state)
     assert completion[0]["speech"]["at"] == 59 and "pending" not in state
+
+
+def test_splitting_a_wait_preserves_the_authorized_follow_up():
+    p = alley()
+    f = frame(p, snapshot(p, 736), 736)
+
+    def run(delays):
+        state = {"elapsed": 0}
+        say(f, ASK + " *Đợi 2 giây.*", state=state)
+        advance(f, state, parse("*Đợi 1 phút.*")[0], None, changes=[])
+        say(f, '"Sao biết vậy?"', state=state)
+        steps = say(f, delays, state=state)
+        return steps[-1], state
+
+    single = run("*Đợi 2 giây.*")
+    assert single[0]["decision"] == "board_source"
+    assert single == run("*Đợi 1 giây.* *Đợi 1 giây.*")
 
 
 def test_scope_interruptions_and_publication():
@@ -162,7 +180,7 @@ def test_scope_interruptions_and_publication():
     assert reply[0]["status"] == "scheduled" and reply[2]["superseded"]
     assert reply[2]["decision"] == "space_requested" and reply[-1]["status"] == "wait"
     assert say(f, '"Tiền lương tháng này sao rồi?"')[0]["decision"] == "private"
-    assert say(f, ASK, state={"elapsed": 58})[0]["reason"] == "minute_boundary"
+    assert say(f, ASK, state={"elapsed": 58})[0]["due"] == 60
     invalid = say(f, ASK + WAIT, lambda p: ("forbidden draft", {}))[-1]
     assert invalid["writer"]["source"] == "approved_line" and "forbidden" not in str(
         invalid
@@ -198,7 +216,7 @@ async def conversation(url):
 
 
 @asynccontextmanager
-async def open_conversation(url):
+async def open_conversation(url, minute=736, package=None, actor=VY, listener=HUY):
     calls = []
     hold = asyncio.Event()
     hold.set()
@@ -224,7 +242,10 @@ async def open_conversation(url):
         assert (
             await client.post(
                 "/api/worlds",
-                json={"id": wid, "package": alley().model_dump(mode="json")},
+                json={
+                    "id": wid,
+                    "package": (package or alley()).model_dump(mode="json"),
+                },
             )
         ).status_code == 201
         assert (
@@ -233,14 +254,14 @@ async def open_conversation(url):
                 json={"id": str(uuid4()), "expected_revision": 0, "days": 1},
             )
         ).status_code == 200
-        at = (await client.get(world + "?day=1&minute=736")).json()
+        at = (await client.get(world + f"?day=1&minute={minute}")).json()
         origin = {
             "expected_revision": 1,
             "id": str(uuid4()),
-            "actor": VY,
-            "listener": HUY,
+            "actor": actor,
+            "listener": listener,
             "day": 1,
-            "minute": 736,
+            "minute": minute,
             "state_hash": at["state_hash"],
         }
         res = await client.post(world + "/encounters", json=origin)
@@ -254,6 +275,242 @@ async def open_conversation(url):
             hold,
             entered,
         )
+
+
+async def play(client, path, rev, command):
+    res = await client.post(path + "/turns", json=turn(rev, command))
+    assert res.status_code == 200, res.text
+    return res.json()
+
+
+async def test_newcomer_hears_reply_but_never_the_question(url):
+    async with open_conversation(url, 719) as (c, world, _, path, calls, _, _):
+        before = (await c.get(world)).json()
+        pending = await play(c, path, 0, "*Đợi 58 giây.* " + ASK)
+        assert MAI not in pending["audience"] and pending["due"] == 60
+        assert not calls and not (await c.get(path + "/observations/" + MAI)).json()
+        response = await play(c, path, 2, "*Đợi 1 phút.*")
+        assert response["clock"].endswith("12:00:58+07:00")
+        assert MAI in response["audience"]
+        step = response["turns"][-1]["steps"][0]
+        assert step["presence"] == [{"at": 60, "joined": [MAI], "left": []}]
+        heard = (await c.get(path + "/observations/" + MAI)).json()
+        assert len(heard) == 1 and heard[0]["actor"] == HUY and heard[0]["at"] == 60
+        assert "audience" not in heard[0] and "presence" not in heard[0]
+        assert len(calls) == 1 and calls[0]["time"].endswith("12:00:00+07:00")
+        assert (await c.get(path)).json() == response
+        assert (await c.get(world)).json() == before
+
+
+async def test_historical_utterances_use_the_original_audience(url):
+    async with open_conversation(url, 719) as (c, _, origin, path, calls, _, _):
+        await play(c, path, 0, '"Chào anh."')
+        engine = create_engine(url)
+        # Reproduce the original row shape, before audience lists and role cards.
+        with engine.begin() as conn:
+            conn.execute(
+                text("UPDATE encounters SET frame=frame - 'participant' WHERE id=:id"),
+                {"id": origin["id"]},
+            )
+            conn.execute(
+                text(
+                    "UPDATE encounter_turns SET steps=steps #- '{0,audience}' WHERE encounter_id=:id"
+                ),
+                {"id": origin["id"]},
+            )
+        engine.dispose()
+        reply = await play(c, path, 1, "*Tôi đợi 1 phút.*")
+        assert len(calls) == 1 and MAI in reply["audience"]
+        assert MAI not in reply["turns"][0]["steps"][0]["audience"]
+        assert (await c.get(path + "/observations/" + MAI)).json() == []
+        assert len((await c.get(path + "/observations/" + HUY)).json()) == 2
+
+
+async def test_later_departure_does_not_erase_an_observation(url):
+    async with open_conversation(url, 899, actor=VY, listener=MAI) as (
+        c,
+        _,
+        _,
+        path,
+        calls,
+        _,
+        _,
+    ):
+        data = await play(
+            c, path, 0, '"Chào chị." *Đợi 2 phút.* "Đang làm gì vậy?" *Đợi 2 giây.*'
+        )
+        assert HUY not in data["audience"]
+        heard = (await c.get(path + "/observations/" + HUY)).json()
+        assert [s["at"] for s in heard] == [0, 2]
+        assert len(calls) == 2
+        first = data["turns"][0]["steps"][1]
+        assert first["presence"] == [{"at": 60, "joined": [], "left": [HUY]}]
+        assert HUY in first["audience"]
+        assert HUY not in data["turns"][0]["steps"][3]["audience"]
+
+
+@pytest.mark.parametrize("offset,expected", [(57, "Mai"), (58, "anh"), (59, "anh")])
+async def test_roster_checked_at_speech_not_the_end_of_wait(url, offset, expected):
+    async with open_conversation(url, 735) as (c, world, _, path, calls, _, _):
+        # Advancing the preview must not invalidate a sealed earlier day.
+        assert (
+            await c.post(
+                world + "/runs",
+                json={"id": str(uuid4()), "expected_revision": 1, "days": 1},
+            )
+        ).status_code == 200
+        data = await play(
+            c, path, 0, f"*Đợi {offset} giây.* " + ASK + " *Đợi 10 giây.*"
+        )
+        assert data["elapsed"] == offset + 10
+        assert calls[0]["evidence"]["name"] == expected
+        assert calls[0]["evidence"]["minute"] == (736 if expected == "anh" else 480)
+        assert data["turns"][0]["steps"][-1]["speech"]["at"] == offset + 2
+        if offset == 57:
+            await play(c, path, 3, ASK + WAIT)
+            assert calls[1]["evidence"]["name"] == "anh"
+        else:
+            await play(c, path, 3, '"Sao biết vậy?"' + WAIT)
+            assert calls[1]["intent"] == "board_source"
+
+
+async def test_witness_blocks_restricted_answer_before_model_call(url):
+    data = alley().model_dump()
+    for person in data["people"]:
+        if person["id"] == SAU:
+            person.update(
+                home="rice_shop", work="rooms", start=480, finish=708, day_off=6
+            )
+    package = Package.model_validate(data)
+    async with open_conversation(url, 719, package) as (c, _, _, path, calls, _, _):
+        answer = await play(c, path, 0, "*Đợi 59 giây.* " + ASK + WAIT)
+        assert SAU in answer["audience"]
+        cue, result = answer["turns"][0]["steps"][-2:]
+        assert cue["status"] == "scheduled" and SAU not in cue["audience"]
+        assert result["status"] == "quiet" and result["decision"] == "no_evidence"
+        assert result["superseded"] and not calls
+        assert not (await c.get(path + "/observations/" + SAU)).json()
+
+
+async def test_stop_on_departure_keeps_pending_tail_private(url):
+    async with open_conversation(url, 899) as (c, _, _, path, calls, _, _):
+        cmd = turn(0, '*Đợi 58 giây.* "Chào anh." *Đợi 1 phút.* "Câu chưa nói."')
+        data = (await c.post(path + "/turns", json=cmd)).json()
+        assert data["elapsed"] == 60 and data["ended"] == "listener_left"
+        assert HUY not in data["audience"] and not calls and data["due"] is None
+        final = data["turns"][0]
+        assert final["cursor"] == 2 and final["status"] == "blocked"
+        assert final["steps"][-1]["unspent"] == 58
+        assert final["steps"][-1]["superseded"]
+        assert (await c.post(path + "/turns", json=cmd)).json() == data
+        assert (await c.post(path + "/turns", json=turn(3, ASK))).status_code == 409
+        heard = (await c.get(path + "/observations/" + HUY)).json()
+        assert [s["words"] for s in heard] == ["Chào anh."]
+
+
+async def test_stop_before_player_action_with_earlier_reply(url):
+    async with open_conversation(url, 759) as (c, _, _, path, calls, _, _):
+        response = await play(c, path, 0, '"Đang làm gì vậy?" *Đợi 2 phút.* "Em nhận."')
+        assert len(calls) == 1 and calls[0]["state"]["activity"] == "work"
+        assert response["ended"] == "actor_required" and response["elapsed"] == 59
+        assert response["turns"][0]["steps"][1]["unspent"] == 61
+        assert response["turns"][0]["cursor"] == 1
+        heard = (await c.get(path + "/observations/" + HUY)).json()
+        assert [s["at"] for s in heard] == [0, 2] and "Em nhận" not in str(heard)
+
+
+def test_address_and_activity_are_selected_at_the_due_second():
+    p = alley()
+    f = frame(p, snapshot(p, 736), 736)
+    state = {"elapsed": 59}
+    say(f, '"Đang làm gì vậy?"', state=state)
+    changed = {
+        **f,
+        "address": {
+            **f["address"],
+            HUY: {"self_term": "tôi", "address_term": "cô", "usage": "company"},
+        },
+        "body": {**f["body"], "activity": "meal"},
+    }
+    reply = advance(
+        f,
+        state,
+        parse(WAIT)[0],
+        lambda packet: (packet["lines"][0], {}),
+        changes=[Change(60, changed)],
+    )
+    assert reply["speech"]["words"] == "Tôi đang ăn cơm nè."
+    assert reply["speech"]["address_term"] == "cô"
+    assert reply["writer"]["packet"]["usage"] == "company"
+
+
+@pytest.mark.parametrize("conflict,expected,offers", [(False, 436, 7), (True, 429, 8)])
+async def test_choosing_a_role_does_not_bias_the_autonomous_week(
+    url, conflict, expected, offers
+):
+    raw = alley().model_dump(mode="json")
+    if conflict:
+        next(p for p in raw["people"] if p["id"] == HUY)["day_off"] = 6
+    async with open_conversation(url, package=Package.model_validate(raw)) as (
+        c,
+        first,
+        origin,
+        path,
+        calls,
+        _,
+        _,
+    ):
+        # Compare all events, including their actors, recipients, options, observations
+        # and effects. A checkpoint comparison alone would miss transient behavior.
+        runs = [(first, path)]
+        for actor in (HUY, None):
+            wid = str(uuid4())
+            world = "/api/worlds/" + wid
+            assert (
+                await c.post("/api/worlds", json={"id": wid, "package": raw})
+            ).status_code == 201
+            assert (
+                await c.post(
+                    world + "/runs",
+                    json={"id": str(uuid4()), "expected_revision": 0, "days": 1},
+                )
+            ).status_code == 200
+            fork = None
+            if actor:
+                src = {**origin, "id": str(uuid4()), "actor": actor, "listener": VY}
+                assert (
+                    await c.post(world + "/encounters", json=src)
+                ).status_code == 201
+                fork = "/api/encounters/" + src["id"]
+            runs.append((world, fork))
+        weeks = []
+        for world, fork in runs:
+            result = await c.post(
+                world + "/runs",
+                json={"id": str(uuid4()), "expected_revision": 1, "days": 6},
+            )
+            assert result.status_code == 200
+            logs = []
+            for day in range(1, 8):
+                data = (await c.get(world + f"?day={day}&minute=1440")).json()
+                logs.extend(data["events"])
+            assert len(logs) == expected
+            kinds = [e["kind"] for e in logs]
+            assert (
+                kinds.count("offer") == offers
+                and kinds.count("clock_in") == kinds.count("wages") == 36
+            )
+            assert kinds.count("decline_cover" if conflict else "accept_cover") == 1
+            check = (await c.get(world + "/replay")).json()
+            assert check["events"] == expected and check["inference_calls"] == 0
+            weeks.append((logs, check["checkpoints"]))
+            if fork:
+                dormant = (await c.get(fork)).json()
+                assert (
+                    dormant["revision"] == dormant["elapsed"] == 0
+                    and dormant["turns"] == []
+                )
+        assert weeks[0] == weeks[1] == weeks[2] and not calls
 
 
 async def test_pinned_fork_replay_and_visibility(conversation):

@@ -4,9 +4,32 @@
 
 **Scope.** This is the local M4 and M5 engineering trial. The week, month, creator editor, private counter and replay paths ran on this workstation. Reader scores, an independent creator session and a comparative routing cost remain open. These results do not establish readiness for public release.
 
+## Changing audiences and participant roles
+
+The [live Chrome exercise](../client/tests/encounters.mjs) used the local Gemma route, the day-one alley setting and schema `0006_encounters`. The simulation clock and measured inference times are independent. All three answers below were accepted directly. This is a functional check of constrained wording, separate from the 200-command latency sample.
+
+| Branch time | Observation | Inference |
+|---|---|---:|
+| 11:59:58 → 12:00:00 | Mai arrived after the question and heard only Huy's answer, “Theo lịch thì ngày mai tới lượt Mai.” | 570 ms |
+| 12:15:59 → 12:16:01 | The board changed one second after Vy asked. Huy replied, “Theo lịch thì ngày mai tới lượt anh.” | 678 ms |
+| 12:17:01 → 12:17:03 | Vy asked about his source at the edge of the context window. Two one-second waits preserved the reply, “Anh thấy trên bảng phân ca.” | 730 ms |
+
+In another branch, Huy left at 15:00 when he would have answered. No reply appeared, 58 seconds of waiting remained and the next line was withheld. A synthetic case added a visitor outside the board audience. The listener's planned roster answer was canceled before inference. The [regression suite](../tests/test_encounters.py) also exercises speech immediately before, at and after the correction, different wait partitions and historical rows without audience lists.
+
+### Selecting a role without issuing commands
+
+The PostgreSQL exercise ran six independent seven-day previews. Each schedule was repeated with a dormant Vy branch, a dormant Huy branch and no participant branch. The role was chosen at a day-one snapshot after that day had run. Each preview then advanced six more days under its original policies. All event fields and all eight replay checkpoints matched within each group. The two opened conversations per group stayed at revision zero with no speech or model calls.
+
+| Schedule | Events per week | Lunch offers | Shift request | Shifts started and paid |
+|---|---:|---:|---|---:|
+| Original alley | 436 | 7 | Accepted | 36 |
+| Huy has a conflicting shift | 429 | 8 | Declined | 36 |
+
+This checks isolation while a participant branch is idle. It does not establish the absence of bias after a person acts or in other settings.
+
 ## Participant conversation at a saved minute
 
-The [Chrome exercise](../client/tests/encounters.mjs) used migration `0006_encounters` and an isolated browser identity. On day one at 12:16, Vy asked Huy about tomorrow's roster and then his source. Local Gemma returned two accepted options, “Theo lịch thì ngày mai tới lượt anh.” and “Anh thấy trên bảng phân ca.” The recorded calls took 840 and 743 ms in this run. These two calls exercise constrained selection. They cannot estimate a latency percentile or establish human ratings.
+The original [Chrome exercise](../client/tests/encounters.mjs) at `c9f7b66` used migration `0006_encounters` and an isolated browser identity. On day one at 12:16, Vy asked Huy about tomorrow's roster and then his source. Local Gemma returned two accepted options, “Theo lịch thì ngày mai tới lượt anh.” and “Anh thấy trên bảng phân ca.” The recorded calls took 840 and 743 ms in this run. These two calls exercise constrained selection. They cannot estimate a latency percentile or establish human ratings.
 
 Mai heard both lines and cô Sáu heard neither. Reload preserved a pending reply. A request to stop canceled it. A conflicting vocative delivered no speech. The saved branch reopened with two resident lines. Chrome checked 1360 and 390 pixel widths, including usable composer width. Separate [synthetic checks](../tests/test_encounters.py) cover the earlier board, private evidence, a visitor outside the board audience, direct and secondhand accounts, a second setting, invalid drafts, outages, idempotency, isolation and revocation.
 

@@ -130,6 +130,8 @@ Report sample sizes, group distributions, uncertainty and failures. Expand indep
 
 ### Detecting participant bias
 
+See the [paired week results](alpha-results.md#selecting-a-role-without-issuing-commands) and [PostgreSQL test](../tests/test_encounters.py) for the first two schedules. Run `./.venv/Scripts/python.exe -m pytest -q tests/test_encounters.py -k choosing_a_role` to repeat them on the isolated test database.
+
 Run comparable branches that differ only in which resident carries the participant label, without commands and with automatic policies active. Compare unsolicited approaches, refusal rates, unexplained meetings and abandoned schedules. With identical evidence and seeds, a UI label must leave choices unchanged. Once the participant acts, differences should trace back to those actions.
 
 Review an ordinary day, an unattended week and a persistent misunderstanding. Look for unexplained events, residents waiting to be prompted, relationships growing with message count alone, repetitive drama, perfect recall and spontaneous shared secrets. Set no quotas for arguments, romances or revelations.

@@ -108,6 +108,87 @@ try {
   await panel.getByRole('button', { name: /Vy → Huy/ }).click()
   await panel.getByText(/Lời gọi chưa khớp/).waitFor()
   assert.equal(await journal.locator('.meet-other').count(), 2)
+  const openAt = async (minute) => {
+    await click('Các cuộc trò chuyện')
+    const slider = page.getByRole('slider', { name: 'Phút trong ngày' })
+    const loaded = page.waitForResponse(
+      (r) => r.url().includes('minute=' + minute) && r.request().method() === 'GET',
+    )
+    await slider.fill(String(minute))
+    await slider.press('Enter')
+    assert.ok((await loaded).ok())
+    await panel.getByRole('combobox', { name: 'Bạn vào vai' }).selectOption({ label: 'Vy' })
+    await panel.getByRole('combobox', { name: 'Nói với' }).selectOption({ label: 'Huy' })
+    const view = await post('Bắt đầu trò chuyện', '/encounters')
+    assert.equal(view.minute, minute)
+    await address.waitFor()
+  }
+  await openAt(719)
+  await label('Lời của bạn').fill('*Tôi đợi 58 giây.* "Ngày mai ai trực vậy?"')
+  await post('Gửi', '/turns')
+  const arrival = await post('Đợi 1 phút', '/turns')
+  const early = arrival.turns[1].steps[0]
+  assert.equal(early.speech.at, 60)
+  assert.match(early.speech.words, /tới lượt Mai/)
+  assert.equal(early.writer.packet.evidence.minute, 480)
+  await journal.getByText(/12:00:00 · Mai đến/).waitFor()
+  await panel.getByText('Trạng thái tại 12:00:58').click()
+  await panel
+    .locator('.meet-people')
+    .getByText(/Đang làm việc/, { exact: false })
+    .first()
+    .waitFor()
+  await click('Luồng dữ liệu')
+  await label('Góc nghe').selectOption({ label: 'Mai' })
+  const observations = panel.locator('.meet-inspect > p')
+  await observations.filter({ hasText: early.speech.words }).waitFor()
+  assert.equal(await observations.count(), 1)
+  await click('Luồng dữ liệu')
+  await label('Lời của bạn').fill(
+    '*Tôi đợi 15 phút.* *Tôi đợi 1 giây.* "Ngày mai ai trực vậy?" *Tôi đợi 3 giây.*',
+  )
+  const corrected = await post('Gửi', '/turns')
+  const later = corrected.turns.at(-1).steps.at(-1)
+  assert.equal(later.writer.packet.evidence.minute, 736)
+  assert.equal(later.writer.packet.time.slice(11, 19), '12:16:01')
+  assert.match(later.speech.words, /tới lượt anh/)
+  assert.equal(corrected.clock.slice(11, 19), '12:16:02')
+  assert.equal(corrected.cards[corrected.listener].outfit, later.writer.packet.state.outfit)
+  await journal.getByText(/Huy · 12:16:01/).waitFor()
+  for (const reply of [early, later])
+    console.log(
+      reply.writer.packet.time,
+      reply.speech.words,
+      reply.writer.source,
+      reply.writer.duration_ms + ' ms',
+    )
+  await page.reload()
+  await journal.getByText(/Huy · 12:16:01/).waitFor()
+  await journal.getByText(/12:00:00 · Mai đến/).waitFor()
+  await capture(390)
+  await label('Lời của bạn').fill('*Đợi 59 giây.* "Sao biết vậy?" *Đợi 1 giây.* *Đợi 1 giây.*')
+  const split = await post('Gửi', '/turns')
+  const source = split.turns.at(-1).steps.at(-1)
+  assert.equal(source.status, 'spoken')
+  assert.equal(source.decision, 'board_source')
+  assert.equal(source.writer.packet.time.slice(11, 19), '12:17:03')
+  assert.equal(source.writer.packet.evidence.minute, 736)
+  console.log(
+    'Split wait',
+    source.speech.words,
+    source.writer.source,
+    source.writer.duration_ms + ' ms',
+  )
+  await openAt(899)
+  await label('Lời của bạn').fill('*Đợi 58 giây.* "Chào anh." *Đợi 1 phút.* "Chưa nói."')
+  const departure = await post('Gửi', '/turns')
+  assert.equal(departure.ended, 'listener_left')
+  await journal.getByText(/15:00:00 · Huy rời đi/).waitFor()
+  await panel.getByText(/Còn 58 giây chưa đợi/).waitFor()
+  assert.equal(await label('Lời của bạn').count(), 0)
+  assert.doesNotMatch(await journal.innerText(), /Chưa nói/)
+  assert.equal(await journal.locator('.meet-other').count(), 0)
+  console.log('Arrival, scoped observations, board correction, reload and departure passed')
   assert.deepEqual(errors, [])
   console.log(
     'Pinned meeting, audience, interruption, blocked vocative, reload and desktop/mobile checks passed',

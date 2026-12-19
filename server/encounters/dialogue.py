@@ -42,12 +42,17 @@ def make_frame(world, snapshot, command):
         or digest(snapshot) != command.state_hash
     ):
         raise HTTPException(409, "stale_revision")
+    return room_frame(world, snapshot, command)
+
+
+def room_frame(world, snapshot, command):
+    """Use the original clock anchor and the occupants at this particular instant."""
     people = snapshot["people"]
     actor, listener = command.actor, command.listener
     if actor == listener or actor not in people or listener not in people:
         raise HTTPException(422, "invalid_pair")
     place = people[actor]["place"]
-    room = [pid for pid, p in people.items() if p["place"] == place and eligible(p)]
+    room = occupants(people, place)
     if actor not in room or listener not in room:
         raise HTTPException(422, "out_of_range")
     if actor not in people[listener]["ties"] or listener not in people[actor]["ties"]:
@@ -117,14 +122,29 @@ def make_frame(world, snapshot, command):
         "actor": actor,
         "listener": listener,
         "place": place,
-        "audience": sorted(room),
+        "audience": room,
         "start": start.isoformat(),
         "address": terms,
         "evidence": evidence,
         "names": {pid: context.people[pid].name for pid in (actor, listener)},
-        "body": {"activity": p["activity"], "outfit": p["outfit"], **describe(p)},
+        "body": appearance(p),
+        "participant": appearance(people[actor]),
         "available": p["activity"] != "appointment" and tie["trust"] > tie["friction"],
     }
+
+
+def appearance(person):
+    return {
+        "activity": person["activity"],
+        "outfit": person["outfit"],
+        **describe(person),
+    }
+
+
+def occupants(people, place):
+    return sorted(
+        pid for pid, p in people.items() if p["place"] == place and eligible(p)
+    )
 
 
 def parse(text):
@@ -287,18 +307,23 @@ def packet(frame, bid):
     }
 
 
-def advance(frame, state, step, writer):
+def expire_context(state, at):
+    if at - state.get("last_at", 0) > 60:
+        state.pop("topic", None)
+        state.pop("last", None)
+
+
+def advance(frame, state, step, writer, *, changes=None):
     """Run one step on a private state copy. No database connection during inference."""
     at = state["elapsed"]
     if step["kind"] == "unsupported":
         return {"status": "blocked", "reason": "unsupported", "elapsed": at}
     if step["kind"] == "say":
-        if at + 2 > 59:
-            return {"status": "blocked", "reason": "minute_boundary", "elapsed": at}
         text = step["body"]
         if conflicting_listener(frame, text):
             return {"status": "blocked", "reason": "check_listener", "elapsed": at}
         event = utterance(frame, frame["actor"], text, at)
+        expire_context(state, at)
         choice = choose(frame, state, text)
         superseded = state.pop("pending", None) is not None
         if state.get("last") == choice and not re.search(
@@ -311,6 +336,7 @@ def advance(frame, state, step, writer):
                 "status": "quiet",
                 "elapsed": at,
                 "speech": event,
+                "audience": frame["audience"],
                 "decision": choice,
                 "superseded": superseded,
             }
@@ -319,23 +345,75 @@ def advance(frame, state, step, writer):
             "status": "scheduled",
             "elapsed": at,
             "speech": event,
+            "audience": frame["audience"],
             "decision": choice,
             "due": at + 2,
             "superseded": superseded,
         }
     end = at + step["seconds"]
-    if end > 59:
-        return {"status": "blocked", "reason": "minute_boundary", "elapsed": at}
+    if changes is None and end // 60 != at // 60:
+        raise ValueError("missing_wait_projection")
+    presence = []
+    result = {"status": "wait"}
+    for change in changes or ():
+        # Changes at exactly the due instant take precedence over speech.
+        if (bid := state.get("pending")) and bid["due"] < change.at:
+            result = publish(frame, state, writer)
+        previous = frame
+        frame = change.frame
+        state["current"] = frame
+        before, after = set(previous["audience"]), set(frame["audience"])
+        if before != after:
+            presence.append(
+                {
+                    "at": change.at,
+                    "joined": sorted(after - before),
+                    "left": sorted(before - after),
+                }
+            )
+        if change.stop:
+            end = change.at - int(change.stop in {"actor_required", "day_end"})
+            state["ended"] = change.stop
+            result["unspent"] = at + step["seconds"] - end
+            if state.pop("pending", None):
+                result["superseded"] = True
+            break
+        # New information permits an updated answer. A source from the old
+        # observation must never become the source of the new one.
+        topic = state.get("topic")
+        if topic and (
+            previous["evidence"].get(topic) != frame["evidence"].get(topic)
+            or (
+                topic in {"activity", "condition"} and previous["body"] != frame["body"]
+            )
+        ):
+            state.pop("topic")
+            state.pop("last", None)
+    if (bid := state.get("pending")) and bid["due"] <= end:
+        result = publish(frame, state, writer)
     state["elapsed"] = end
-    bid = state.get("pending")
-    if not bid or bid["due"] > end:
-        return {"status": "wait", "elapsed": end}
-    state.pop("pending")
+    # A pending follow-up was linked at the cue. An intermediate wait cannot
+    # expire that link. Delivery still rechecks the room and the evidence.
+    if "pending" not in state:
+        expire_context(state, end)
+    return {**result, "elapsed": end, "presence": presence}
+
+
+def publish(frame, state, writer):
+    bid = state.pop("pending")
+    decision = choose(frame, state, bid["cue"])
     state.pop("topic", None)
+    if decision != bid["choice"] or decision in QUIET:
+        return {
+            "status": "quiet",
+            "decision": decision,
+            "due": bid["due"],
+            "superseded": True,
+        }
     choice = bid["choice"]
     payload = packet(frame, bid)
     meta = {"packet": payload}
-    outcome = {"elapsed": end, "writer": meta, "decision": choice, "due": bid["due"]}
+    outcome = {"writer": meta, "decision": choice, "due": bid["due"]}
     try:
         draft, metrics = writer(payload)
     except StreamError as error:
@@ -350,9 +428,10 @@ def advance(frame, state, step, writer):
         meta["source"] = "local_model"
     if line not in alternatives(frame, choice):
         raise ValueError("Invalid fallback")
-    state.update(last=choice, topic=choice)
+    state.update(last=choice, topic=choice, last_at=bid["due"])
     return {
         **outcome,
         "status": "spoken",
+        "audience": frame["audience"],
         "speech": utterance(frame, frame["listener"], line, bid["due"]),
     }

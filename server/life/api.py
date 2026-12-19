@@ -72,15 +72,7 @@ def checkpoint(conn, wid, day):
     return row["snapshot"]
 
 
-def restore(conn, world, day, minute):
-    wid = world["id"]
-    if day is None:
-        day = world["revision"]
-    if day > world["revision"]:
-        raise HTTPException(404, "not_found")
-    if day == 0:
-        return checkpoint(conn, wid, 0), [], 0
-    previous = checkpoint(conn, wid, day - 1)
+def checked_journal(conn, wid, day):
     row = one(
         conn,
         """SELECT events,state_hash,journal_hash FROM world_days
@@ -90,6 +82,19 @@ def restore(conn, world, day, minute):
     )
     if digest(row["events"]) != row["journal_hash"]:
         raise HTTPException(409, "corrupt_journal")
+    return row
+
+
+def restore(conn, world, day, minute):
+    wid = world["id"]
+    if day is None:
+        day = world["revision"]
+    if day > world["revision"]:
+        raise HTTPException(404, "not_found")
+    if day == 0:
+        return checkpoint(conn, wid, 0), [], 0
+    previous = checkpoint(conn, wid, day - 1)
+    row = checked_journal(conn, wid, day)
     state = replay(previous, row["events"], minute)
     if minute == 1440 and digest(state) != row["state_hash"]:
         raise HTTPException(409, "corrupt_checkpoint")

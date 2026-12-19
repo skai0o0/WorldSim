@@ -20,7 +20,20 @@ Watch for **Nhớ lần được chia cơm**. With seed 17, Mai remembers receiv
 1. In **Hẻm Bông Giấy**, run one day. Open **Trò chuyện với cư dân** and choose **Đến 12:16**. Select Vy and Huy, then **Bắt đầu trò chuyện**. Both residents must be awake at the same place, with an address form in each direction. Other awake residents at the site can hear. The independent creator exercise omits this feature.
 2. Try `"Ngày mai ai trực vậy?" *Tôi đợi 3 giây.*` and then `"Sao biết vậy?" *Tôi đợi 3 giây.*`. The first question uses Huy's own view of the board. The second asks how he knows. A suggestion only fills the composer. Sending the proposed wait advances the branch.
 3. Open **Luồng dữ liệu**. Select Mai, who is in the shop, and then cô Sáu, who is elsewhere. The hearing view uses only spoken events. The separate owner trace contains the input, ordered plan, selection, clock, model packet, validation result and any unexecuted tail.
-4. Go back to **Các cuộc trò chuyện**, set the preview slider to 12:15 on day one and start a separate conversation with the same pair. Huy still sees Mai on tomorrow's roster at that minute. At 12:16 his correction is available. Later runs never revise either conversation. Use the list to reopen one.
+4. Go back to **Các cuộc trò chuyện** to choose a different minute. Later runs never revise an existing conversation. Use the list to reopen one.
+
+### When someone enters mid-conversation
+
+Start a separate conversation as Vy with Huy at 11:59 on day one. Use these commands in order.
+
+| Input | What happens in the branch |
+|---|---|
+| `*Tôi đợi 58 giây.* "Ngày mai ai trực vậy?"` | Vy speaks at 11:59:58. Mai has yet to arrive. |
+| **Đợi 1 phút** | Mai enters at noon, just as Huy answers using the roster he saw that morning. Under **Luồng dữ liệu**, select Mai. She only heard his answer. The clock now reads 12:00:58. |
+| `*Tôi đợi 15 phút.* *Tôi đợi 1 giây.* "Ngày mai ai trực vậy?" *Tôi đợi 3 giây.*` | Vy asks at 12:15:59. Huy sees the revised board at 12:16:00. At 12:16:01 he uses the new information. The wait ends at 12:16:02. |
+| `*Đợi 59 giây.* "Sao biết vậy?" *Đợi 1 giây.* *Đợi 1 giây.*` | The question arrives exactly 60 seconds after his previous answer. Huy can still refer to its source at 12:17:03. |
+
+Open **Trạng thái** to inspect each present speaker's activity, outfit, posture, gaze, hands, expression and condition at the branch clock. The autonomous preview has a separate clock. Each recorded speech has its own audience, even after a resident leaves.
 
 ### Branch and delivery rules
 
@@ -28,16 +41,18 @@ The [API](../server/encounters/api.py) accepts an explicit world revision, day, 
 
 Each new `POST /api/encounters/{id}/turns` includes the last seen revision, a fresh command ID and raw text. A retry uses the original ID and payload. A second simultaneous command cannot reserve a running branch. A committed prefix survives a blocked action or restart. A restart marks a running turn interrupted and leaves any outstanding reply pending for an explicit wait. Reading or reopening a conversation never generates speech.
 
-| Step | Behavior in this first version |
+| Step | Behavior |
 |---|---|
 | Plan | Parse up to 24 quoted speech and marked wait steps. Bare text, unsupported actions and a conflicting call such as “Chị Mai ơi” when addressing Huy stop before delivery. The picker binds the listener. Free-form recipient inference is limited. |
 | Speak | Deliver the exact words at the current second. Only the selected listener can respond. Other awake residents in this room can hear the exchange. `GET /api/encounters/{id}/observations/{person}` omits the plan and model trace. |
 | Decide | Consider availability, trust and friction, requests for space, private topics and the current question. Supported topics include greetings, thanks, activity, condition, a late opening, tomorrow's duty and the source of the preceding report. An unknown topic can produce silence. |
 | Check evidence | A reported delay supports hearsay only. Direct observation supports a firsthand answer. A roster answer requires a personal observation for tomorrow and a board audience that includes everyone in earshot. The contextual form is resolved for this pair in this room. |
-| Wait | A proposed reply is due two simulated seconds after the cue. Further speech before that point cancels the pending reply. A wait that crosses second 59 stops before consuming time. A shorter wait can still reach the reply. |
+| Wait | A proposed reply is due two simulated seconds after the cue. Further speech before that point cancels the pending reply. A wait can last up to 60 minutes. The server replays relevant journal changes through the requested time. Changes at the exact reply second take precedence. |
 | Publish | Use the local writer for a choice between complete approved lines. Check membership again after generation. A completed invalid draft can use a checked alternative. A service error produces no line. Recheck the session, branch and pending step before committing. |
 
-Each encounter covers seconds 00–59 of one saved minute. The minute-sized preview has no intermediate movement events. This version keeps the room fixed and cannot carry changes back into autonomous life. For calls, private texts, movement, conditions and independent bids from several residents, use the [counter scene](scene.md).
+The [timeline](../server/encounters/timeline.py) checks the saved day and the starting state before projecting across a minute boundary. The writer receives the listener's information at the instant of speech. A new arrival can change which address form applies or make a planned disclosure inappropriate. The service then withholds an unsafe reply without calling the model. The source of an earlier report stays linked for up to 60 seconds. A timely follow-up retains its link across split waits unless the evidence or room invalidates it.
+
+The branch stops when the listener leaves, before the participant would need to act, or at the end of the saved day. The trace retains the unfinished wait and remaining steps. For example, start at 14:59 as Vy with Huy, then enter `*Đợi 58 giây.* "Chào anh." *Đợi 1 phút.*`. Huy leaves at 15:00 before he can answer. The last 58 seconds remain unspent. A stopped conversation can be inspected and a fresh one started at a chosen point. A conversation cannot change the parent journal. Only the chosen listener responds here. For calls, private texts, movement, conditions and independent bids from several residents, use the [counter scene](scene.md).
 
 ## One late opening
 

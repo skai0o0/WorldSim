@@ -388,6 +388,23 @@ export interface components {
             /** Days */
             days: number;
         };
+        /** Appearance */
+        Appearance: {
+            /** Activity */
+            activity: string;
+            /** Outfit */
+            outfit: string;
+            /** Posture */
+            posture: string;
+            /** Gaze */
+            gaze: string;
+            /** Hands */
+            hands: string;
+            /** Expression */
+            expression: string;
+            /** Condition */
+            condition: string;
+        };
         /** Applied */
         Applied: {
             /** Step Index */
@@ -461,10 +478,6 @@ export interface components {
         Card: {
             /** Activity */
             activity: string;
-            /** Place */
-            place: string | null;
-            /** Destination */
-            destination: string | null;
             /** Outfit */
             outfit: string;
             /** Posture */
@@ -477,6 +490,10 @@ export interface components {
             expression: string;
             /** Condition */
             condition: string;
+            /** Place */
+            place: string | null;
+            /** Destination */
+            destination: string | null;
             /** Ties */
             ties: {
                 [key: string]: components["schemas"]["Tie"];
@@ -571,6 +588,10 @@ export interface components {
              * Format: date-time
              */
             clock: string;
+            /** Cards */
+            cards: {
+                [key: string]: components["schemas"]["Appearance"];
+            };
             /** Source Revision */
             source_revision: number;
             /** State Hash */
@@ -589,6 +610,8 @@ export interface components {
             turns: components["schemas"]["EncounterTurn"][];
             /** Due */
             due: number | null;
+            /** Ended */
+            ended: string | null;
         };
         /** EncounterRef */
         EncounterRef: {
@@ -644,6 +667,15 @@ export interface components {
             } | null;
             /** Reason */
             reason?: string | null;
+            /** Audience */
+            audience?: string[];
+            /** Presence */
+            presence?: components["schemas"]["Presence"][];
+            /**
+             * Unspent
+             * @default 0
+             */
+            unspent: number;
         };
         /** EncounterTurn */
         EncounterTurn: {
@@ -955,6 +987,15 @@ export interface components {
             meals: number;
             /** Walk */
             walk: number;
+        };
+        /** Presence */
+        Presence: {
+            /** At */
+            at: number;
+            /** Joined */
+            joined: string[];
+            /** Left */
+            left: string[];
         };
         /**
          * PriorMessage

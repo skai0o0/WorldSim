@@ -14,6 +14,7 @@ from ..sessions import require
 from ..store import one, run
 from .contracts import Encounter, EncounterRef, Spoken, StartEncounter
 from .dialogue import advance, make_frame, parse
+from .timeline import changes_during_wait
 
 
 def branch(conn, user, eid, *, lock=False):
@@ -54,10 +55,19 @@ def view(conn, user, eid):
         .mappings()
         .all()
     )
-    frame = row["frame"]
+    frame = row["state"].get("current", row["frame"])
     origin = row["origin"]
+    for turn in turns:
+        for step in turn["steps"]:
+            if "speech" in step:
+                step.setdefault("audience", row["frame"]["audience"])
     return Encounter(
         **summary(row),
+        cards={
+            frame[role]: frame[key]
+            for role, key in (("actor", "participant"), ("listener", "body"))
+            if key in frame and frame[role] in frame["audience"]
+        },
         place=frame["place"],
         audience=frame["audience"],
         address=frame["address"],
@@ -66,6 +76,7 @@ def view(conn, user, eid):
         clock=datetime.fromisoformat(frame["start"])
         + timedelta(seconds=row["state"]["elapsed"]),
         due=(row["state"].get("pending") or {}).get("due"),
+        ended=row["state"].get("ended"),
         turns=turns,
     )
 
@@ -118,6 +129,8 @@ def reserve(conn, user, eid, cmd):
         return False
     if row["revision"] != cmd.expected_revision:
         raise HTTPException(409, "stale_revision")
+    if row["state"].get("ended"):
+        raise HTTPException(409, "encounter_ended")
     if run(
         conn,
         "SELECT 1 FROM encounter_turns WHERE encounter_id=:eid AND status='running'",
@@ -147,18 +160,22 @@ def apply_step(engine, user, eid, tid, writer):
             eid=eid,
             tid=tid,
         )
-    if turn["status"] != "running":
-        return False
-    cursor = turn["cursor"]
-    revision = turn["base_revision"] + cursor
-    if revision != row["revision"]:
-        raise HTTPException(409, "stale_revision")
+        if turn["status"] != "running":
+            return False
+        cursor = turn["cursor"]
+        revision = turn["base_revision"] + cursor
+        if revision != row["revision"]:
+            raise HTTPException(409, "stale_revision")
+        step = turn["plan"][cursor]
+        changes = changes_during_wait(conn, user, row, step)
     state = deepcopy(row["state"])
-    event = advance(row["frame"], state, turn["plan"][cursor], writer)
+    frame = state.get("current", row["frame"])
+    event = advance(frame, state, step, writer, changes=changes)
     blocked = event["status"] == "blocked"
+    stopped = state.get("ended")
     status = (
         "blocked"
-        if blocked
+        if blocked or stopped
         else "completed"
         if cursor + 1 == len(turn["plan"])
         else "running"
@@ -188,9 +205,9 @@ def apply_step(engine, user, eid, tid, writer):
             eid=eid,
             tid=tid,
             cursor=cursor,
-            next=cursor + int(not blocked),
+            next=cursor + int(not blocked and not event.get("unspent")),
             status=status,
-            reason=event.get("reason") if blocked else None,
+            reason=event.get("reason") if blocked else stopped,
             steps=Jsonb(turn["steps"] if blocked else [*turn["steps"], event]),
         ).first()
         if not result:
@@ -234,8 +251,6 @@ def encounter_router(engine, owner, settings, generator):
         user = owner(request)
         with engine.begin() as conn:
             row = branch(conn, user, eid)
-            if person not in row["frame"]["audience"]:
-                return []
             return [
                 step["speech"]
                 for steps in run(
@@ -245,6 +260,7 @@ def encounter_router(engine, owner, settings, generator):
                 ).scalars()
                 for step in steps
                 if step.get("speech")
+                and person in step.get("audience", row["frame"]["audience"])
             ]
 
     @router.post("/encounters/{eid}/turns")
