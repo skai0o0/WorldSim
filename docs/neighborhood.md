@@ -79,12 +79,15 @@ Follow Huy to the shop on day two. Before buying lunch at 12:40, open **Trò chu
 
 | Address | Try this | Evidence available at this instant |
 |---|---|---|
-| Vy | `“Bữa nay ai trực vậy?” *Đợi 3 giây.*` then `“Sao biết vậy?” *Đợi 3 giây.*` | Vy read yesterday's board. Its last entry visible to her supports a roster answer. |
+| Vy | `“Bữa nay ai trực vậy?” *Đợi 3 giây.*` | Vy read yesterday's board. Its last entry visible to her supports a roster answer. |
 | Vy | `“Đầu ca em có thấy anh hông?” *Đợi 3 giây.*` | Reading the roster alone cannot establish who showed up. Vy stays silent here. |
 | Chị Lan | `“Đầu ca chị có thấy em hông?”` | Reload and choose **Đợi 3 giây**. Chị Lan checked the post at noon. Her answer can refer to that check. |
+| Vy, after chị Lan answers | `“Đầu ca em có thấy anh hông?” *Đợi 3 giây.*` then `“Sao biết vậy?” *Đợi 3 giây.*` | Vy can now say what she heard from chị Lan. In **Nhật ký quản trò · Lời thoại**, compare the time of the speech with the time of the original check. |
 | Chị Lan, at 19:00 | `“Cuối ca chị có thấy em hông?” *Đợi 3 giây.*` | Her end-of-shift observation is now available. Vy has left. Inspect each person's **Lời … nghe được** under **Luồng dữ liệu**. |
 
 Only awake residents in the same room with address terms for both directions can be selected. The selected person can answer or stay silent. An outstanding reply keeps that listener and the current decision in place. Wait for it or speak again to interrupt it. A failure to reach the writer is shown separately. The original decision still needs an explicit choice.
+
+An audible answer about the start or end of the shift can support one level of attribution during that minute. Each bystander keeps the speaker, the time of the remark and whether the speaker reported seeing the participant. “Chưa thấy” leaves attendance open. Only people who heard the answer may be present when it is repeated. A personal observation takes priority. A participant quoting a coworker cannot create a statement by that coworker. The transcript remains inspectable after the minute ends.
 
 This conversation fits inside the current decision minute. A reply takes two simulated seconds, so the last new question can start at second 57. Waiting past second 59 stops before that wait. Previous words remain delivered. A decision made afterwards keeps the elapsed seconds for actions in the same minute. The next minute starts at zero seconds. There is no chat while walking, waiting outside a locked gate or at the final cutoff.
 
@@ -113,7 +116,7 @@ Each new `POST /api/encounters/{id}/turns` includes the last seen revision, a fr
 | Plan | Parse up to 24 quoted speech and marked wait steps. Bare text, unsupported actions and a conflicting call such as “Chị Mai ơi” when addressing Huy stop before delivery. The picker binds the listener. Free-form recipient inference is limited. |
 | Speak | Deliver the exact words at the current second. Only the selected listener can respond. Other awake residents in this room can hear the exchange. `GET /api/encounters/{id}/observations/{person}` omits the plan and model trace. |
 | Decide | Consider availability, trust and friction, requests for space, private topics and the current question. Supported topics include greetings, thanks, activity, condition, a late opening, today's or tomorrow's duty, attendance and the source of the preceding report. An unknown topic can produce silence. |
-| Check evidence | A reported delay supports hearsay only. A roster answer needs the listener's own board observation for the requested day. Attendance requires a personal observation of the participant at the requested point in the shift. Both work topics require a board policy allowing everyone in earshot. The contextual form is resolved for this pair in this room. |
+| Check evidence | A reported delay supports hearsay only. A roster answer needs the listener's own board observation for the requested day. Firsthand attendance answers require a personal check at the requested point in the shift. During a scheduled pause a bystander can attribute a statement to the witness who spoke. Both work topics require a board policy allowing everyone in earshot. The contextual form is resolved for this pair in this room. |
 | Wait | A proposed reply is due two simulated seconds after the cue. Further speech before that point cancels the pending reply. A wait can last up to 60 minutes. The server replays relevant journal changes through the requested time. Changes at the exact reply second take precedence. |
 | Publish | Use the local writer for a choice between complete approved lines. Check membership again after generation. A completed invalid draft can use a checked alternative. A service error produces no line. Recheck the session, branch and pending step before committing. |
 

@@ -6,17 +6,21 @@
 
 ## Speech at the lunch and departure decisions
 
-The [Chrome exercise](../client/tests/encounters.mjs) ran the [scheduled conversation](neighborhood.md#talk-during-a-scheduled-pause) on the local Gemma endpoint. These are three individual writer calls in one run. They do not measure end-to-end latency or reader ratings. Billing was unavailable.
+The [Chrome exercise](../client/tests/encounters.mjs) ran the [scheduled conversation](neighborhood.md#talk-during-a-scheduled-pause) on the local Gemma endpoint. These are five individual writer calls in one run with attribution enabled. They do not measure end-to-end latency or reader ratings. Billing was unavailable.
 
 | Day two | Listener | Admitted source | Published reply | Writer time |
 |---|---|---|---|---:|
-| 12:40:02 | Vy | Yesterday's corrected roster | Theo lịch thì hôm nay tới lượt anh. | 688 ms |
-| 12:40:08 | Chị Lan | Her check at noon | Hồi đầu ca chị có thấy em mà. | 751 ms |
-| 19:00:02 | Chị Lan | Her check at the end of work | Lúc tan ca chị có thấy em mà. | 661 ms |
+| 12:40:02 | Vy | Yesterday's corrected roster | Theo lịch thì hôm nay tới lượt anh. | 728 ms |
+| 12:40:08 | Chị Lan | Her check at noon | Hồi đầu ca chị có thấy em mà. | 740 ms |
+| 12:40:11 | Vy | Chị Lan speaking at 12:40:08 | Hồi nãy em nghe chị Lan nói đầu ca có thấy anh. | 869 ms |
+| 12:40:14 | Vy | Same report, after reload | Em nghe chị Lan nói vậy thôi. | 818 ms |
+| 19:00:02 | Chị Lan | Her check at the end of work | Lúc tan ca chị có thấy em mà. | 769 ms |
 
-Vy stayed silent when asked whether she had seen Huy at the start of work. This took zero writer calls. A reload preserved the pending question for chị Lan. Huy bought lunch at 12:40:09. Vy heard the lunchtime exchange and missed the evening conversation. The original room transcript stayed unchanged.
+Vy stayed silent the first time Huy asked whether she had seen him at the start of work. This took zero writer calls. A reload preserved the pending question for chị Lan. After chị Lan answered, Vy could attribute what she heard. Her packet contained the time of that statement and no noon attendance record. Huy bought lunch at 12:40:15. Vy missed the evening conversation. The original room transcript stayed unchanged.
 
 Separate [PostgreSQL tests](../tests/test_encounters.py) used a controlled writer. A change to Mai's private reason left Vy's packet unchanged. A restricted board prevented a public roster answer. The tests also exercised a repeated command, a wait beyond the current minute and a revoked session during inference.
+
+In a synthetic missed-sighting case, Vy could repeat that the witness had yet to see Huy. She could draw no conclusion about his whereabouts. A writer outage created no report. A new listener prevented repetition. A separate PostgreSQL case checked that a participant naming the witness supplied no evidence from that witness.
 
 ## Overnight attendance on the participant branch
 

@@ -16,6 +16,8 @@ For [speech at a decision](neighborhood.md#talk-during-a-scheduled-pause), send 
 
 The first step of the existing JSONB turn plan records the day, minute, schedule command count and listener. No change to migration 0006 is required. The owner view separates `schedule.turns` from the earlier room's `turns`. For a resident's audible lines, `GET /api/encounters/{id}/schedule/speech/{person}` projects each committed audience separately. The room observation endpoint excludes all scheduled dialogue. The writer receives only the approved choice and relevant evidence for the selected resident. Vary the requester's private reason and compare the uninformed resident's complete packet.
 
+The [pause handler](../server/encounters/pause.py) stores a short report per bystander and shift checkpoint alongside the published line. Only validated firsthand answers can supply this evidence. A failed call, an unheard draft or a secondhand answer generates no report. A choice in the same minute retains these reports. Moving to another minute expires them. The [dialogue selector](../server/encounters/dialogue.py) checks the actor, place, audience and board policy again. A retelling packet carries the audible source and time. The witness's private observation ID and the full list of people present stay outside that packet.
+
 ## Start on this workstation
 
 The prepared workspace includes a virtual environment, npm dependencies, a built client and a separate PostgreSQL cluster. In PowerShell at the project root, run this command when the app is stopped.

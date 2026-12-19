@@ -361,9 +361,30 @@ try {
   assert.equal(witness.second, 9)
   await journal.getByText(atStart.speech.words, { exact: true }).waitFor()
   await panelShot('pause')
+  await label('Người nghe tại đây').selectOption({ label: 'Vy' })
+  const secondHand = await pauseTalk('Đầu ca em có thấy anh hông?')
+  const heard = secondHand.turns.at(-1).steps.at(-1)
+  assert.equal(heard.decision, 'arrival_report')
+  assert.match(heard.speech.words, /nghe chị Lan nói đầu ca có thấy anh/)
+  assert.deepEqual(heard.writer.packet.evidence, {
+    source: 'Chị Lan',
+    kind: 'reported_seen',
+    channel: 'speech',
+    day: 2,
+    minute: 760,
+    second: 8,
+  })
+  await page.reload()
+  await journal.getByText(heard.speech.words, { exact: true }).waitFor()
+  const checked = await pauseTalk('Sao biết vậy?')
+  const attribution = checked.turns.at(-1).steps.at(-1)
+  assert.equal(attribution.decision, 'arrival_report_source')
+  assert.deepEqual(attribution.writer.packet.evidence, heard.writer.packet.evidence)
+  assert.match(attribution.speech.words, /nghe chị Lan nói/)
+  await panelShot('report')
   const ordered = await chooseDay('Mua một phần')
-  assert.equal(ordered.second, 9)
-  assert.equal(ordered.actions.at(-1).second, 9)
+  assert.equal(ordered.second, 15)
+  assert.equal(ordered.actions.at(-1).second, 15)
   assert.equal(ordered.cash, 170000)
   const paid = await chooseDay('Mời ăn chung')
   assert.equal(paid.commitment, 'kept')
@@ -379,7 +400,7 @@ try {
   const atEnd = evening.turns.at(-1).steps.at(-1)
   assert.equal(atEnd.writer.packet.evidence.kind, 'present')
   assert.equal(atEnd.writer.packet.evidence.minute, 1140)
-  for (const entry of [named, atStart, atEnd]) {
+  for (const entry of [named, atStart, heard, attribution, atEnd]) {
     assert.doesNotMatch(
       JSON.stringify(entry.writer.packet),
       /phỏng vấn|Đà Nẵng|cover_request|305000|meal_price/,
@@ -405,6 +426,11 @@ try {
   await seen.getByText(/Huy có mặt cuối ca/).waitFor()
   const heardDuringDay = panel.locator('.day-heard')
   await heardDuringDay.getByText(/19:00:02/).waitFor()
+  const trace = panel.locator('.day-trace')
+  await trace.locator('summary').first().click()
+  await trace.locator(':scope > details').nth(4).locator('summary').first().click()
+  await trace.getByText('Nghe kể · Chị Lan · Ngày 2 · 12:40:08', { exact: true }).first().waitFor()
+  await trace.locator('summary').first().click()
   assert.doesNotMatch(await seen.innerText(), /phỏng vấn|Đà Nẵng|405 phút|305.000/)
   await label('Góc nhìn sinh hoạt').selectOption({ label: 'Vy' })
   await seen.locator('li').first().waitFor()

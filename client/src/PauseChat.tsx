@@ -230,6 +230,29 @@ export function HeardDuringDay({ v, c, person }: Props & { person: string }) {
   )
 }
 
+function sourceNote(step: Schema['EncounterStep']) {
+  if (step.decision === 'no_evidence') return 'Im lặng · Chưa có thông tin có thể chia sẻ'
+  const packet = step.writer?.packet
+  if (!packet || typeof packet !== 'object' || !('evidence' in packet)) return null
+  const e = packet.evidence
+  if (!e || typeof e !== 'object' || !('day' in e) || !('minute' in e)) return null
+  if (typeof e.minute !== 'number' || typeof e.day !== 'number') return null
+  const stamp = ' · Ngày ' + e.day + ' · '
+  if ('kind' in e && e.kind === 'board') return 'Bảng phân ca' + stamp + at(e.minute)
+  if (!('channel' in e)) return null
+  if (e.channel === 'sight') return 'Tự quan sát' + stamp + at(e.minute)
+  if (
+    e.channel === 'speech' &&
+    'source' in e &&
+    'second' in e &&
+    typeof e.source === 'string' &&
+    typeof e.second === 'number'
+  ) {
+    return 'Nghe kể · ' + e.source + stamp + clock(e.minute, e.second)
+  }
+  return null
+}
+
 export function PauseTrace({ v, c }: Props) {
   return (
     <details className="day-trace">
@@ -240,28 +263,32 @@ export function PauseTrace({ v, c }: Props) {
             Ngày {turn.pause!.day} · {at(turn.pause!.minute)} · {name(v, turn.pause!.listener)} ·{' '}
             {turn.cursor}/{turn.plan.length} bước
           </summary>
-          {turn.steps.map((step) => (
-            <div key={step.revision}>
-              {step.speech && (
-                <p>
-                  {clock(turn.pause!.minute, step.speech.at)} · {name(v, step.speech.actor)} “
-                  {step.speech.words}”
-                </p>
-              )}
-              {!!step.audience?.length && (
-                <small>Cùng nghe · {step.audience.map((id) => name(v, id)).join(', ')}</small>
-              )}
-              {step.writer && (
-                <small>
-                  {step.writer.source === 'local_model'
-                    ? 'Model nội bộ'
-                    : step.writer.source === 'approved_line'
-                      ? 'Câu dự phòng đã kiểm tra'
-                      : 'Lỗi dịch vụ'}
-                </small>
-              )}
-            </div>
-          ))}
+          {turn.steps.map((step) => {
+            const origin = sourceNote(step)
+            return (
+              <div key={step.revision}>
+                {step.speech && (
+                  <p>
+                    {clock(turn.pause!.minute, step.speech.at)} · {name(v, step.speech.actor)} “
+                    {step.speech.words}”
+                  </p>
+                )}
+                {!!step.audience?.length && (
+                  <small>Cùng nghe · {step.audience.map((id) => name(v, id)).join(', ')}</small>
+                )}
+                {origin && <small>{origin}</small>}
+                {step.writer && (
+                  <small>
+                    {step.writer.source === 'local_model'
+                      ? 'Model nội bộ'
+                      : step.writer.source === 'approved_line'
+                        ? 'Câu dự phòng đã kiểm tra'
+                        : 'Lỗi dịch vụ'}
+                  </small>
+                )}
+              </div>
+            )
+          })}
           <details>
             <summary>Kế hoạch, ngữ cảnh và kết quả</summary>
             <pre>{JSON.stringify(turn, null, 2)}</pre>

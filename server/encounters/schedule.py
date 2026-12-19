@@ -356,6 +356,9 @@ def advance_schedule(row, source, command):
         "events": journal,
         "view": view,
         "state_hash": digest(day.state),
+        "reports": prior.get("reports", {})
+        if prior and (day.day, minute) == (step["day"], step["minute"])
+        else {},
     }
 
 

@@ -31,6 +31,8 @@ SOURCES = {
     "today": "today_source",
     "arrival": "arrival_source",
     "checkout": "checkout_source",
+    "arrival_report": "arrival_report_source",
+    "checkout_report": "checkout_report_source",
 }
 SOURCE_TOPICS = {source: topic for topic, source in SOURCES.items()}
 
@@ -53,7 +55,7 @@ def make_frame(world, snapshot, command):
     return room_frame(world, snapshot, command)
 
 
-def room_frame(world, snapshot, command):
+def room_frame(world, snapshot, command, *, heard=None):
     """Use the original clock anchor and the occupants at this particular instant."""
     people = snapshot["people"]
     actor, listener = command.actor, command.listener
@@ -140,6 +142,26 @@ def room_frame(world, snapshot, command):
                 key: receipt[key]
                 for key in ("day", "minute", "kind", "number", "channel")
             }
+        for topic, report in (heard or {}).items():
+            if (
+                topic in evidence
+                or (report["day"], report["minute"]) != (command.day, command.minute)
+                or report["target"] != actor
+                or report["place"] != place
+                or listener not in report["audience"]
+                or not set(room).issubset(report["audience"])
+            ):
+                continue
+            source = context.people[report["speaker"]].name
+            if LABEL.fullmatch(source):
+                evidence[topic + "_report"] = {
+                    "kind": "reported_seen" if report["seen"] else "reported_not_seen",
+                    "source": source,
+                    "channel": "speech",
+                    "day": report["day"],
+                    "minute": report["minute"],
+                    "second": report["second"],
+                }
     clock = datetime.combine(
         package.start_date, time(), tzinfo=timezone(timedelta(hours=7))
     )
@@ -232,7 +254,10 @@ def choose(frame, state, words):
         )
         if sight:
             topic = "arrival" if sight[1] == "đầu" else "checkout"
-            return topic if topic in frame["evidence"] else "no_evidence"
+            for key in (topic, topic + "_report"):
+                if key in frame["evidence"]:
+                    return key
+            return "no_evidence"
         if re.fullmatch(r"(?:hôm nay|bữa nay|nay) ai (?:trực|đứng ca)(?: vậy)?", text):
             return "today" if "today" in frame["evidence"] else "no_evidence"
         if not re.search(r"\b(?:ngày mai|mai ai|mai đến lượt)\b", text):
@@ -312,6 +337,26 @@ def alternatives(frame, choice):
         return [
             f"Hôm qua {own} coi trên bảng.",
             f"{first} coi bảng phân ca hồi hôm qua.",
+        ]
+    if choice.startswith(("arrival_report", "checkout_report")):
+        report = frame["evidence"][SOURCE_TOPICS.get(choice, choice)]
+        source = report["source"]
+        # Lowercase a title inside a sentence, preserving the person's name.
+        source = re.sub(
+            r"^(Chị|Anh|Cô|Chú|Bác|Dì|Cậu|Ông|Bà) ",
+            lambda match: match[0].lower(),
+            source,
+        )
+        if choice.endswith("_source"):
+            return [
+                f"{first} nghe {source} nói vậy thôi.",
+                f"Hồi nãy {own} nghe {source} nói mà.",
+            ]
+        when = "đầu ca" if choice == "arrival_report" else "cuối ca"
+        sight = "có thấy" if report["kind"] == "reported_seen" else "chưa thấy"
+        return [
+            f"{first} chỉ nghe {source} nói {when} {sight} {other} thôi.",
+            f"Hồi nãy {own} nghe {source} nói {when} {sight} {other}.",
         ]
     if choice in {"arrival", "arrival_source"}:
         if frame["evidence"]["arrival"]["kind"] == "cover_missing":

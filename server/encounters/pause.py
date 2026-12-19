@@ -79,7 +79,10 @@ def current_frame(row, source, listener):
     if listener not in contact_list(saved, restored)["contacts"]:
         raise HTTPException(422, "out_of_range")
     return room_frame(
-        world, snapshot, current.model_copy(update={"listener": listener})
+        world,
+        snapshot,
+        current.model_copy(update={"listener": listener}),
+        heard=saved.get("reports", {}).get(listener, {}),
     )
 
 
@@ -93,6 +96,28 @@ def plan_speech(row, source, cmd):
     steps = parse(cmd.text)
     steps[0]["pause"] = {**location(saved), "listener": cmd.listener}
     return steps
+
+
+def remember_attendance(saved, frame, result):
+    """Keep a bystander's report of a published statement, never the witness's receipt."""
+    topic = result.get("decision")
+    if result["status"] != "spoken" or topic not in {"arrival", "checkout"}:
+        return
+    speech = result["speech"]
+    for observer in result["audience"]:
+        if observer in (speech["actor"], speech["target"]):
+            continue
+        reports = saved.setdefault("reports", {}).setdefault(observer, {})
+        reports[topic] = {
+            "speaker": speech["actor"],
+            "target": speech["target"],
+            "place": frame["place"],
+            "audience": result["audience"],
+            "day": saved["view"]["day"],
+            "minute": saved["view"]["minute"],
+            "second": speech["at"],
+            "seen": frame["evidence"][topic]["kind"] != "cover_missing",
+        }
 
 
 def speak(saved, frame, pause, step, writer):
@@ -110,6 +135,7 @@ def speak(saved, frame, pause, step, writer):
         return {"status": "blocked", "reason": "pause_limit", "elapsed": at}
     result = advance(frame, talk, step, writer)
     if result["status"] != "blocked":
+        remember_attendance(saved, frame, result)
         saved["talk"] = talk
         saved["view"]["second"] = talk["elapsed"]
     return result

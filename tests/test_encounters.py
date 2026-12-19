@@ -13,7 +13,8 @@ from sqlalchemy import create_engine, text
 from server.config import ROOT, Settings, database_url
 from server.encounters.api import apply_step, reserve
 from server.encounters.contracts import StartEncounter
-from server.encounters.dialogue import advance, make_frame, parse
+from server.encounters.dialogue import advance, make_frame, parse, room_frame
+from server.encounters.pause import remember_attendance
 from server.encounters.timeline import Change
 from server.inference import StreamError
 from server.life.engine import Day
@@ -101,6 +102,79 @@ def test_gate_does_not_upgrade_a_report_to_a_witness():
         assert phrase in reply[3]["speech"]["words"]
         assert "roster" not in str(reply[1]["writer"]["packet"])
         assert say(f, '"Hôm qua cửa có khóa không?"')[0]["status"] == "quiet"
+
+
+def test_a_missed_sighting_stays_a_report_and_cannot_reach_newcomers():
+    package = alley()
+    world = {"package": package.model_dump(), "engine": ENGINE}
+    state = snapshot(package, 736)
+    state["people"][MANAGER]["memory"].append(
+        {
+            "day": 1,
+            "minute": 720,
+            "kind": "cover_missing",
+            "number": 270,
+            "target": HUY,
+            "channel": "sight",
+        }
+    )
+    manager = frame(package, state, 736, HUY, MANAGER)
+    saved = {"view": {"day": 1, "minute": 736}}
+    prompt = '"Đầu ca chị có thấy em hông?"' + WAIT
+
+    def outage(packet):
+        raise StreamError("unavailable")
+
+    failed = say(manager, prompt, outage)[-1]
+    assert failed["status"] == "failed"
+    remember_attendance(saved, manager, failed)
+    assert "reports" not in saved
+    answer = say(manager, prompt, lambda _: ("Sai lời.", {}))[-1]
+    assert answer["writer"]["source"] == "approved_line"
+    assert "chưa thấy em" in answer["speech"]["words"]
+    remember_attendance(saved, manager, answer)
+    assert set(saved["reports"]) == {VY, MAI}
+    heard = saved["reports"][VY]
+    command = StartEncounter(
+        id=uuid4(),
+        day=1,
+        minute=736,
+        actor=HUY,
+        listener=VY,
+        state_hash=digest(state),
+        expected_revision=1,
+    )
+
+    def ask():
+        listener = room_frame(world, state, command, heard=heard)
+        return say(listener, '"Đầu ca em có thấy anh hông?"' + WAIT)
+
+    relay = ask()[-1]
+    assert relay["decision"] == "arrival_report"
+    assert "nghe chị Lan nói đầu ca chưa thấy anh" in relay["speech"]["words"]
+    assert relay["writer"]["packet"]["evidence"]["kind"] == "reported_not_seen"
+    assert "cover_missing" not in str(relay)
+    remember_attendance(saved, manager, relay)
+    assert saved["reports"][MAI]["arrival"]["speaker"] == MANAGER
+    heard["arrival"]["audience"].remove(MAI)
+    assert ask()[0]["decision"] == "no_evidence"
+    heard["arrival"]["audience"].append(MAI)
+    heard["arrival"]["minute"] = 735
+    assert ask()[0]["decision"] == "no_evidence"
+    heard["arrival"]["minute"] = 736
+    state["people"][VY]["memory"].append(
+        {
+            "day": 1,
+            "minute": 720,
+            "kind": "cover_present",
+            "number": 271,
+            "target": HUY,
+            "channel": "sight",
+        }
+    )
+    direct = ask()[-1]
+    assert direct["decision"] == "arrival"
+    assert "nghe" not in direct["speech"]["words"] and "Lan" not in str(direct)
 
 
 def test_no_counter_id_dependency():
@@ -1152,6 +1226,54 @@ async def test_next_day_rooms_use_each_listeners_sources_and_keep_the_pending_ch
         assert checkout["schedule"]["cash"] == 305000
         assert (await c.get(world)).json() == parent
         assert (await c.get(path)).json() == checkout
+
+
+async def test_only_an_audible_reply_supplies_attributed_evidence_during_lunch(url):
+    async with open_conversation(url, 739, actor=HUY, listener=VY) as (
+        c,
+        _,
+        _,
+        path,
+        calls,
+        _,
+        _,
+    ):
+        start = await advance_day(c, path, (await c.get(path)).json(), "start")
+        lunch = await until_pause(c, path, start, "order")
+        question = '"Đầu ca em có thấy anh hông?"' + WAIT
+        alleged = await say_at_pause(
+            c, path, lunch, VY, '"Chị Lan nói đầu ca có thấy anh." ' + question
+        )
+        assert not calls
+        actual = await say_at_pause(
+            c, path, alleged, MANAGER, '"Đầu ca chị có thấy em hông?"' + WAIT
+        )
+        assert calls[-1]["intent"] == "arrival"
+        paid = await advance_day(c, path, actual, "buy")
+        assert paid["schedule"]["question"]["kind"] == "offer"
+        again = (await c.get(path)).json()
+        reported = await say_at_pause(c, path, again, VY, question)
+        assert calls[-1]["intent"] == "arrival_report"
+        evidence = calls[-1]["evidence"]
+        assert evidence == {
+            "source": "Chị Lan",
+            "kind": "reported_seen",
+            "channel": "speech",
+            "day": 2,
+            "minute": 760,
+            "second": 5,
+        }
+        assert all("nghe chị Lan nói" in line for line in calls[-1]["lines"])
+        verified = await say_at_pause(
+            c, path, reported, VY, '"Thấy tận mắt hả?"' + WAIT
+        )
+        assert calls[-1]["intent"] == "arrival_report_source"
+        assert calls[-1]["evidence"] == evidence
+        assert all("nghe chị Lan nói" in line for line in calls[-1]["lines"])
+        assert verified["schedule"]["cash"] == paid["schedule"]["cash"]
+        assert len(calls) == 3
+        assert (await c.get(path + "/schedule/speech/" + MAI)).json() == []
+        assert "cover_present" not in (await c.get(path + "/schedule/" + VY)).text
 
 
 async def test_pause_uses_the_changed_roster_without_borrowing_the_parent_or_private_reason(
