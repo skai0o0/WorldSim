@@ -8,7 +8,7 @@ from sqlalchemy import text
 
 from ..sessions import require
 from ..store import one, run
-from . import cognition, loans, phone, sightings, space
+from . import cognition, conversation, loans, phone, sightings, space
 from .actions import Halt, apply
 from .clock import World, fresh
 from .cognition import choose, evaluate, prepare
@@ -16,6 +16,7 @@ from .contracts import PlayCommand, PlayEvent, PlaySave, PlayStart, PlayView
 from .courtship import publish, valid_setup
 from .dialogue import (
     build_packet,
+    candidates,
     needs_evidence,
     numbered_report,
     personal_packet,
@@ -127,6 +128,7 @@ def view(conn, user, sid):
         status=last["status"] if last else "ready",
         reason=last["reason"] if last else None,
         remaining=[s["raw"] for s in last["plan"][last["cursor"] :]] if last else [],
+        listener_choices=conversation.choices(world, last),
         trace=log,
         draft=draft["text"] if draft else None,
         draft_target=draft["target"] if draft else None,
@@ -180,6 +182,8 @@ def react(engine, user, sid, rev, world, choice, trace, settings, generator):
             if session(conn, user, sid)["revision"] != rev:
                 raise HTTPException(409, "stale_revision")
             pause_requested = cognition.pause_requested(world, choice)
+            shared = conversation.shared_question(conn, sid, world, choice)
+            missing_topic = choice.get("repeat") and not shared
             loan = loans.topic(conn, sid, world, choice)
             trip = (
                 None
@@ -188,10 +192,20 @@ def react(engine, user, sid, rev, world, choice, trace, settings, generator):
             )
             memories = (
                 []
-                if trip or loan or pause_requested
+                if trip or loan or pause_requested or choice.get("repeat")
                 else recall(conn, sid, world, choice)
             )
+            if shared and needs_evidence(shared["text"], []):
+                # A shared question can cue the new speaker's own public episodes.
+                # The previous answer is never evidence of their experience.
+                memories = candidates(world, {**choice, "text": shared["text"]}, [])
         packet = prepare(world, choice, memories)
+        if shared:
+            packet["shared_question"] = shared["text"]
+            trace["addressing"]["heard_at"] = shared["at"]
+        elif missing_topic:
+            packet["missing_topic"] = True
+            trace["addressing"].pop("question", None)
         if loan:
             packet["loan"] = loan
             trace["loan"] = {
@@ -203,7 +217,7 @@ def react(engine, user, sid, rev, world, choice, trace, settings, generator):
             }
         if trip:
             packet["recent_trip"] = trip["kind"]
-        schedule = shift_question(world, choice)
+        schedule = shift_question(world, choice, shared)
         water = water_question(world, choice)
         if space.requested(choice):
             table = space.table(world, choice["speaker"])
@@ -254,14 +268,19 @@ def react(engine, user, sid, rev, world, choice, trace, settings, generator):
             trace["decision"] = "failure"
             return failure
         entry["proposed"] = decision.move
+        if missing_topic and decision.move == "reply":
+            decision = decision.model_copy(update={"move": "clarify", "memory": 0})
+            entry["resolution"] = "missing_topic"
         if pause_requested:
             entry["resolution"] = "requested_pause"
             decision = decision.model_copy(
                 update={"move": "quiet", "reaction": "neutral"}
             )
-        if decision.move == "clarify" and packet["numbered_report"]:
-            # The specific number was supplied unambiguously by this listener.
-            # Refusal and silence remain available, even with perfect recall.
+        if decision.move == "clarify" and (
+            packet["numbered_report"] or (shared and schedule)
+        ):
+            # An exact report or a shared question about known hours needs no guess.
+            # Refusal and silence remain available.
             decision = decision.model_copy(update={"move": "reply"})
             entry["resolution"] = "known_reference"
         decision, effect = evaluate(world, choice, decision)
@@ -270,7 +289,7 @@ def react(engine, user, sid, rev, world, choice, trace, settings, generator):
             decision.move in ("reply", "clarify")
             and not loan
             and not packet["numbered_report"]
-            and needs_evidence(choice["text"], evidence)
+            and needs_evidence(shared["text"] if shared else choice["text"], evidence)
         ):
             decision = decision.model_copy(update={"move": "clarify"})
             entry["resolution"] = "unverified"
@@ -313,6 +332,10 @@ def react(engine, user, sid, rev, world, choice, trace, settings, generator):
             if session(conn, user, sid)["revision"] != rev:
                 raise HTTPException(409, "stale_revision")
         writing = build_packet(world, choice, evidence, decision, chosen)
+        if shared and decision.move == "reply":
+            writing["shared_question"] = shared["text"]
+        if missing_topic and decision.move == "clarify":
+            writing = conversation.clarify(writing)
         if (schedule or water) and decision.move == "reply":
             writing = (
                 shift_packet(writing, schedule)
@@ -323,6 +346,15 @@ def react(engine, user, sid, rev, world, choice, trace, settings, generator):
             trace["checks"].append(entry["resolution"])
             entry["recalled"] = None
             trace["memories"] = 0
+        if shared and decision.move == "reply":
+            entry["eligible"] += 1
+            trace["memories"] += 1
+            if not entry["recalled"]:
+                entry["recalled"] = {
+                    "minute": shared["at"],
+                    "channel": "shared_question",
+                    "source": packet["listener"],
+                }
         if loan:
             writing = loans.wording(writing, loan, decision.move)
             entry["resolution"] = "loan"
@@ -450,6 +482,7 @@ def execute(engine, user, sid, command, steps, settings, generator):
             if trace.get("loan", {}).get("agreement") and index + 1 < len(steps):
                 # Let the participant read the exact terms before any handoff.
                 pause = "loan_pending"
+        conversation.finish(world, step, trace)
         if step["kind"] in ("room", "whisper", "message", "send", "call"):
             phone.check(world)
             world.advance(1)
@@ -630,11 +663,33 @@ def play_router(engine, owner, settings, generator):
                 sid=sid,
             ).scalar():
                 raise HTTPException(409, "turn_active")
-            steps = plan(
-                command,
-                PlayStart.model_validate(row["spec"]).package,
-                row["state"].get("phone_call"),
-            )
+            spec = PlayStart.model_validate(row["spec"])
+            if command.continue_from:
+                last = (
+                    run(
+                        conn,
+                        """SELECT * FROM play_commands WHERE session_id=:sid
+                       ORDER BY created_at DESC LIMIT 1""",
+                        sid=sid,
+                    )
+                    .mappings()
+                    .first()
+                )
+                if (
+                    not last
+                    or last["id"] != command.continue_from
+                    or command.channel != "room"
+                    or command.target
+                    not in conversation.choices(World(spec, row["state"]), last)
+                ):
+                    raise HTTPException(409, "stale_choice")
+                steps = last["plan"][last["cursor"] :]
+                if command.text != '"' + steps[0]["raw"] + '"':
+                    raise HTTPException(409, "different_request")
+                steps[0].pop("planner", None)
+                steps[0].update(target=command.target, clarified=True)
+            else:
+                steps = plan(command, spec.package, row["state"].get("phone_call"))
             run(
                 conn,
                 """INSERT INTO play_commands(session_id,id,request,plan)
@@ -645,12 +700,8 @@ def play_router(engine, owner, settings, generator):
                 plan=Jsonb(steps),
             )
         try:
-            steps = interpret(
-                steps,
-                PlayStart.model_validate(row["spec"]).package,
-                settings,
-                generator,
-            )
+            if not command.continue_from:
+                steps = interpret(steps, spec.package, settings, generator)
             if steps[0].get("planner"):
                 with engine.begin() as conn:
                     current = session(conn, user, sid, lock=True)

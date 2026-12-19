@@ -34,6 +34,14 @@ Resolve the relationship **from one speaker toward one addressee in the present 
 4. A change can express distance, teasing, anger, intimacy or a mistake. Record the observed wording once. Change a standing preference only when evidence supports its scope and duration. One person's shift does not force reciprocity.
 5. Validate generated wording against the current speaker, recipient, quoted spans and intent. Allow deliberate departures when selected by the speaker. Preserve participant wording verbatim, including awkward speech. An unusual pronoun cannot transfer control of a character.
 
+### Short turns in resident play
+
+For [a room exchange](play.md#passing-a-question-around-the-table), distinguish explicit address, a directional title, a recent glance, the previous speaker and an open floor. A title in a resident's name can inform the default pair when the creator supplied no bond. A current directional form takes precedence. A group address reopens the floor. Merely asking someone about a third person keeps the selected listener. A conflicting private address stops delivery, including a saved draft at send time.
+
+For an ambiguous title, pause before distributing the participant's words. Return eligible nearby listeners to the owner only. A continuation names the paused command and one listener. Validate the latest command, revision, remaining words, channel and eligible set again. Apply only that suffix of the plan, with all ordinary execution checks. A stale selection cannot revive an older pause at the same revision. Repeated submission of the same command ID cannot repeat an earlier action.
+
+Keep only the public turn's revision, speaker, time, location and audience in the short-lived reference. Retrieve the original question by revision and observer with an audience check. Never substitute another person's answer or a private conversation. A repeated question about a resident's plans can use their own goals. Recompute schedule answers from that speaker's shift. Unavailable context supports clarification, refusal or silence.
+
 ## 3. Resolve places and channels independently
 
 | Concept | Proposed fields | Test |

@@ -281,6 +281,22 @@
   font-weight: bold;
   text-decoration: underline;
 }
+.play-recipients {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 7px;
+}
+.play-compose [role='alert'] .play-recipients button {
+  text-decoration: none;
+  border-radius: 7px;
+  background: #754122;
+  color: white;
+  padding: 7px 12px;
+}
+.play-compose [role='alert']:has(.play-recipients) {
+  max-height: min(35dvh, 210px);
+}
 .play-live {
   display: flex;
   flex-direction: column;

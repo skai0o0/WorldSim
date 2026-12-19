@@ -172,6 +172,14 @@ def action(source, package):
     return {"kind": "unknown"}
 
 
+def vocative(raw):
+    match = re.match(
+        r"^(?:dạ(?: không)?[, ]+)?([^,!?]{1,45}?) ơi\b",
+        re.sub(r"^trời(?: đất)? ơi\b[,!. ]*", "", normalize(raw)),
+    )
+    return match[1] if match else None
+
+
 def plan(command, package, line=None):
     channel, target = command.channel, command.target
     if line and channel == "room" and not target:
@@ -185,14 +193,19 @@ def plan(command, package, line=None):
         step = {"kind": "invalid"}
         if raw and kind == "words":
             addressee = target
+            cue = {}
             # A vocative can resolve an open audience. A mere mention cannot.
-            if channel in ("room", "call") and (
-                m := re.match(
-                    r"^(?:dạ(?: không)?[, ]+)?([^,!?]{1,45}?) ơi\b", normalize(raw)
-                )
-            ):
-                addressee = lookup(package.people, m[1], person=True)
-                if not addressee or (target and target != addressee):
+            if channel != "draft" and (address := vocative(raw)):
+                named = lookup(package.people, address, person=True)
+                if named and target and target != named:
+                    steps.append({"kind": "ambiguous", "raw": raw})
+                    continue
+                if named:
+                    addressee = named
+                    cue["named"] = True
+                elif channel == "room":
+                    cue["vocative"] = address
+                elif not target:
                     steps.append({"kind": "ambiguous", "raw": raw})
                     continue
             if (
@@ -202,7 +215,7 @@ def plan(command, package, line=None):
                 and steps[-1]["kind"] == "face"
             ):
                 addressee = steps[-1]["target"]
-            step = {"kind": channel, "target": addressee}
+            step = {"kind": channel, "target": addressee, **cue}
         elif raw and kind == "action":
             step = action(raw, package)
             if step["kind"] == "mode":

@@ -101,6 +101,7 @@ Run the client with hot reload against the running API using `npm --prefix clien
 npm --prefix client run build
 node client/tests/play.mjs
 node client/tests/cognition.mjs
+node client/tests/conversation.mjs
 node client/tests/relationships.mjs
 node client/tests/courtship.mjs
 node client/tests/play-calls.mjs
@@ -117,6 +118,8 @@ node client/tests/creator.mjs
 ```
 
 The Python suite uses synthetic model output, the [stream fixtures](../examples/stream-cases.json) and real PostgreSQL transactions in the test database. The browser smoke test uses installed Chrome, a fresh browser session and the **live local model**. It sends fictional data, tests history, reload, cancellation and trace inspection, and saves screenshots under `.local`. Its isolated conversations remain in the local development database. Set `WORLDSIM_BROWSER=msedge` to use Edge.
+
+The [room conversation check](play.md#passing-a-question-around-the-table) uses the ordinary resident entry, leaves the recipient open, switches between shifts and personal plans, and resumes a paused command on mobile. The synthetic cases in `tests/test_conversation.py` vary private evidence, change the people in the room, check expired references and reject stale choices.
 
 The [loan check](play.md#loans-and-repayments) compares three histories and drafts a new request in a creator save. It reports the number of voluntary agreements. For each agreement it also checks actual cash, repayment, reload, a bystander and mobile layout. The synthetic cases in `tests/test_loans.py` force both directions, silence, service failures, stale terms and rejected amounts independently of the model's choices.
 

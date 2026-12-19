@@ -30,6 +30,9 @@ type View = Schema['PlayView']
 type Event = Schema['PlayEvent']
 type Command = Schema['PlayCommand']
 const reasons: Record<string, string> = {
+  day_or_person:
+    'Chưa rõ bạn nói về ngày mai hay đang hỏi Mai. Hãy ghi “ngày mai” hoặc thêm cách gọi trước tên.',
+  listener_needed: 'Bạn đang nói với ai? Những người ở gần vẫn nghe được.',
   unclear_cash: 'Ghi rõ tên người nhận và một số tiền bằng đồng.',
   no_loan: 'Chưa có khoản vay đang chờ giao hoặc còn nợ với người này.',
   loan_pending: 'Đã dừng để bạn xem đề nghị trước khi giao tiền.',
@@ -116,6 +119,7 @@ const feelings: Record<string, string> = {
   settling: 'Đang nguôi giận',
 }
 const origins: Record<string, string> = {
+  shared_question: 'Câu hỏi vừa nghe',
   experience: 'Việc mình vừa làm',
   sighting: 'Tận mắt thấy',
   enter_site: 'Đến nơi',
@@ -218,6 +222,43 @@ const stepNames: Record<string, string> = {
   phone: 'Lấy điện thoại',
   look: 'Quan sát',
 }
+const addressReasons: Record<string, string> = {
+  name: 'Gọi tên',
+  address: 'Cách xưng hô',
+  selected: 'Người nghe đã chọn',
+  confirmed: 'Bạn vừa xác nhận',
+  recent: 'Tiếp lời người vừa nói',
+  gaze: 'Hướng nhìn',
+  floor: 'Nói chung với mọi người',
+}
+
+const decisionIssues: Record<string, string> = {
+  missing_episode: 'Ký ức ngoài danh sách',
+  invalid_format: 'Sai định dạng quyết định',
+  unavailable_move: 'Lựa chọn không khả dụng',
+}
+
+function RoomTrace({ v, step }: { v: View; step: View['trace'][number] }) {
+  const a = step.addressing as
+    { target?: string; basis: string; repeat?: boolean; heard_at?: number } | undefined
+  if (!a) return null
+  return (
+    <div className="play-episode">
+      <b>
+        {addressReasons[a.basis]}
+        {a.target && ' · ' + who(v, a.target)}
+      </b>
+      {a.repeat && (
+        <p>
+          {a.heard_at != null
+            ? 'Đã nghe câu hỏi lúc ' + stamp(a.heard_at)
+            : 'Chưa rõ câu hỏi trước đó.'}
+        </p>
+      )}
+    </div>
+  )
+}
+
 function who(v: View, id: unknown) {
   return v.residents.find((r) => r.id === id)?.name ?? 'Chưa rõ'
 }
@@ -345,6 +386,7 @@ function Inspector({
                 {stamp(Number(t.at))}
               </b>
               <SpaceTrace v={v} step={t} />
+              <RoomTrace v={v} step={t} />
               <LoanTrace v={v} step={t} />
               {t.speaker ? (
                 <p>
@@ -456,7 +498,7 @@ function Inspector({
                       (c.input_tokens != null && c.output_tokens != null
                         ? c.input_tokens + c.output_tokens
                         : '—')}{' '}
-                    token
+                    token{decisionIssues[c.issue] && ' · ' + decisionIssues[c.issue]}
                   </p>
                 ))}
               <small>
@@ -694,7 +736,10 @@ export default function PlaySession({ id, example }: { id: string; example?: str
         setChannel('room')
         setTarget('')
       }
-      if (raw === text && (next.revision > revision || next.status === 'done')) {
+      if (
+        raw === text &&
+        (next.revision > revision || next.status === 'done' || next.listener_choices.length)
+      ) {
         setText('')
         focus()
       }
@@ -989,6 +1034,29 @@ export default function PlaySession({ id, example }: { id: string; example?: str
                 )}
                 {!error && v.remaining.length > 0 && (
                   <p>Chưa thực hiện · {v.remaining.join(' · ')}</p>
+                )}
+                {!error && !!v.listener_choices.length && (
+                  <div className="play-recipients">
+                    {v.listener_choices.map((person) => (
+                      <button
+                        key={person}
+                        disabled={locked || !!text}
+                        onClick={() => {
+                          const words = '"' + v.remaining[0] + '"'
+                          void send(words, {
+                            id: crypto.randomUUID(),
+                            text: words,
+                            channel: 'room',
+                            target: person,
+                            expected_revision: v.revision,
+                            continue_from: v.command_id,
+                          })
+                        }}
+                      >
+                        Tiếp tục với {who(v, person)}
+                      </button>
+                    ))}
+                  </div>
                 )}
               </div>
             )}

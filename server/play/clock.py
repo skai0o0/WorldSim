@@ -344,6 +344,16 @@ class World(Day):
         name = self.people[speaker].name.split()[0].lower()
         other = self.people[target].name.split()[0].lower()
         if (
+            name in ("chị", "anh")
+            and self.people[speaker].age > self.people[target].age
+        ):
+            return {"self_term": name, "address_term": "em"}
+        if (
+            other in ("chị", "anh")
+            and self.people[target].age > self.people[speaker].age
+        ):
+            return {"self_term": "em", "address_term": other}
+        if (
             name in ("cô", "chú", "bác", "dì")
             and self.people[speaker].age - self.people[target].age >= 16
         ):

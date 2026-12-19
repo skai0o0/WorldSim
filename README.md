@@ -119,6 +119,8 @@ Choose one eligible route per task. Use [provider and model profiles](docs/infer
 
 ## 4. Delivery order
 
+Choose **Vào vai Vy** in the default setting and [pass a question around the table](docs/play.md#passing-a-question-around-the-table). Ask Huy about his plans, then ask “Còn chị Mai thì sao?” without using a recipient selector. Check who heard the original question and try resolving “Chị ơi” after a reload.
+
 Choose **Chơi ngay · Lời hứa hôm qua** to test [a claim about five million đồng](docs/play.md#loans-and-repayments). Vary yesterday's message, ask for a new loan, then check both wallets and what Huy saw. In a custom world, select a listener and open **Thao tác** to draft either side of a loan.
 
 Choose **Chơi ngay · Bàn sát cửa** for [rooms, objects and a resident's choice](docs/play.md#rooms-and-objects). Go to the window table, drink a glass, put it down and ask Huy for a refill. Wait for [Huy's break](docs/play.md#a-break-during-the-shift), then ask Huy and Mai separately where he went. Compare their accounts and the actual witnesses in **Luồng xử lý**. Edit a place under **Tạo thế giới → Địa điểm và đường đi → Chia khu và đặt đồ** to try the same actions in a new layout.

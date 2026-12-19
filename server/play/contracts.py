@@ -132,6 +132,7 @@ class PlayCommand(Record):
     text: str = Field(min_length=1, max_length=2000)
     channel: Literal["room", "message", "whisper", "call"] = "room"
     target: Key | None = None
+    continue_from: UUID | None = Field(default=None, exclude_if=lambda v: v is None)
 
 
 class PlaySave(BaseModel):
@@ -219,6 +220,7 @@ class PlayView(PlaySave):
     status: str
     reason: str | None
     remaining: list[str]
+    listener_choices: list[Key]
     trace: list[dict]
     draft: str | None = None
     draft_target: str | None = None

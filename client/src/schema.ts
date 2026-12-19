@@ -1523,6 +1523,8 @@ export interface components {
             channel: "room" | "message" | "whisper" | "call";
             /** Target */
             target?: string | null;
+            /** Continue From */
+            continue_from?: string | null;
         };
         /** PlayEvent */
         PlayEvent: {
@@ -1689,6 +1691,8 @@ export interface components {
             reason: string | null;
             /** Remaining */
             remaining: string[];
+            /** Listener Choices */
+            listener_choices: string[];
             /** Trace */
             trace: {
                 [key: string]: unknown;

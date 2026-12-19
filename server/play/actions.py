@@ -1,7 +1,7 @@
 """Effects, evidence and eligible speakers for one ordered step."""
 
 from ..scene.planner import normalize
-from . import courtship, loans, money, phone, relationships, space
+from . import conversation, courtship, loans, money, phone, relationships, space
 from .clock import World
 from .development import experience, traits
 
@@ -264,6 +264,8 @@ def apply(world: World, step, trace):
             raise Halt("not_connected")
         if target and target != line["target"]:
             raise Halt("wrong_line")
+        if not conversation.matches_recipient(world, line["target"], raw, remote=True):
+            raise Halt("recipient")
         phone.say(world, actor, raw, trace)
         response = bid(world, line["target"], kind, raw, trace)
         if response:
@@ -318,6 +320,8 @@ def apply(world: World, step, trace):
         if kind == "draft":
             world.state["draft"] = {"target": target, "text": raw}
         else:
+            if not conversation.matches_recipient(world, target, raw, remote=True):
+                raise Halt("recipient")
             if kind == "send":
                 world.state["draft"] = None
             world.emit("sent", actor, raw, target, audience=[actor])
@@ -327,8 +331,22 @@ def apply(world: World, step, trace):
             trace["delivery"] = "delivered"
             world.check_mail()
     elif kind in ("room", "whisper"):
+        if kind == "room":
+            address = conversation.resolve(world, step)
+            if address["basis"] == "day_or_person":
+                raise Halt("day_or_person")
+            if address.get("choices"):
+                raise Halt("listener_needed")
+            if address["basis"] == "conflict":
+                raise Halt("recipient")
+            target = address["target"]
+            trace["addressing"] = address
         if target or kind == "whisper":
             nearby(world, target)
+        if kind == "whisper" and not conversation.matches_recipient(
+            world, target, raw, remote=False
+        ):
+            raise Halt("recipient")
         audience = present if kind == "room" else [actor, target]
         world.emit(kind, actor, raw, target, audience=audience)
         if (
@@ -341,6 +359,8 @@ def apply(world: World, step, trace):
             trace["decision"] = "stopped_contact"
         else:
             response = bid(world, target, kind, raw, trace)
+            if response and kind == "room" and address.get("repeat"):
+                response.update(repeat=True, question=address.get("question"))
     elif kind in (
         "take",
         "take_drink",

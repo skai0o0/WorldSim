@@ -322,24 +322,29 @@ def water_packet(packet, facts):
     }
 
 
-def shift_question(world, choice):
+def shift_question(world, choice, shared=None):
     """Only a direct question about the addressee's own shift today is grounded."""
     if choice["initiative"] or not choice["addressed"]:
         return None
     speaker = choice["speaker"]
+    original = shared["target"] if shared else speaker
+    if not original:
+        return None
     forms = world.terms(
-        speaker, choice["listener"], choice["channel"] in ("message", "call")
+        choice["listener"], original, choice["channel"] in ("message", "call")
     )
-    name = re.escape(terms(world.people[speaker].name).strip())
-    own = re.escape(terms(forms["self_term"]).strip())
+    name = re.escape(terms(world.people[original].name).strip())
+    own = re.escape(terms(forms["address_term"]).strip())
     subject = rf"(?:(?:{own} )?{name}|{own})"
     today = r"(?:(?:hôm|bữa|sáng|trưa|chiều|tối) nay|nay)"
     when = r"(?:mấy giờ|lúc mấy giờ|giờ nào|lúc nào)"
-    edge = r"(?:vô ca|vào ca|bắt đầu ca|tan ca|hết ca|kết thúc ca)"
-    question = terms(choice["text"]).strip()
+    start = r"(?:vô ca|vào ca|bắt đầu ca|vô làm|vào làm|bắt đầu làm)"
+    end = r"(?:tan ca|hết ca|kết thúc ca|tan làm|nghỉ làm)"
+    edge = rf"(?:{start}|{end})"
+    question = terms(shared["text"] if shared else choice["text"]).strip()
     if not re.fullmatch(
-        rf"(?:{subject} ơi )?(?:{today} )?(?:{subject} )?"
-        rf"(?:{when} (?:{subject} )?{edge}|{edge} {when})"
+        rf"(?:(?:vậy|thế|rồi) )?(?:{subject} ơi )?(?:{today} )?(?:{subject} )?(?:{today} )?"
+        rf"(?:{when} (?:{subject} )?{edge}|{edge} {when}|làm (?:tới|đến|từ) {when})"
         rf"(?: vậy| thế| hả| à| ạ| nha| ha| vậy ạ)?(?: {subject})?",
         question,
     ):
@@ -347,8 +352,8 @@ def shift_question(world, choice):
     shift = world.shifts.get(speaker)
     if not shift:
         return {"edge": "off"}
-    start = bool(re.search(r"\b(?:vô|vào|bắt đầu) ca\b", question))
-    minute = shift.start if start else shift.finish
+    entering = bool(re.search(rf"\b(?:{start}|làm từ)\b", question))
+    minute = shift.start if entering else shift.finish
     hour, extra = divmod(minute, 60)
     period = (
         "sáng"
@@ -360,7 +365,7 @@ def shift_question(world, choice):
         else "tối"
     )
     label = f"{hour % 12 or 12} giờ" + (f" {extra:02}" if extra else "") + " " + period
-    return {"edge": "start" if start else "finish", "time": label}
+    return {"edge": "start" if entering else "finish", "time": label}
 
 
 def shift_packet(packet, schedule):
@@ -382,6 +387,18 @@ def shift_packet(packet, schedule):
             f"{label} {other} ơi.",
             f"{label} {own} {verb} nha.",
         ]
+        if packet.get("shared_question"):
+            lines = (
+                [f"{start} vô từ {label}.", f"{label} là {own} vô ca."]
+                if edge == "start"
+                else [f"{start} làm tới {label}.", f"Tới {label} {own} mới nghỉ."]
+            )
+        elif any(
+            event["source"] == packet["resident"]
+            and event["text"].casefold().endswith(f"{other} ơi.")
+            for event in packet["observations"]
+        ):
+            lines = [lines[0], f"{label}."]
     return {
         **{
             k: packet[k]
@@ -442,7 +459,8 @@ def personal_packet(world, speaker, listener, intent):
 def validate(raw, packet):
     line = raw.strip().strip('“”"').strip()
     if (
-        packet.get("task") in ("shift_time", "table_check", "recent_trip", "loan")
+        packet.get("task")
+        in ("shift_time", "table_check", "recent_trip", "loan", "missing_topic")
         and line == "SILENCE"
     ):
         return ""
@@ -514,6 +532,9 @@ async def compose(settings, generator, packet):
         return None, "local_unavailable", calls
     for attempt in range(2):
         prompt = SYSTEM
+        if "shared_question" in packet:
+            prompt += """\nThe listener is now putting shared_question to YOU. Use your own circumstances.
+Do not copy somebody else's answer or speak for them. Avoid restating your visible job or location."""
         if "alternatives" in packet:
             prompt = """Select one complete Vietnamese line from alternatives for the named resident
 speaking to the listener. Prefer the most natural wording for this voice, setting and

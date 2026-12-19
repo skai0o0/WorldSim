@@ -4,6 +4,24 @@
 
 For a ready-to-play example, click **Chơi ngay · Bữa mưa ở quán**. Start at the shop as Vy with one glass on the table. Mai has three private memories and a boundary about her diary. **Soạn thử câu hỏi về bữa mắc mưa** fills the composer for a conversation in the room. After the first step, **Soạn thử lời nói nhỏ với Mai** prepares a whisper. You can edit or discard either example. Nothing is sent until you submit. The same engine, local inference and storage handle both custom worlds and this example. No reply or reaction is prewritten.
 
+## Passing a question around the table
+
+From the home screen choose **Vào vai Vy** with the default cast at the rice shop at 12:05. Leave the controls on **Nói trực tiếp** and **Mọi người**. Send one line at a time. Reloading between questions is safe. Each resident can still decline or stay silent.
+
+| Participant input | What a reply can draw on |
+|---|---|
+| `"Anh Huy ơi, bữa nay anh mấy giờ tan ca?"` | Huy's shift ends at 15:00. Everyone within earshot can hear the question. |
+| `"Còn chị Mai thì sao?"` | Mai can reuse the question she heard and consult her own shift ending at 19:00. |
+| `"Vậy mấy giờ vô ca?"` | Mai was the last speaker. The new question concerns her 12:00 start. |
+| `"Còn anh Huy?"` | Huy heard the new question. He starts at 08:00. |
+| `*Tôi đứng lên.* "Chị ơi, hôm nay chị làm tới mấy giờ?" *Tôi ngồi xuống.*` | Vy stands. Both Mai and chị Lan fit the address. Choose **Tiếp tục với Chị Lan** after reloading. The room hears Vy once, chị Lan can consult her shift ending at 20:00 and Vy sits. |
+
+Try `"Anh Huy ơi, dạo này anh đang tính làm gì?"` followed by `"Còn chị Mai thì sao?"`. The earlier question can help Mai understand the short turn. She draws on her own plans. A question about something remembered can cue her own shareable episodes. To check privacy, whisper a question to Huy and ask the same short follow-up in the room. Mai can ask what the question was. She gets no private content.
+
+**Luồng xử lý** shows the basis for the chosen listener and the time of a shared question. The physical audience is displayed separately. Choosing a listener in the room leaves everyone else within earshot. For privacy use **Nói nhỏ** or **Nhắn tin**.
+
+The current rule covers a single recent room exchange, including a chain that repeats the same question. The previous reply and the original question must each be within five simulated minutes, with the same room and audience. A shared question is limited to 360 characters. The service checks the new speaker's own record before using it. Moving, switching to a private conversation, a silent turn or an audience change breaks the chain. Questions about shift hours use the current day's roster. Short questions such as `"Còn mai?"` can refer to a day or a person, so the service asks for explicit wording. See [address resolution](conversation.md#2-resolve-vietnamese-forms-of-address).
+
 ## Loans and repayments
 
 Choose **Chơi ngay · Lời hứa hôm qua**. Keep **Tin nhắn hôm qua** empty for an open past, or choose a message indicating consideration or a promise. Each launch starts a separate save. Vy has 85,000 đồng. Mai has 2,100,000 đồng. The first two suggestions prepare editable whispers. Inspect **Luồng xử lý** and the two wallets after each step.
