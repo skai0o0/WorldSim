@@ -9,6 +9,7 @@ export const name = (v: View, id: unknown) =>
 export const place = (v: View, id: unknown) =>
   v.package.places.find((p) => p.id === id)?.name ?? 'Đang đi đường'
 export const activity: Record<string, string> = {
+  visit: 'Đang ngồi trò chuyện',
   sleep: 'Đang ngủ',
   work: 'Đang làm việc',
   study: 'Đang học',

@@ -16,6 +16,7 @@ import {
 import type { components } from './schema'
 import { api, ApiError, issue } from './api'
 import Reactions from './Reactions'
+import { useFeed } from './useFeed'
 import './scene.css'
 
 type Schemas = components['schemas']
@@ -597,7 +598,7 @@ export default function ScenePlayer({ exit, reunion }: { exit: () => void; reuni
   const [retry, setRetry] = useState<Schemas['SceneCommand']>()
   const [tab, setTab] = useState<Panel>('Nhân vật')
   const [drawer, setDrawer] = useState(false)
-  const scroll = useRef<HTMLDivElement>(null)
+  const scroll = useFeed(scene?.id, scene?.revision, busy)
   const input = useRef<HTMLTextAreaElement>(null)
   const current = scene?.turns.at(-1)
   const saveKey = reunion ? 'worldsim.reunion' : 'worldsim.scene'
@@ -648,25 +649,6 @@ export default function ScenePlayer({ exit, reunion }: { exit: () => void; reuni
       })
   }, [])
   useEffect(() => {
-    const el = scroll.current
-    if (!el) return
-    let following = true
-    const track = () => {
-      following = el.scrollHeight - el.scrollTop - el.clientHeight <= 24
-    }
-    const observer = new ResizeObserver(() => {
-      if (following) el.scrollTop = el.scrollHeight
-    })
-    el.addEventListener('scroll', track)
-    observer.observe(el)
-    return () => {
-      el.removeEventListener('scroll', track)
-      observer.disconnect()
-    }
-  }, [scene?.id])
-  useEffect(() => {
-    const el = scroll.current
-    if (el) el.scrollTop = el.scrollHeight
     if (!scene || current?.status !== 'running') return
     const timer = setTimeout(() => {
       api<Scene>('scenes/' + scene.id)

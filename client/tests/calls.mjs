@@ -102,6 +102,22 @@ try {
   })
   await shot('call-mobile')
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+  const log = page.locator('.scroll')
+  await log.evaluate(
+    (el) =>
+      new Promise((resolve) => {
+        el.addEventListener('scroll', () => resolve(true), { once: true })
+        el.scrollTop = 0
+      }),
+  )
+  await page.setViewportSize({ width: 410, height: 760 })
+  await page.evaluate(
+    () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+  )
+  assert.ok(await log.evaluate((el) => el.scrollTop < 5))
+  await log.evaluate((el) => {
+    el.scrollTop = el.scrollHeight
+  })
   const ended = await turn(null, 'Cúp máy')
   assert.equal(ended.call_mode, 'off')
   await page.setViewportSize({ width: 1300, height: 880 })

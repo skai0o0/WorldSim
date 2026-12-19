@@ -36,6 +36,18 @@ def action(source, package):
     people = package.people
     if re.fullmatch(r"(?:nghĩ(?: thầm)?|tự nhủ)(?:[ :,]+.+)?", value):
         return {"kind": "thought"}
+    for kind, pattern in (
+        (
+            "visit",
+            r"rủ (.+?) (?:ngồi chơi|ngồi nói chuyện|trò chuyện)(?: một lát| 10 phút)?",
+        ),
+        ("ask_friend", r"(?:ngỏ ý|đề nghị) (?:làm|kết) bạn với (.+)"),
+        ("accept_friend", r"(?:nhận lời|đồng ý) (?:làm|kết) bạn với (.+)"),
+        ("decline_friend", r"từ chối (?:lời kết bạn của|làm bạn với) (.+)"),
+        ("end_friend", r"(?:dừng|chấm dứt) tình bạn với (.+)"),
+    ):
+        if m := re.fullmatch(pattern, value):
+            return {"kind": kind, "target": lookup(people, m[1], person=True)}
     if m := re.fullmatch(
         r"(?:quay|nhìn|ngó|ngoảnh)(?: mặt)? (?:sang|về phía|vào) (.+)", value
     ):

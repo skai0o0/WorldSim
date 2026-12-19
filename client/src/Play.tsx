@@ -4,6 +4,7 @@ import { api, ApiError } from './api'
 import { at } from './lifeText'
 import WorldEditor from './WorldEditor'
 import PlaySession from './PlaySession'
+import { initialRule, initialTraits, PersonalitySettings } from './Relationships'
 import type { components } from './schema'
 import './play.css'
 
@@ -15,38 +16,52 @@ type Memory = Schema['PlayMemory']
 
 function QuickStart({ pkg }: { pkg: Package }) {
   const [id] = useState(() => crypto.randomUUID())
+  const [eveningId] = useState(() => crypto.randomUUID())
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(false)
-  async function enter() {
+  async function enter(evening: boolean) {
     setBusy(true)
     setError(false)
     const owner = 'resident_01'
     const actor = 'resident_02'
     try {
-      const next = await api<Schema['PlayView']>('play', {
-        id,
-        package: { ...pkg, name: 'Bữa mưa ở quán' },
-        actor,
-        minute: 725,
-        place: 'rice_shop',
-        water: { rice_shop: 1 },
-        boundaries: { [owner]: 'Không cho người khác xem nhật ký của mình.' },
-        memories: [
-          [90, 'Vy và Mai đi chợ hoa mua cúc vàng cho má.'],
-          [
-            5110,
-            'Hồi đi học hai chị em lấy tấm bảng thực đơn của quán cơm che đầu chạy về trong cơn mưa rào.',
-          ],
-          [310, 'Vy cho Mai mượn bộ màu nước để vẽ thiệp tặng bạn.'],
-        ].map(([days_ago, text]) => ({
-          owner,
-          contact: actor,
-          days_ago,
-          text,
-          disclosure: 'pair',
-        })),
-      })
-      location.hash = 'play/save/' + next.id + '/rain'
+      const next = await api<Schema['PlayView']>(
+        'play',
+        evening
+          ? {
+              id: eveningId,
+              package: { ...pkg, name: 'Sau giờ tan ca' },
+              actor,
+              minute: 1200,
+              place: 'rooms',
+              friendship_rule: { ...initialRule, days_together: 2, closeness: 44 },
+              temperaments: { resident_03: { ...initialTraits, initiative: 62 } },
+            }
+          : {
+              id,
+              package: { ...pkg, name: 'Bữa mưa ở quán' },
+              actor,
+              minute: 725,
+              place: 'rice_shop',
+              water: { rice_shop: 1 },
+              boundaries: { [owner]: 'Không cho người khác xem nhật ký của mình.' },
+              memories: [
+                [90, 'Vy và Mai đi chợ hoa mua cúc vàng cho má.'],
+                [
+                  5110,
+                  'Hồi đi học hai chị em lấy tấm bảng thực đơn của quán cơm che đầu chạy về trong cơn mưa rào.',
+                ],
+                [310, 'Vy cho Mai mượn bộ màu nước để vẽ thiệp tặng bạn.'],
+              ].map(([days_ago, text]) => ({
+                owner,
+                contact: actor,
+                days_ago,
+                text,
+                disclosure: 'pair',
+              })),
+            },
+      )
+      location.hash = 'play/save/' + next.id + (evening ? '/evening' : '/rain')
     } catch {
       setBusy(false)
       setError(true)
@@ -54,11 +69,17 @@ function QuickStart({ pkg }: { pkg: Package }) {
   }
   return (
     <div className="play-quick">
-      <button className="play-go" disabled={busy} onClick={enter}>
-        {busy ? 'Đang mở quán…' : 'Chơi ngay · Bữa mưa ở quán'} <ArrowRight size={17} />
+      <button className="play-go" disabled={busy} onClick={() => enter(false)}>
+        Chơi ngay · Bữa mưa ở quán <ArrowRight size={17} />
       </button>
-      <small>Vào vai Vy, gặp Mai và Huy lúc 12:05. Mỗi lần vào là một phiên mới.</small>
-      {error && <p role="alert">Chưa mở được quán. Thử lại để tiếp tục.</p>}
+      <small>Gặp Mai lúc 12:05. Thử gợi lại một kỷ niệm riêng của hai chị em.</small>
+      <button className="play-go" disabled={busy} onClick={() => enter(true)}>
+        Chơi ngay · Sau giờ tan ca <ArrowRight size={17} />
+      </button>
+      <small>
+        Về dãy trọ lúc 20:00. Phiên thử rút ngắn thời gian cân nhắc kết bạn còn hai ngày.
+      </small>
+      {error && <p role="alert">Chưa mở được phiên. Thử lại để tiếp tục.</p>}
     </div>
   )
 }
@@ -74,6 +95,11 @@ function Setup({ pkg }: { pkg: Package }) {
   const [boundaries, setBoundaries] = useState<Record<string, string>>({})
   const [memories, setMemories] = useState<Memory[]>([])
   const [owner, setOwner] = useState(pkg.people[0].id)
+  const [temperaments, setTemperaments] = useState<Record<string, Schema['Temperament']>>({})
+  const [rule, setRule] = useState(initialRule)
+  const [circle, setCircle] = useState<string[]>([])
+  const [character, setCharacter] = useState(pkg.people[0].id)
+  const npc = character === actor ? pkg.people.find((p) => p.id !== actor)!.id : character
   const personal = memories.filter((m) => m.owner === owner)
   const updateMemory = (item: Memory, fields: Partial<Memory>) =>
     setMemories((all) => all.map((m) => (m === item ? { ...m, ...fields } : m)))
@@ -97,6 +123,9 @@ function Setup({ pkg }: { pkg: Package }) {
         voices,
         notes,
         boundaries,
+        temperaments,
+        friendship_rule: rule,
+        private_circle: circle.filter((id) => id !== actor),
         memories: memories.filter((m) => m.text.trim()),
         water,
       })
@@ -196,6 +225,44 @@ function Setup({ pkg }: { pkg: Package }) {
               onChange={(e) => setNotes({ ...notes, [person]: e.target.value })}
             />
           </label>
+        </details>
+        <details>
+          <summary>Tính cách và quan hệ</summary>
+          <label>
+            Cư dân tự quyết
+            <select value={npc} onChange={(e) => setCharacter(e.target.value)}>
+              {pkg.people
+                .filter((p) => p.id !== actor)
+                .map((p) => (
+                  <option value={p.id} key={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+            </select>
+          </label>
+          <label>
+            Khi có cơ hội kết bạn mới
+            <select
+              value={circle.includes(npc) ? 'closed' : 'open'}
+              onChange={(e) =>
+                setCircle(
+                  e.target.value === 'closed' ? [...circle, npc] : circle.filter((i) => i !== npc),
+                )
+              }
+            >
+              <option value="open">Tự cân nhắc</option>
+              <option value="closed">Không muốn kết bạn mới</option>
+            </select>
+          </label>
+          <small>
+            Thang 0–100. Những trải nghiệm lặp lại qua nhiều ngày có thể làm các chỉ số thay đổi.
+          </small>
+          <PersonalitySettings
+            traits={temperaments[npc] ?? initialTraits}
+            setTraits={(values) => setTemperaments({ ...temperaments, [npc]: values })}
+            rule={rule}
+            setRule={setRule}
+          />
         </details>
         <details>
           <summary>Ký ức trước ngày đầu{memories.length ? ' · ' + memories.length : ''}</summary>
@@ -356,7 +423,7 @@ export default function Play({ route }: { route: string }) {
       live = false
     }
   }, [mode, id])
-  if (mode === 'save') return <PlaySession id={id} examples={route.endsWith('/rain')} />
+  if (mode === 'save') return <PlaySession id={id} example={route.split('/')[3]} />
   return (
     <div className="play-shell">
       <div className="play-head">

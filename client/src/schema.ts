@@ -773,6 +773,35 @@ export interface components {
             /** Max Tokens */
             max_tokens?: number | null;
         };
+        /** Connection */
+        Connection: {
+            /** Target */
+            target: string;
+            /** Kind */
+            kind: string;
+            /** Trust */
+            trust: number;
+            /** Closeness */
+            closeness: number;
+            /** Friction */
+            friction: number;
+            /** Attraction */
+            attraction: number | null;
+            /** Self Term */
+            self_term: string;
+            /** Address Term */
+            address_term: string;
+            /** Days Together */
+            days_together: number;
+            /** Friendship */
+            friendship: string;
+            /** Initiator */
+            initiator: string | null;
+            /** Changed At */
+            changed_at: number | null;
+            /** Source */
+            source: string | null;
+        };
         /** CreateWorld */
         CreateWorld: {
             /**
@@ -805,6 +834,27 @@ export interface components {
             revision: number | null;
             /** State Hash */
             state_hash: string | null;
+        };
+        /** DailyChange */
+        DailyChange: {
+            /** Day */
+            day: number;
+            /** Causes */
+            causes: string[];
+            /** Rate */
+            rate: number;
+            /** Changes */
+            changes: {
+                [key: string]: number;
+            };
+        };
+        /** Development */
+        Development: {
+            traits: components["schemas"]["Temperament"];
+            /** History */
+            history: components["schemas"]["DailyChange"][];
+            /** Today */
+            today: string[];
         };
         /** Encounter */
         Encounter: {
@@ -1059,6 +1109,34 @@ export interface components {
             day: number;
             /** Reason */
             reason: string;
+        };
+        /** FriendshipRule */
+        FriendshipRule: {
+            /**
+             * Closeness
+             * @default 50
+             */
+            closeness: number;
+            /**
+             * Trust
+             * @default 55
+             */
+            trust: number;
+            /**
+             * Max Friction
+             * @default 10
+             */
+            max_friction: number;
+            /**
+             * Days Together
+             * @default 5
+             */
+            days_together: number;
+            /**
+             * Cooldown Days
+             * @default 3
+             */
+            cooldown_days: number;
         };
         /** GateDelay */
         GateDelay: {
@@ -1408,6 +1486,13 @@ export interface components {
             };
             /** Memories */
             memories?: components["schemas"]["PlayMemory"][];
+            /** Temperaments */
+            temperaments?: {
+                [key: string]: components["schemas"]["Temperament"];
+            };
+            friendship_rule?: components["schemas"]["FriendshipRule"];
+            /** Private Circle */
+            private_circle?: string[];
             /** Water */
             water?: {
                 [key: string]: number;
@@ -1487,6 +1572,9 @@ export interface components {
             };
             /** Memories */
             memories: components["schemas"]["PlayMemory"][];
+            friendship_rule: components["schemas"]["FriendshipRule"];
+            /** Private Circle */
+            private_circle: string[];
         };
         /** PlayerCard */
         PlayerCard: {
@@ -1526,6 +1614,11 @@ export interface components {
             relationship?: {
                 [key: string]: unknown;
             } | null;
+            /** Connections */
+            connections: components["schemas"]["Connection"][];
+            development: components["schemas"]["Development"] | null;
+            /** Progress */
+            progress: number;
             /** Disposition */
             disposition: string;
             /** Until */
@@ -2084,6 +2177,29 @@ export interface components {
             stop_if_called_by?: ("resident_01" | "resident_02" | "resident_03" | "customer_01" | "resident_12" | "resident_15") | null;
             /** Stop If Seen */
             stop_if_seen?: ("resident_01" | "resident_02" | "resident_03" | "customer_01" | "resident_12" | "resident_15") | null;
+        };
+        /** Temperament */
+        Temperament: {
+            /**
+             * Initiative
+             * @default 50
+             */
+            initiative: number;
+            /**
+             * Generosity
+             * @default 50
+             */
+            generosity: number;
+            /**
+             * Patience
+             * @default 50
+             */
+            patience: number;
+            /**
+             * Focus
+             * @default 50
+             */
+            focus: number;
         };
         /** Tie */
         Tie: {

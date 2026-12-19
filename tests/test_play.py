@@ -14,7 +14,7 @@ from server.inference import StreamError
 from server.life.templates import alley, studio
 from server.main import create_app
 from server.play.clock import World, fresh
-from server.play.contracts import PlayCommand, PlayMemory, PlayStart
+from server.play.contracts import FriendshipRule, PlayCommand, PlayMemory, PlayStart
 from server.play.dialogue import numbered_report, validate
 from server.play.plan import plan
 from server.scene.seed import HUY, MAI, SAU, VY
@@ -548,3 +548,254 @@ async def test_unrecognized_fragment_retains_rest_of_intention(local):
     assert v["reason"] == "unsupported" and v["residents"][1]["posture"] == "Đứng"
     assert v["remaining"] == ["bay lên trời", "ngồi xuống.", "Xong rồi."]
     assert not calls.decisions
+
+
+def house(**kwargs):
+    kwargs.setdefault("friendship_rule", FriendshipRule(closeness=44, days_together=2))
+    return setup(minute=1200).model_copy(update={"place": "rooms", **kwargs})
+
+
+def link(v, a, b):
+    person = next(r for r in v["residents"] if r["id"] == a)
+    return next(t for t in person["connections"] if t["target"] == b)
+
+
+VISIT = "*Tôi rủ anh Huy ngồi chơi một lát.*"
+TOMORROW = "*Tôi nghỉ 1430 phút.*"
+
+
+async def test_two_sided_friendship_preserves_agency_roles_and_privacy(local):
+    client, calls = local
+    v = await begin(client, house())
+    v = await submit(client, v, VISIT)
+    assert v["elapsed"] == 1210 and link(v, HUY, VY)["friendship"] == "none"
+    assert link(v, HUY, VY)["closeness"] == 42
+    assert link(v, VY, HUY)["closeness"] == 40
+    v = await submit(client, v, VISIT)
+    assert v["elapsed"] == 1210 and link(v, HUY, VY)["days_together"] == 1
+    v = await submit(client, v, TOMORROW + " " + VISIT)
+    assert link(v, HUY, VY)["friendship"] == "offered"
+    assert link(v, VY, HUY)["initiator"] == HUY
+    assert v["trace"][-1]["calls"] == [] and not calls.decisions
+    # No quote or intervening thought is a decision by the participant.
+    v = await submit(client, v, '*Tôi nghĩ thầm "Ừ".*')
+    assert link(v, VY, HUY)["friendship"] == "offered"
+    v = await submit(client, v, "*Tôi nhận lời làm bạn với anh Huy.*")
+    for a, b in ((VY, HUY), (HUY, VY)):
+        tie = link(v, a, b)
+        assert tie["kind"] == "colleague" and tie["friendship"] == "accepted"
+        assert tie["attraction"] is None
+    assert not any(
+        e["kind"] == "friendship"
+        for e in (await client.get(path(v) + "/memories/" + MAI)).json()
+    )
+    v = await submit(client, v, '"Anh Huy ơi, ăn gì chưa?"')
+    assert "friendship" not in calls[-1]["relationship"]
+    v = await submit(client, v, '"Anh rảnh hông?"', target=HUY, channel="whisper")
+    assert calls[-1]["relationship"]["friendship"] == "accepted"
+    assert calls.decisions[-1]["relationship"]["initiated_by"] == "self"
+    assert "growth" not in str(calls[-1])
+    v = await submit(client, v, "*Tôi dừng tình bạn với Huy.*")
+    assert link(v, HUY, VY)["friendship"] == "ended"
+    v = await submit(client, v, "*Tôi nhận lời làm bạn với Huy.*")
+    assert v["reason"] == "no_invite"
+
+
+async def test_personal_refusal_no_new_attempt_without_initiative(local):
+    client, calls = local
+    v = await begin(client, house())
+    v = await submit(client, v, VISIT + " " + TOMORROW + " " + VISIT)
+    v = await submit(client, v, "*Tôi từ chối lời kết bạn của anh Huy.*")
+    assert link(v, HUY, VY)["closeness"] == 41 and link(v, VY, HUY)["closeness"] == 40
+    v = await submit(client, v, "*Tôi ngỏ ý làm bạn với Huy.*")
+    assert v["reason"] == "give_space"
+    v = await submit(client, v, (TOMORROW + " " + VISIT + " ") * 4)
+    assert (
+        link(v, HUY, VY)["friendship"] == "declined"
+        and link(v, HUY, VY)["closeness"] >= 44
+    )
+    v = await submit(client, v, "*Tôi ngỏ ý làm bạn với Huy.*")
+    assert (
+        link(v, HUY, VY)["friendship"] == "accepted"
+        and link(v, HUY, VY)["initiator"] == VY
+    )
+    assert not calls.decisions
+
+
+async def test_personal_boundary_and_creator_thresholds_are_binding(local):
+    from server.play.contracts import Temperament
+
+    client, calls = local
+    spec = house(
+        private_circle=[HUY],
+        friendship_rule=FriendshipRule(closeness=40, days_together=1),
+    )
+    v = await begin(client, spec)
+    v = await submit(client, v, VISIT)
+    assert link(v, HUY, VY)["friendship"] == "none"
+    v = await submit(client, v, "*Tôi ngỏ ý làm bạn với Huy.*")
+    assert link(v, HUY, VY)["friendship"] == "declined"
+    assert v["trace"][0]["social"][-1]["actor"] == HUY
+    assert not calls
+    v = await begin(
+        client,
+        house(
+            friendship_rule=spec.friendship_rule,
+            temperaments={HUY: Temperament(initiative=30)},
+        ),
+    )
+    v = await submit(client, v, VISIT)
+    assert link(v, HUY, VY)["friendship"] == "none"
+    v = await submit(client, v, "*Tôi ngỏ ý làm bạn với Huy.*")
+    assert link(v, HUY, VY)["friendship"] == "accepted"
+    v = await begin(client, house(friendship_rule=spec.friendship_rule))
+    v = await submit(client, v, VISIT)
+    assert link(v, HUY, VY)["friendship"] == "offered"
+    away = await submit(
+        client, v, "*Tôi đi đến Quán cơm.* *Tôi nhận lời làm bạn với Huy.*"
+    )
+    assert (
+        away["reason"] == "out_of_range"
+        and link(away, HUY, VY)["friendship"] == "offered"
+    )
+    for patch in (
+        {"temperaments": {"ghost": {}}},
+        {"private_circle": ["ghost"]},
+        {"friendship_rule": {"days_together": 0}},
+        {"temperaments": {MAI: {"focus": 101}}},
+    ):
+        request = {**setup().model_dump(mode="json"), **patch}
+        assert (await client.post("/api/play", json=request)).status_code == 422
+
+
+def test_autonomous_network_daily_changes_and_resume():
+    from copy import deepcopy
+
+    spec = house()
+    world = fresh(spec)
+    other = World(spec, deepcopy(world.snapshot()))
+    # Resume exactly inside an autonomous ten-minute conversation.
+    other.advance(35)
+    assert any(r["activity"] == "visit" for r in other.residents.values())
+    other = World(spec, json.loads(json.dumps(other.snapshot())))
+    other.advance(1440 - 35)
+    world.advance(1440)
+    assert world.snapshot() == other.snapshot()
+    assert all(
+        not p["growth"]["history"][0]["changes"]
+        for a, p in world.residents.items()
+        if a != VY
+    )
+    for _ in range(9):
+        world.advance(1440)
+        other = World(spec, json.loads(json.dumps(other.snapshot())))
+        other.advance(1440)
+        assert world.snapshot() == other.snapshot()
+    assert all(VY not in key for key in world.state["friendships"])
+    assert any(v["status"] == "accepted" for v in world.state["friendships"].values())
+    assert "growth" not in world.me
+    assert world.residents[HUY]["growth"]["traits"]["focus"] > 50
+    assert len(world.residents[HUY]["growth"]["history"]) == 7
+    assert any(e["kind"] == "development" for e in world.social_log)
+
+
+def test_day_carry_caps_and_personal_decisions():
+    from server.play.contracts import Temperament
+    from server.play.development import experience, finish_day
+
+    spec = house(temperaments={HUY: Temperament(generosity=1, focus=20)})
+    w = fresh(spec)
+    assert not w.willing_to_share(HUY, MAI)
+    r = w.residents[HUY]
+    r.update(energy=35, hunger=40)
+    assert w.evening_plan(HUY) == ("rest", "fatigue")
+    g = r["growth"]
+    g["today"] = []
+    for _ in range(90):
+        experience(w, HUY, "pressure")
+        experience(w, HUY, "pressure")
+        experience(w, HUY, "practice")
+        assert g["today"] == ["pressure", "practice"]
+        finish_day(w)
+        w.day += 1
+    assert g["traits"]["patience"] == 32 and g["traits"]["focus"] == 38
+    assert w.evening_plan(HUY) == ("craft", "goal")
+    assert g["traits"]["initiative"] == 32
+
+
+def test_failed_bid_needs_recovery_and_a_new_meeting():
+    from server.play import relationships as social
+
+    spec = house(private_circle=[MAI])
+    world = fresh(spec)
+    tie = world.residents[HUY]["ties"][MAI]
+    tie.update(closeness=44, days_together=2)
+    social.consider(world, HUY, MAI)
+    assert social.bond(world, HUY, MAI)["status"] == "declined"
+    assert tie["closeness"] == 41
+    tie["closeness"] = 44
+    social.consider(world, HUY, MAI)
+    assert len([e for e in world.social_log if e["kind"] == "offered"]) == 1
+    world.day += 3
+    world.state["at"] += 3 * 1440
+    tie["closeness"] = 43
+    social.consider(world, HUY, MAI)
+    assert len([e for e in world.social_log if e["kind"] == "offered"]) == 1
+    social.contact(world, HUY, MAI, "company")
+    social.consider(world, HUY, MAI)
+    assert len([e for e in world.social_log if e["kind"] == "offered"]) == 2
+
+
+def test_default_month_keeps_the_participant_out_of_background_friendships():
+    spec = house(friendship_rule=FriendshipRule())
+    w = fresh(spec)
+    for day in range(1, 31):
+        w.advance(1440)
+        friendships = w.state.get("friendships", {})
+        assert all(VY not in pair.split("|") for pair in friendships)
+        if day < 5:
+            assert not friendships
+        if day == 15:
+            w = World(spec, json.loads(json.dumps(w.snapshot())))
+    assert any(e["status"] == "accepted" for e in friendships.values())
+    assert w.me["place"] == "rooms" and w.me["cash"] == 85000
+    assert all(
+        len(r["growth"]["history"]) == 7
+        and all(32 <= score <= 68 for score in r["growth"]["traits"].values())
+        for i, r in w.residents.items()
+        if i != w.actor
+    )
+
+
+async def test_hidden_traits_do_not_enter_another_residents_packets(local):
+    from server.play.contracts import Temperament
+
+    client, calls = local
+    packets = []
+    for value in (2, 99):
+        spec = setup()
+        spec.temperaments = {
+            MAI: Temperament(focus=value),
+            HUY: Temperament(initiative=63),
+        }
+        v = await begin(client, spec)
+        v = await submit(client, v, '"Anh Huy ơi, có khách hả anh?"')
+        assert calls.decisions[-1]["tendencies"] == {"initiative": 63}
+        assert "tendencies" not in calls[-1]
+        packets.append((calls.decisions[-1], calls[-1]))
+    assert packets[0] == packets[1]
+
+
+async def test_first_encounter_cannot_fabricate_a_friend_or_overwrite_family(local):
+    client, calls = local
+    v = await begin(client, house())
+    v = await submit(client, v, "*Tôi ngỏ ý làm bạn với chị Mai.*")
+    assert v["reason"] == "existing_role" and v["revision"] == 0
+    v = await submit(client, v, "*Tôi rủ cô Sáu ngồi chơi một lát.*")
+    assert link(v, SAU, VY)["kind"] == "acquaintance"
+    assert (
+        link(v, SAU, VY)["self_term"] == "cô" and link(v, VY, SAU)["self_term"] == "con"
+    )
+    assert link(v, SAU, VY)["friendship"] == "none"
+    v = await submit(client, v, "*Tôi ngỏ ý làm bạn với cô Sáu.*")
+    assert link(v, VY, SAU)["friendship"] == "declined" and not calls.decisions

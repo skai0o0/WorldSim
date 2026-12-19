@@ -102,6 +102,8 @@ def view(conn, user, sid):
         voices=spec.voices,
         boundaries=spec.boundaries,
         memories=spec.memories,
+        friendship_rule=spec.friendship_rule,
+        private_circle=spec.private_circle,
         residents=list(world.cards()),
         meals=world.state["meals"],
         water=world.state["water"],
@@ -311,6 +313,8 @@ def execute(engine, user, sid, command, steps, settings, generator):
             scheduled_events=world.ticks,
             observations=len(world.receipts),
         )
+        if world.social_log:
+            trace["social"] = world.social_log
         status = (
             "failed"
             if failure
@@ -384,7 +388,13 @@ def play_router(engine, owner, settings, generator):
         if (
             spec.actor not in people
             or spec.place not in {s.id for s in spec.package.places}
-            or (spec.voices.keys() | spec.notes.keys() | spec.boundaries.keys())
+            or (
+                spec.voices.keys()
+                | spec.notes.keys()
+                | spec.boundaries.keys()
+                | spec.temperaments.keys()
+                | set(spec.private_circle)
+            )
             - people
             or any(
                 m.owner not in people or m.contact not in people or m.owner == m.contact

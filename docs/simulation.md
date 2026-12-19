@@ -94,6 +94,28 @@ Mai may trust Huy to arrive on time yet hesitate to discuss family matters after
 
 If existing options are poor, allow Qwen to combine up to three known actions, such as requesting a different time, suggesting a call and waiting. Execute only the first step and review subsequent ones against new evidence. Count plans blocked by missing actions to guide rule expansion.
 
+### Daily development in play
+
+The playable branch keeps [development](../server/play/development.py) on each autonomous resident. The four initial ratings default to 50 on a 0–100 scale. Initiative affects spontaneous speech, visits and whether to raise the subject of friendship. Generosity affects meal sharing. Patience affects willingness to sit with someone after friction. Focus affects the choice between rest and a personal pursuit when energy is low. The decision packet includes the speaker's non-neutral values only. The participant has no automated personality changes.
+
+Each day records distinct experiences from the person's own interactions, including missed meals, sharing, pressure, receiving help, a completed visit, fatigue and pursuing a goal. The influence table gives each experience a signed contribution for each relevant tendency. Duplicate experiences of one kind count once. Add the contributions per axis and take the sign. At local midnight the integration rate in hundredths is
+
+```text
+rate = clamp(70 + floor((patience + focus) / 5) + floor((energy - hunger) / 4), 60, 120)
+```
+
+Each axis carries its own signed remainder. Add or subtract the rate in the direction of the day's net evidence. On a neutral day move the remainder toward zero by at most 20. Each 180 accumulated units moves a rating one point and consumes that credit. Movement stays within 18 points of the creator's baseline and within the scale. These limits are tunable simulation choices. An isolated incident can change mood immediately. It takes repeated evidence to change a tendency. The last seven daily entries remain on the card. The branch journal retains earlier committed changes. No inference runs at midnight.
+
+### Friendship in play
+
+The [relationship rules](../server/play/relationships.py) retain distinct directed scores and a shared decision record for each pair. The latter never replaces a workplace, family role or address pair. A completed visit with a new person can establish an acquaintance. Existing family and friend roles are excluded from this particular invitation. Visits, accepted meals and shared meals count as shared experience on at most one day per pair per date. A completed visit on the first contact that day adds two closeness points for the participating autonomous resident. Time together never updates the participant's own feelings. Trust, friction and attraction retain separate rules.
+
+At 20:30, residents at rest can seek out someone familiar nearby. They prefer contacts they have not met recently. A stable ordering uses the world seed, date index and resident ID. Each side checks its own condition, preferences and schedule. A shared ten-minute conversation reserves both people's time. Its meaning is retained without inventing a transcript. A bystander can notice the activity. Only the two participants receive a private friendship offer or its answer. No background invitation or visit controls the participant.
+
+At the end of a visit either autonomous resident may initiate. Defaults require five distinct days together, closeness of at least 50 and trust of at least 55 with friction at most 10. A new friendship also requires a willing recipient. The creator can adjust those conditions or close an individual's circle. A resident's disposition, availability and initiative can prevent an offer even when all scores qualify. The participant can initiate directly and can answer an offer only in person. Deferring has no effect. The initiator's side loses three closeness points after refusal. When the participant initiates, only the autonomous side records the distance. A new approach needs another meeting after the default three-day pause and recovery of the initiating resident's thresholds. An explicit refusal by the participant prevents further unsolicited offers. Ending a friendship prevents automatic renewal. A friendship authorizes no intimacy.
+
+These mechanisms run on the playable branch. The versioned neighborhood preview keeps its existing schedule and replay semantics.
+
 ### Affection and intimacy
 
 Include ordinary care such as setting food aside, remembering a shift, apologizing late, checking before visiting, keeping a respectful distance and sharing silence. Friendship, trust, attraction and family affection can develop separately. A person may care deeply while wanting space.

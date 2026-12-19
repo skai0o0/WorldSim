@@ -4,6 +4,22 @@
 
 For a ready-to-play example, click **Chơi ngay · Bữa mưa ở quán**. Start at the shop as Vy with one glass on the table. Mai has three private memories and a boundary about her diary. **Soạn thử câu hỏi về bữa mắc mưa** fills the composer for a conversation in the room. After the first step, **Soạn thử lời nói nhỏ với Mai** prepares a whisper. You can edit or discard either example. Nothing is sent until you submit. The same engine, local inference and storage handle both custom worlds and this example. No reply or reaction is prewritten.
 
+## After work
+
+Choose **Chơi ngay · Sau giờ tan ca**. Vy starts at the boarding house at 20:00. The first example prepares an invitation for Huy to sit and talk. If he joins, ten minutes pass. The second example prepares an explicit wait until tomorrow evening and another invitation. Other people can make plans while Vy waits. Edit or discard the text before sending. Both examples use the normal action parser. This short example sets Huy's initiative to 62 and uses a two-day, 44-closeness threshold. Ordinary saves use five days and 50.
+
+Open **Quan hệ** and pick Huy. Select **Huy → Vy** to inspect Vy's side. The two closeness scores can differ even when the number of shared days agrees. A pending invitation survives a reload. Accept, decline or leave it unanswered. Neither waiting nor a quoted line can accept a relationship on the participant's behalf. Inspect other residents in the same panel. After midnight, **Thẻ → Thay đổi qua từng ngày** shows the resident's tendencies, work toward a personal goal and up to seven daily entries. **Luồng xử lý → Đời sống và quan hệ** separates changes in the step from the participant's observations.
+
+| Action | Effect |
+|---|---|
+| `*Tôi rủ anh Huy ngồi chơi một lát.*` | Huy can decline if busy, tired or unwilling. A completed visit counts once that day. |
+| `*Tôi ngỏ ý làm bạn với anh Huy.*` | A private offer. Huy makes his own decision. |
+| `*Tôi nhận lời làm bạn với anh Huy.*` | Requires a current offer from Huy and a chance to confirm it in person. |
+| `*Tôi từ chối lời kết bạn của anh Huy.*` | Closes the offer. Huy will not ask again unprompted. |
+| `*Tôi dừng tình bạn với anh Huy.*` | Ends an established in-session friendship. His occupation and address terms remain unchanged. |
+
+To change the thresholds or a resident's starting profile use **Tính cách và quan hệ** before entering a role. A resident can opt out of making new friends. These are save-specific inputs. See [daily development and friendship](simulation.md#daily-development-in-play) for the rules. Run `node client/tests/relationships.mjs` for the live browser walkthrough.
+
 ## A practical check
 
 Try **Hẻm Bông Giấy**, Vy, **Quán cơm**, 12:05. Optional glasses start at zero. Set one at the shop to try handling a physical object.

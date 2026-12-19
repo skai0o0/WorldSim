@@ -14,6 +14,8 @@ import {
 } from '@phosphor-icons/react'
 import { api, ApiError } from './api'
 import { at, money, activity } from './lifeText'
+import { Growth, Network, SocialTrace } from './Relationships'
+import { useFeed } from './useFeed'
 import type { components } from './schema'
 
 type Schema = components['schemas']
@@ -21,6 +23,13 @@ type View = Schema['PlayView']
 type Event = Schema['PlayEvent']
 type Command = Schema['PlayCommand']
 const reasons: Record<string, string> = {
+  existing_role: 'Hai người đã là bạn hoặc người nhà.',
+  already_asked: 'Hai người đã là bạn hoặc đang chờ câu trả lời.',
+  give_space: 'Vừa có lời từ chối. Hãy để người ấy có thời gian riêng.',
+  busy: 'Người ấy đang bận hoặc cần nghỉ.',
+  no_friendship: 'Chưa có tình bạn mới để kết thúc.',
+  no_invite: 'Chưa có lời mời kết bạn từ người này.',
+  changed_conditions: 'Hoàn cảnh đã thay đổi. Lúc này chưa thể xác nhận lại lời mời.',
   interpretation_failed: 'Chưa hiểu rõ hành động này. Hãy tách mỗi việc thành một cặp dấu sao.',
   syntax: 'Đặt lời trong “…” và hành động trong *…*. Mỗi lượt tối đa 16 bước.',
   recipient: 'Chưa rõ người nhận. Chọn người nghe hoặc ghi rõ tên.',
@@ -84,6 +93,11 @@ const channels: Record<string, string> = {
   read: 'Tin đã đọc',
 }
 const stepNames: Record<string, string> = {
+  visit: 'Rủ ngồi chơi',
+  ask_friend: 'Ngỏ lời làm bạn',
+  accept_friend: 'Nhận lời làm bạn',
+  decline_friend: 'Từ chối kết bạn',
+  end_friend: 'Dừng tình bạn',
   interpret: 'Hiểu hành động',
   face: 'Quay sang',
   stand: 'Đứng dậy',
@@ -145,7 +159,7 @@ function Log({ v, events, actor }: { v: View; events: Event[]; actor: string }) 
               </div>
             ) : (
               <p className="play-event">
-                <time>{stamp(e.at)}</time>{' '}
+                {e.kind !== 'time' && <time>{stamp(e.at)} </time>}
                 {[
                   'time',
                   'enter',
@@ -183,7 +197,7 @@ function Inspector({
   selected: string
   select: (id: string) => void
 }) {
-  const [tab, setTab] = useState<'state' | 'memory' | 'trace'>('state')
+  const [tab, setTab] = useState<'state' | 'memory' | 'trace' | 'ties'>('state')
   const [logs, setLogs] = useState<Event[]>()
   const [failure, setFailure] = useState(false)
   const r = v.residents.find((r) => r.id === selected) ?? v.residents[0]
@@ -212,9 +226,9 @@ function Inspector({
         <UsersThree /> Cư dân
       </h2>
       <div className="play-tabs">
-        {(['state', 'memory', 'trace'] as const).map((t, i) => (
+        {(['state', 'ties', 'memory', 'trace'] as const).map((t, i) => (
           <button key={t} aria-pressed={tab === t} onClick={() => setTab(t)}>
-            {['Thẻ', 'Ký ức', 'Luồng xử lý'][i]}
+            {['Thẻ', 'Quan hệ', 'Ký ức', 'Luồng xử lý'][i]}
           </button>
         ))}
       </div>
@@ -304,6 +318,7 @@ function Inspector({
               <small>
                 {String(t.scheduled_events)} sự kiện nền · {String(t.observations)} ghi nhận
               </small>
+              {Array.isArray(t.social) && <SocialTrace v={v} rows={t.social} />}
               <details>
                 <summary>Dữ liệu kỹ thuật</summary>
                 <pre>{JSON.stringify(t, null, 2)}</pre>
@@ -320,7 +335,9 @@ function Inspector({
               </option>
             ))}
           </select>
-          {tab === 'memory' ? (
+          {tab === 'ties' ? (
+            <Network r={r} v={v} select={select} />
+          ) : tab === 'memory' ? (
             <>
               {personal.map((m, i) => (
                 <div className="play-episode" key={i}>
@@ -386,6 +403,7 @@ function Inspector({
                   {feelings[r.disposition]} khi nói chuyện với {who(v, v.actor)}
                 </p>
               )}
+              <Growth v={v} r={r} />
               <dl>
                 {Object.entries({
                   'Trang phục': r.outfit,
@@ -418,7 +436,7 @@ function Inspector({
   )
 }
 
-export default function PlaySession({ id, examples }: { id: string; examples: boolean }) {
+export default function PlaySession({ id, example }: { id: string; example?: string }) {
   const path = 'play/' + id
   const [v, setView] = useState<View>()
   const [selected, setSelected] = useState('')
@@ -432,7 +450,7 @@ export default function PlaySession({ id, examples }: { id: string; examples: bo
   const [error, setError] = useState('')
   const [minutes, setMinutes] = useState(15)
   const input = useRef<HTMLTextAreaElement>(null)
-  const log = useRef<HTMLDivElement>(null)
+  const log = useFeed(v?.id, v?.revision, !!pending)
   const busy = !!pending || v?.status === 'running'
   useEffect(() => {
     let live = true
@@ -453,9 +471,6 @@ export default function PlaySession({ id, examples }: { id: string; examples: bo
       clearTimeout(timer)
     }
   }, [path, v?.status === 'running'])
-  useEffect(() => {
-    if (log.current) log.current.scrollTop = log.current.scrollHeight
-  }, [v?.revision, pending])
   if (!v)
     return (
       <div className="play-shell">
@@ -470,6 +485,10 @@ export default function PlaySession({ id, examples }: { id: string; examples: bo
   )
   const contacts = channel === 'message' ? v.residents.filter((p) => p.id !== me.id) : nearby
   const recipient = contacts.some((p) => p.id === target) ? target : ''
+  const link = me.connections.find((t) => t.target === recipient)
+  const invitation = me.connections.find(
+    (t) => t.friendship === 'offered' && nearby.some((p) => p.id === t.target),
+  )
   const revision = v.revision
   function focus() {
     requestAnimationFrame(() => {
@@ -646,7 +665,26 @@ export default function PlaySession({ id, examples }: { id: string; examples: bo
                 </p>
               </div>
             )}
-            {examples && revision < 2 && nearby.some((r) => r.id === 'resident_01') && (
+            {example === 'evening' &&
+              (revision === 0 ||
+                (revision === 1 && v.elapsed === 1210 && v.trace[0]?.step === 'visit')) && (
+                <button
+                  className="play-new play-example"
+                  disabled={locked || !!text}
+                  onClick={() => {
+                    setText(
+                      (revision === 0 ? '' : '*Tôi chờ 1430 phút.* ') +
+                        '*Tôi rủ anh Huy ngồi chơi một lát.*',
+                    )
+                    focus()
+                  }}
+                >
+                  {revision === 0
+                    ? 'Soạn thử lời rủ Huy ngồi chơi'
+                    : 'Soạn lượt chờ đến 20:00 mai rồi rủ Huy ngồi chơi'}
+                </button>
+              )}
+            {example === 'rain' && revision < 2 && nearby.some((r) => r.id === 'resident_01') && (
               <button
                 className="play-new play-example"
                 disabled={locked || !!text}
@@ -693,6 +731,25 @@ export default function PlaySession({ id, examples }: { id: string; examples: bo
               </p>
             )}
             <fieldset disabled={locked}>
+              {invitation && (
+                <div className="play-invite">
+                  <span>{who(v, invitation.target)} ngỏ ý làm bạn.</span>
+                  <button
+                    onClick={() =>
+                      void send('*Tôi nhận lời làm bạn với ' + who(v, invitation.target) + '.*')
+                    }
+                  >
+                    Nhận lời
+                  </button>
+                  <button
+                    onClick={() =>
+                      void send('*Tôi từ chối lời kết bạn của ' + who(v, invitation.target) + '.*')
+                    }
+                  >
+                    Từ chối
+                  </button>
+                </div>
+              )}
               <div className="play-tools">
                 <select
                   aria-label="Kênh"
@@ -796,6 +853,37 @@ export default function PlaySession({ id, examples }: { id: string; examples: bo
                       </button>
                     )}
                   </div>
+                  {recipient && channel !== 'message' && (
+                    <div>
+                      <button
+                        onClick={() =>
+                          void send('*Tôi rủ ' + who(v, recipient) + ' ngồi chơi một lát.*')
+                        }
+                      >
+                        Rủ {who(v, recipient)} ngồi chơi · 10 phút
+                      </button>
+                      {link?.friendship === 'accepted' ? (
+                        <button
+                          onClick={() =>
+                            setText('*Tôi dừng tình bạn với ' + who(v, recipient) + '.*')
+                          }
+                        >
+                          Soạn lời dừng tình bạn
+                        </button>
+                      ) : (
+                        link?.friendship !== 'offered' &&
+                        !['family', 'friend'].includes(link?.kind ?? '') && (
+                          <button
+                            onClick={() =>
+                              void send('*Tôi ngỏ ý làm bạn với ' + who(v, recipient) + '.*')
+                            }
+                          >
+                            Ngỏ lời làm bạn
+                          </button>
+                        )
+                      )}
+                    </div>
+                  )}
                   <small>Có thể ghép nhiều bước. Ví dụ *Tôi nhìn quanh* “Chào mọi người!”</small>
                 </div>
               )}

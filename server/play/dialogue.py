@@ -12,6 +12,7 @@ from ..config import LOCAL
 from ..inference import StreamError
 from ..memory import terms
 from ..store import run
+from .relationships import relationship
 
 SYSTEM = """Write ONE short live line as the named resident in natural Vietnamese.
 Return just the line (one or two sentences), or exactly SILENCE if you would stay quiet.
@@ -212,7 +213,6 @@ def build_packet(world, choice, memories, decision, chosen):
     remote = choice["channel"] == "message"
     target = choice["listener"]
     here = person["place"]
-    tie = person["ties"].get(target)
     return {
         "resident": profile.name,
         "age": profile.age,
@@ -240,9 +240,9 @@ def build_packet(world, choice, memories, decision, chosen):
             **{k: v for k, v in world.appearance(target).items() if k != "condition"},
         },
         "listener": world.people[target].name,
-        "relationship": {k: tie[k] for k in ("kind", "trust", "closeness", "friction")}
-        if tie
-        else None,
+        "relationship": relationship(
+            world, speaker, target, private=choice["channel"] != "room"
+        ),
         "address": world.terms(speaker, target, remote),
         "audience": [world.people[i].name for i in choice["audience"] if i != speaker],
         "channel": choice["channel"],

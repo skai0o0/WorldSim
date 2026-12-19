@@ -5,6 +5,7 @@ from datetime import datetime, time, timedelta, timezone
 
 from ..life.engine import Day
 from ..life.state import describe, initial
+from . import development, relationships
 from .contracts import PlayerCard, PlayEvent
 
 VISIBLE = {
@@ -44,6 +45,7 @@ class World(Day):
     def __init__(self, spec, state):
         self.spec, self.actor = spec, spec.actor
         self.receipts = []
+        self.social_log = []
         self.due = state.setdefault("pending_threads", {})
         self.ticks = 0
         state.setdefault("water", {})
@@ -58,6 +60,7 @@ class World(Day):
         if schedule is not None:
             state["day"] -= 1
         super().__init__(package, state)
+        development.initialize(self)
         self.me = self.residents[self.actor]
         if schedule is None:
             self.run(until=0)
@@ -72,6 +75,39 @@ class World(Day):
                 (m, n, a, k, tuple(args)) for m, n, a, k, args in schedule["queue"]
             ]
             heapq.heapify(self.queue)
+        if self.minute < 1230 and not any(
+            k == "evening" for _, _, _, k, _ in self.queue
+        ):
+            self.schedule(1230, 4, "", self.evening)
+
+    def evening(self, _):
+        relationships.evening(self)
+
+    def finish_visit(self, actor, other):
+        for resident in (actor, other):
+            if (
+                resident != self.actor
+                and self.residents[resident]["activity"] == "visit"
+            ):
+                self.residents[resident]["activity"] = "rest"
+        if relationships.together(self, actor, other):
+            relationships.contact(self, actor, other, "company")
+            relationships.consider(self, other, actor)
+
+    def willing_to_share(self, helper, actor):
+        generosity = development.traits(self, helper)["generosity"]
+        tie = self.residents[helper]["ties"][actor]
+        return super().willing_to_share(helper, actor) and (
+            generosity + tie["closeness"] // 3 >= 40
+        )
+
+    def evening_plan(self, actor):
+        choice, reason = super().evening_plan(actor)
+        if choice != "rest":
+            focus = development.traits(self, actor)["focus"]
+            if self.residents[actor]["energy"] + focus // 3 < 46:
+                return "rest", "fatigue"
+        return choice, reason
 
     def snapshot(self):
         return {
@@ -128,6 +164,9 @@ class World(Day):
         self.ticks += 1
         place = self.residents[actor]["place"] if actor else None
         super().record(kind, actor, **kwargs)
+        development.routine(self, kind, actor, kwargs)
+        if kind == "shared":
+            relationships.contact(self, actor, kwargs["target"], "shared")
         if kind in VISIBLE:
             self.emit(
                 "depart" if kind == "depart" else "activity",
@@ -160,9 +199,11 @@ class World(Day):
             if end < offset + 1440:
                 break
             self.state["at"] = offset + 1440
-            receipts, ticks = self.receipts, self.ticks
+            development.finish_day(self)
+            receipts, ticks, history = self.receipts, self.ticks, self.social_log
             self.__init__(self.spec, self.state)
             self.receipts, self.ticks = receipts, self.ticks + ticks
+            self.social_log = history
         self.minute = end % 1440
         self.state["at"] = end
         if self.me["place"] or self.me["destination"]:
@@ -178,6 +219,7 @@ class World(Day):
             "sleep",
             "appointment",
             "waiting",
+            "visit",
         )
 
     def check_mail(self):
@@ -212,7 +254,10 @@ class World(Day):
         return {"self_term": "tôi", "address_term": self.people[target].name}
 
     def appearance(self, actor):
-        body = describe(self.residents[actor])
+        r = self.residents[actor]
+        if r["activity"] == "visit":
+            return describe({**r, "activity": "rest"})
+        body = describe(r)
         if actor == self.actor:
             if self.state.get("posture") and self.me["activity"] == "rest":
                 body["posture"] = self.state["posture"]
@@ -248,6 +293,9 @@ class World(Day):
                 job=p.job,
                 **self.appearance(i),
                 relationship=r["ties"].get(self.actor),
+                connections=list(relationships.connections(self, i)),
+                development=r.get("growth"),
+                progress=r["progress"],
                 disposition=mood,
                 until=until,
                 **{

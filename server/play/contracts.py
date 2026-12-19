@@ -17,6 +17,53 @@ class PlayMemory(Record):
     text: str = Field(min_length=1, max_length=240)
 
 
+Score = Annotated[int, Field(ge=0, le=100, strict=True)]
+
+
+class Temperament(Record):
+    initiative: Score = 50
+    generosity: Score = 50
+    patience: Score = 50
+    focus: Score = 50
+
+
+class FriendshipRule(Record):
+    closeness: Score = 50
+    trust: Score = 55
+    max_friction: Score = 10
+    days_together: int = Field(ge=1, le=30, strict=True, default=5)
+    cooldown_days: int = Field(ge=1, le=30, strict=True, default=3)
+
+
+class DailyChange(BaseModel):
+    day: int
+    causes: list[str]
+    rate: int
+    changes: dict[str, int]
+
+
+class Development(BaseModel):
+    traits: Temperament
+    history: list[DailyChange]
+    today: list[str]
+
+
+class Connection(BaseModel):
+    target: str
+    kind: str
+    trust: Score
+    closeness: Score
+    friction: Score
+    attraction: Score | None
+    self_term: str
+    address_term: str
+    days_together: int
+    friendship: str
+    initiator: str | None
+    changed_at: int | None
+    source: str | None
+
+
 class PlayStart(Record):
     id: UUID
     package: Package
@@ -28,6 +75,9 @@ class PlayStart(Record):
     notes: dict[Key, str] = Field(default_factory=dict, max_length=32)
     boundaries: dict[Key, str] = Field(default_factory=dict, max_length=32)
     memories: list[PlayMemory] = Field(default_factory=list, max_length=96)
+    temperaments: dict[Key, Temperament] = Field(default_factory=dict, max_length=32)
+    friendship_rule: FriendshipRule = Field(default_factory=FriendshipRule)
+    private_circle: list[Key] = Field(default_factory=list, max_length=32)
     water: dict[Key, Annotated[int, Field(strict=True, ge=0, le=100)]] = Field(
         default_factory=dict, max_length=12
     )
@@ -77,6 +127,9 @@ class PlayerCard(BaseModel):
     hunger: int
     cash: int
     relationship: dict | None = None
+    connections: list[Connection]
+    development: Development | None
+    progress: int
     disposition: str
     until: int | None
 
@@ -102,3 +155,5 @@ class PlayView(PlaySave):
     voices: dict[str, str]
     boundaries: dict[str, str]
     memories: list[PlayMemory]
+    friendship_rule: FriendshipRule
+    private_circle: list[str]

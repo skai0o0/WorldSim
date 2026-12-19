@@ -13,6 +13,8 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from ..config import LOCAL
 from ..decisions import Choice, DecisionError, DecisionRequest, decide
 from ..inference import StreamError
+from .development import experience, style
+from .relationships import relationship
 
 MOVES = {
     "reply": "Answer an ordinary question, acknowledge, or initiate when idle.",
@@ -55,7 +57,6 @@ class Appraisal(BaseModel):
 def prepare(world, choice, memories):
     speaker, listener = choice["speaker"], choice["listener"]
     r = world.residents[speaker]
-    tie = r["ties"].get(listener)
     return {
         "task": "appraise",
         "resident": world.people[speaker].name,
@@ -68,9 +69,10 @@ def prepare(world, choice, memories):
         "goal": world.people[speaker].goal,
         "boundary": world.spec.boundaries.get(speaker, ""),
         "disposition": world.disposition(speaker, listener)[0],
-        "relationship": {k: tie[k] for k in ("kind", "closeness", "trust", "friction")}
-        if tie
-        else None,
+        "relationship": relationship(
+            world, speaker, listener, private=choice["channel"] != "room"
+        ),
+        **({"tendencies": values} if (values := style(world, speaker)) else {}),
         "intent": "open" if choice["initiative"] else "respond",
         "episodes": [
             {"id": i, "source": e["source"], "kind": e["channel"], "text": e["text"]}
@@ -244,6 +246,7 @@ def evaluate(world, choice, decision):
         .setdefault(other, {})
     )
     pair.update(mood=mood, until=now + duration)
+    experience(world, actor, reaction)
     result = {"mood": mood, "until": now + duration, "changes": {}}
     # Repetition of the same social signal in one day has no further score effect.
     if tie and pair.get(reaction) != world.day:

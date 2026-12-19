@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
   ArrowCounterClockwise,
@@ -32,11 +32,12 @@ import {
   type Snapshot,
 } from './api'
 import Inspector from './Inspector'
-import ScenePlayer from './ScenePlayer'
 import Neighborhood from './Neighborhood'
 import Play from './Play'
 import ModelSettings, { modelName, restoreProfile } from './ModelSettings'
 import './style.css'
+
+const ScenePlayer = lazy(() => import('./ScenePlayer'))
 
 const examples = [
   {
@@ -263,13 +264,15 @@ function App() {
   if (route === '#worlds' && profile) return <Neighborhood />
   if ((route === '#counter' || route === '#reunion') && profile)
     return (
-      <ScenePlayer
-        key={route}
-        reunion={route === '#reunion'}
-        exit={() => {
-          location.hash = 'chat'
-        }}
-      />
+      <Suspense fallback={<p role="status">Đang mở cảnh…</p>}>
+        <ScenePlayer
+          key={route}
+          reunion={route === '#reunion'}
+          exit={() => {
+            location.hash = 'chat'
+          }}
+        />
+      </Suspense>
     )
 
   return (

@@ -447,6 +447,8 @@
 }
 .play-actions {
   padding: 10px 0;
+  overflow-y: auto;
+  max-height: 31dvh;
 }
 .play-actions > div {
   margin-bottom: 10px;
@@ -459,8 +461,67 @@
 }
 .play-tabs {
   display: flex;
+  flex-wrap: wrap;
   gap: 4px;
   margin-bottom: 14px;
+}
+.play-growth,
+.play-network {
+  font-size: 13px;
+}
+.play-growth {
+  margin: 16px 0;
+}
+.play-growth summary,
+.play-connection button {
+  color: var(--deep);
+  font-weight: 650;
+  cursor: pointer;
+}
+.play-connection button {
+  font-size: 15px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.play-connection {
+  margin-top: 14px;
+  border-top: 1px solid var(--line);
+  padding: 15px 0 3px;
+}
+.play-connection .play-stats {
+  border: none;
+  margin-top: 0;
+  padding: 6px 0;
+}
+.play-traits {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px 18px;
+  margin-top: 15px;
+}
+.play-traits meter {
+  width: 100%;
+  display: block;
+}
+.play-invite {
+  background: var(--light);
+  border-radius: 8px;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  padding: 8px 12px;
+  margin-bottom: 12px;
+  font-size: 13px;
+}
+.play-invite span {
+  margin-right: auto;
+}
+.play-invite button {
+  color: var(--deep);
+  font-weight: 650;
+  padding: 4px;
+  text-decoration: underline;
 }
 .play-inspect select {
   margin-bottom: 12px;

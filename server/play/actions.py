@@ -1,7 +1,9 @@
 """Effects, evidence and eligible speakers for one ordered step."""
 
 from ..scene.planner import normalize
+from . import relationships
 from .clock import World
+from .development import experience, traits
 
 
 class Halt(Exception):
@@ -70,6 +72,9 @@ def meal(world, target):
     world.state["meals"][site] -= 1
     customer.update(hunger=5, energy=min(100, customer["energy"] + 6), activity="meal")
     world.emit("meal", target, "nhận phần cơm và ngồi ăn.")
+    if target != world.actor:
+        experience(world, target, "helped")
+        relationships.contact(world, world.actor, target, "accepted_meal")
     if target == world.actor:
         world.advance(15)
         customer.update(activity="rest")
@@ -166,11 +171,16 @@ def bid(world, target, channel, text, trace, *, initiative=False):
         elif not target and world.disposition(i, listener)[0] == "guarded":
             basis = "keeping_distance"
         elif initiative and (
-            not tie or tie["friction"] >= 20 or r["activity"] == "meal"
+            not tie
+            or tie["friction"] >= 20
+            or r["activity"] == "meal"
+            or traits(world, i)["initiative"] < 25
         ):
             basis = "pass"
         else:
             weight = tie.get("closeness", 0) - tie.get("friction", 0)
+            if not target:
+                weight += (traits(world, i)["initiative"] - 50) // 3
             offers.append((r["activity"] == "meal", -weight, i, listener))
         trace["bids"].append({"id": i, "basis": basis, "listener": listener})
     if not offers:
@@ -294,6 +304,20 @@ def apply(world: World, step, trace):
         pause = walk(world, step["place"])
     elif kind == "work":
         work(world)
+    elif kind in (
+        "visit",
+        "ask_friend",
+        "accept_friend",
+        "decline_friend",
+        "end_friend",
+    ):
+        nearby(world, target)
+        if kind == "visit":
+            relationships.visit(world, target)
+        else:
+            failure = relationships.respond(world, kind, target)
+            if failure:
+                raise Halt(failure)
     elif kind in ("eat", "treat"):
         meal(world, actor if kind == "eat" else target)
     elif kind in ("wait", "rest", "sleep"):
