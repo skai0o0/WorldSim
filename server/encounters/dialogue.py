@@ -25,6 +25,14 @@ ACTIVITIES = {
 SENSITIVE = re.compile(
     r"\b(?:lương|nợ|tiền|cọc|bí mật|riêng|phỏng vấn|tình cảm|tại sao|vì sao|lý do)\b"
 )
+SOURCES = {
+    "gate": "gate_source",
+    "roster": "board_source",
+    "today": "today_source",
+    "arrival": "arrival_source",
+    "checkout": "checkout_source",
+}
+SOURCE_TOPICS = {source: topic for topic, source in SOURCES.items()}
 
 
 def eligible(person):
@@ -90,16 +98,16 @@ def room_frame(world, snapshot, command):
             "day": gate["day"],
             "minute": gate["minute"],
         }
+    audience = package.audience(place)
+    visible = audience != "closed" and all(
+        context.people[pid].work == place
+        and (audience == "staff" or context.people[pid].manager)
+        for pid in room
+    )
     belief = p["belief"]
     if belief:
         src = belief["source"]
-        audience = package.audience(place)
-        visible = audience != "closed" and all(
-            context.people[pid].work == place
-            and (audience == "staff" or context.people[pid].manager)
-            for pid in room
-        )
-        if visible and src["due"] == command.day + 1:
+        if visible and src["due"] in (command.day, command.day + 1):
             subject = belief["value"]
             label = context.people[subject].name
             if subject == listener:
@@ -107,13 +115,31 @@ def room_frame(world, snapshot, command):
             elif subject == actor:
                 label = terms[listener]["address_term"]
             if LABEL.fullmatch(label):
-                evidence["roster"] = {
+                topic = "today" if src["due"] == command.day else "roster"
+                evidence[topic] = {
                     "name": label,
                     "kind": "board",
                     "number": src["number"],
                     "day": src["day"],
                     "minute": src["minute"],
                 }
+    if visible:
+        for receipt in p["memory"]:
+            if receipt["day"] != command.day or receipt["channel"] != "sight":
+                continue
+            if (
+                receipt["kind"] in ("cover_present", "cover_missing")
+                and receipt.get("target") == actor
+            ):
+                topic = "arrival"
+            elif receipt["kind"] == "present" and receipt["source"] == actor:
+                topic = "checkout"
+            else:
+                continue
+            evidence[topic] = {
+                key: receipt[key]
+                for key in ("day", "minute", "kind", "number", "channel")
+            }
     clock = datetime.combine(
         package.start_date, time(), tzinfo=timezone(timedelta(hours=7))
     )
@@ -189,9 +215,7 @@ def choose(frame, state, words):
         r"(?:ủa[, ]+)?(?:sao biết|nghe ai nói|ai nói vậy|thấy tận mắt)(?: vậy| hả)?",
         text,
     ):
-        return {"gate": "gate_source", "roster": "board_source"}.get(
-            state.get("topic"), "unclear"
-        )
+        return SOURCES.get(state.get("topic"), "unclear")
     if re.search(r"\b(?:hôm qua|hôm kia|tuần trước|ngày mốt)\b", text):
         return "unclear"
     if re.search(r"\b(?:cửa|cổng|mở trễ|mở muộn)\b", text):
@@ -199,6 +223,18 @@ def choose(frame, state, words):
             return "unclear"
         return "gate" if "gate" in frame["evidence"] else "no_evidence"
     if re.search(r"\b(?:ca|trực|đứng thay)\b", text):
+        pair = frame["address"][frame["actor"]]
+        own = re.escape(normalize(pair["self_term"]))
+        other = re.escape(normalize(pair["address_term"]))
+        sight = re.fullmatch(
+            rf"(?:(?:hồi|lúc) )?(đầu|cuối|tan) ca[, ]+(?:{other} )?(?:có )?thấy {own} (?:hông|không|không vậy|hông vậy)",
+            text,
+        )
+        if sight:
+            topic = "arrival" if sight[1] == "đầu" else "checkout"
+            return topic if topic in frame["evidence"] else "no_evidence"
+        if re.fullmatch(r"(?:hôm nay|bữa nay|nay) ai (?:trực|đứng ca)(?: vậy)?", text):
+            return "today" if "today" in frame["evidence"] else "no_evidence"
         if not re.search(r"\b(?:ngày mai|mai ai|mai đến lượt)\b", text):
             return "unclear"
         return "roster" if "roster" in frame["evidence"] else "no_evidence"
@@ -266,6 +302,40 @@ def alternatives(frame, choice):
         ]
     if choice == "board_source":
         return [f"{first} coi trên lịch.", f"{first} thấy trên bảng phân ca."]
+    if choice == "today":
+        name = frame["evidence"]["today"]["name"]
+        return [
+            f"Trên bảng ghi bữa nay tới lượt {name}.",
+            f"Theo lịch thì hôm nay tới lượt {name}.",
+        ]
+    if choice == "today_source":
+        return [
+            f"Hôm qua {own} coi trên bảng.",
+            f"{first} coi bảng phân ca hồi hôm qua.",
+        ]
+    if choice in {"arrival", "arrival_source"}:
+        if frame["evidence"]["arrival"]["kind"] == "cover_missing":
+            if choice == "arrival_source":
+                return [
+                    f"Lúc đó {own} có mặt mà chưa thấy {other}.",
+                    f"{first} có ở đó, đâu có thấy {other}.",
+                ]
+            return [
+                f"Đầu ca {own} chưa thấy {other}.",
+                f"Hồi đầu ca {own} đâu có thấy {other}.",
+            ]
+        if choice == "arrival":
+            return [
+                f"Có, đầu ca {own} thấy {other} rồi.",
+                f"Hồi đầu ca {own} có thấy {other} mà.",
+            ]
+    if choice == "checkout":
+        return [
+            f"Có, cuối ca {own} còn thấy {other}.",
+            f"Lúc tan ca {own} có thấy {other} mà.",
+        ]
+    if choice in {"arrival_source", "checkout_source"}:
+        return [f"{first} thấy tận mắt mà.", f"Lúc đó {own} có mặt mà."]
     raise ValueError("Unsupported choice")
 
 
@@ -286,9 +356,7 @@ def utterance(frame, speaker, words, at):
 
 def packet(frame, bid):
     who = frame["listener"]
-    topic = {"board_source": "roster", "gate_source": "gate"}.get(
-        bid["choice"], bid["choice"]
-    )
+    topic = SOURCE_TOPICS.get(bid["choice"], bid["choice"])
     return {
         "speaker": frame["names"][who],
         "to": frame["names"][frame["actor"]],

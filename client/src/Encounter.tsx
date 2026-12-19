@@ -4,6 +4,7 @@ import { api, ApiError, issue } from './api'
 import { activity, at, money, name, place, type View } from './lifeText'
 import { describeMeal, describeNotice, EncounterChoice, Receipts } from './EncounterChoice'
 import { ContinueDay, DaySchedule } from './DaySchedule'
+import { clock as scheduleClock } from './PauseChat'
 import type { components } from './schema'
 import './encounter.css'
 
@@ -24,6 +25,13 @@ const reasons: Record<string, string> = {
   actor_required: 'Đã dừng trước hành động tiếp theo của bạn. Nhánh này không tự quyết thay bạn.',
   schedule: 'Đã khép lại cuộc trò chuyện để tiếp tục sinh hoạt.',
   schedule_unavailable: 'Chưa thể đi tiếp. Hãy giải quyết lượt đang chờ trước.',
+  reply_pending: 'Còn một lời đáp đang chờ. Hãy đợi hoặc nói tiếp với người đó.',
+  today: 'Lịch trực hôm nay',
+  today_source: 'Nguồn tin về ca hôm nay',
+  arrival: 'Có mặt đầu ca',
+  arrival_source: 'Quan sát đầu ca',
+  checkout: 'Có mặt cuối ca',
+  checkout_source: 'Quan sát cuối ca',
   day_end: 'Đã đến cuối ngày.',
   encounter_ended: 'Cuộc trò chuyện này đã kết thúc. Bạn có thể mở lại để xem.',
   decision_changed: 'Diễn biến không khớp với dữ liệu đã lưu. Lựa chọn chưa được áp dụng.',
@@ -265,13 +273,15 @@ function Conversation({ v, initial, leave }: { v: View; initial: Exchange; leave
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [inspect, setInspect] = useState(false)
-  const [retry, setRetry] = useState<Schema['SceneCommand']>()
+  const [retry, setRetry] = useState<Schema['SceneCommand'] | Schema['ScheduleSpeech']>()
   const [dayRetry, setDayRetry] = useState<Schema['ScheduleCommand']>()
   const [history, setHistory] = useState(false)
   const panel = useRef<HTMLDivElement>(null)
   const feed = useRef<HTMLDivElement>(null)
   const path = 'encounters/' + c.id
-  const running = c.turns.some((t) => t.status === 'running')
+  const running =
+    c.turns.some((t) => t.status === 'running') ||
+    !!c.schedule?.turns.some((t) => t.status === 'running')
   const locked = busy || running || !!dayRetry
   const terms = c.address[c.listener]
   const own = c.address[c.actor]
@@ -326,13 +336,21 @@ function Conversation({ v, initial, leave }: { v: View; initial: Exchange; leave
       Thử lại lựa chọn
     </button>
   )
-  async function send(text: string) {
+  async function send(text: string, listener?: string) {
     if (locked || !text.trim()) return
-    const cmd = retry ?? { id: crypto.randomUUID(), expected_revision: c.revision, text }
+    const cmd = retry ?? {
+      id: crypto.randomUUID(),
+      expected_revision: c.revision,
+      text,
+      ...(listener ? { listener } : {}),
+    }
     setBusy(true)
     setError('')
     try {
-      const data = await api<Exchange>(path + '/turns', cmd)
+      const data = await api<Exchange>(
+        path + ('listener' in cmd ? '/schedule/speech' : '/turns'),
+        cmd,
+      )
       setC(data)
       setRetry(undefined)
       if (cmd.text === draft) setDraft('')
@@ -352,12 +370,18 @@ function Conversation({ v, initial, leave }: { v: View; initial: Exchange; leave
         <DaySchedule
           v={v}
           c={c}
-          disabled={locked}
+          disabled={locked || !!retry}
+          chat={{ draft, edit: setDraft, speak: (words, listener) => void send(words, listener) }}
           choose={(action) => void continueDay(action)}
           leave={leave}
           history={() => setHistory(true)}
         />
         {error && <p role="alert">{error}</p>}
+        {retry && (
+          <button type="button" disabled={locked} onClick={() => void send(retry.text)}>
+            Thử lại lượt này
+          </button>
+        )}
         {retryDay}
       </div>
     )
@@ -655,7 +679,8 @@ function Picker({
               {identify(v, item)} · Ngày {item.schedule_day ?? item.day} ·{' '}
               {item.schedule_minute == null
                 ? clock(item, item.elapsed)
-                : at(item.schedule_minute) + ' · Sinh hoạt'}{' '}
+                : scheduleClock(item.schedule_minute, item.schedule_second ?? 0) +
+                  ' · Sinh hoạt'}{' '}
               · #{list.length - i}
             </button>
           ))}

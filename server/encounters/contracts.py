@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field
 
 from ..life.contracts import Appearance
 from ..life.package import Key, Record
+from ..scene.contracts import SceneCommand
 
 
 class StartEncounter(Record):
@@ -32,6 +33,18 @@ class EncounterRef(BaseModel):
     elapsed: int
     schedule_day: int | None = None
     schedule_minute: int | None = None
+    schedule_second: int | None = None
+
+
+class ScheduleSpeech(SceneCommand):
+    listener: Key
+
+
+class Pause(BaseModel):
+    day: int
+    minute: int
+    listener: str
+    index: int
 
 
 class ScheduleCommand(Record):
@@ -55,6 +68,7 @@ class ScheduleQuestion(BaseModel):
 class ScheduleRecord(BaseModel):
     day: int
     minute: int
+    second: int = 0
     kind: str
     site: str | None = None
     receipt: dict | None = None
@@ -64,6 +78,7 @@ class ScheduleRecord(BaseModel):
 class ScheduleAction(BaseModel):
     day: int
     minute: int
+    second: int = 0
     action: str
     other: str | None = None
 
@@ -71,6 +86,12 @@ class ScheduleAction(BaseModel):
 class ScheduleView(BaseModel):
     day: int
     minute: int
+    second: int = 0
+    audience: list[str]
+    contacts: dict[str, dict[str, dict[str, str]]]
+    listener: str | None
+    due: int | None
+    turns: list["EncounterTurn"]
     question: ScheduleQuestion | None
     body: Appearance
     place: str | None
@@ -92,6 +113,11 @@ class Spoken(BaseModel):
     words: str
     self_term: str | None
     address_term: str | None
+
+
+class ScheduleLine(Spoken):
+    day: int
+    minute: int
 
 
 class Presence(BaseModel):
@@ -169,6 +195,7 @@ class EncounterStep(BaseModel):
 
 class EncounterTurn(BaseModel):
     id: UUID
+    pause: Pause | None = None
     command: str
     status: Literal["running", "completed", "blocked", "interrupted"]
     reason: str | None

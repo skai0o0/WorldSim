@@ -18,7 +18,9 @@ from .contracts import (
     EncounterRef,
     MealObservation,
     ScheduleCommand,
+    ScheduleLine,
     ScheduleRecord,
+    ScheduleSpeech,
     ShiftObservation,
     Spoken,
     StartEncounter,
@@ -32,6 +34,7 @@ from .decisions import (
 )
 from .decisions import observations as meal_observations
 from .dialogue import advance, make_frame
+from .pause import contact_list, current_frame, plan_speech, restore_pause, speak
 from .schedule import advance_schedule, available, records, schedule_view
 from .shifts import observations as shift_observations
 from .timeline import changes_during_wait, checked_source
@@ -63,6 +66,7 @@ def summary(row):
         "elapsed": row["state"]["elapsed"],
         "schedule_day": schedule.get("day"),
         "schedule_minute": schedule.get("minute"),
+        "schedule_second": schedule.get("second"),
     }
 
 
@@ -80,10 +84,23 @@ def view(conn, user, eid):
     )
     frame = row["state"].get("current", row["frame"])
     origin = row["origin"]
-    for turn in turns:
+    room_turns, pause_turns = [], []
+    for stored in turns:
+        turn = dict(stored)
+        pause = turn["plan"][0].pop("pause", None)
+        if pause:
+            turn["pause"] = pause
+            pause_turns.append(turn)
+        else:
+            room_turns.append(turn)
         for step in turn["steps"]:
-            if "speech" in step:
+            if not pause and "speech" in step:
                 step.setdefault("audience", row["frame"]["audience"])
+    contacts = {}
+    if schedule := row["state"].get("schedule"):
+        contacts = contact_list(
+            schedule, restore_pause(row, checked_source(conn, user, row))
+        )
     saved = ledger(row["state"])
     question = saved.get("question") or {}
     options = choices(row["state"])
@@ -118,8 +135,8 @@ def view(conn, user, eid):
         meal_cash=saved.get("cash"),
         can_continue=available(row)
         and not any(t["status"] == "running" for t in turns),
-        schedule=schedule_view(row["state"], origin["actor"]),
-        turns=turns,
+        schedule=schedule_view(row["state"], origin["actor"], contacts, pause_turns),
+        turns=room_turns,
     )
 
 
@@ -158,20 +175,25 @@ def create(conn, user, wid, cmd):
 
 def reserve(conn, user, eid, cmd):
     row = branch(conn, user, eid, lock=True)
+    listener = getattr(cmd, "listener", None)
     prior = run(
         conn,
-        """SELECT command,base_revision FROM encounter_turns
+        """SELECT command,base_revision,plan FROM encounter_turns
         WHERE encounter_id=:eid AND id=:tid""",
         eid=eid,
         tid=cmd.id,
     ).first()
     if prior:
-        if (prior.command, prior.base_revision) != (cmd.text, cmd.expected_revision):
+        if (
+            prior.command,
+            prior.base_revision,
+            prior.plan[0].get("pause", {}).get("listener"),
+        ) != (cmd.text, cmd.expected_revision, listener):
             raise HTTPException(409, "key_reused")
         return False
     if row["revision"] != cmd.expected_revision:
         raise HTTPException(409, "stale_revision")
-    if row["state"].get("ended"):
+    if row["state"].get("ended") and listener is None:
         raise HTTPException(409, "encounter_ended")
     if run(
         conn,
@@ -179,7 +201,15 @@ def reserve(conn, user, eid, cmd):
         eid=eid,
     ).first():
         raise HTTPException(409, "turn_active")
-    plan = bind_plan(row["state"], cmd.text)
+    if listener is not None:
+        if any(
+            c["id"] == str(cmd.id)
+            for c in row["state"].get("schedule", {}).get("commands", [])
+        ):
+            raise HTTPException(409, "key_reused")
+        plan = plan_speech(row, checked_source(conn, user, row), cmd)
+    else:
+        plan = bind_plan(row["state"], cmd.text)
     run(
         conn,
         """INSERT INTO encounter_turns(encounter_id,id,base_revision,command,plan,status)
@@ -209,22 +239,29 @@ def apply_step(engine, user, eid, tid, writer):
         if revision != row["revision"]:
             raise HTTPException(409, "stale_revision")
         step = turn["plan"][cursor]
-        if step["kind"] == "decision":
+        pause = turn["plan"][0].get("pause")
+        if pause:
+            frame = current_frame(
+                row, checked_source(conn, user, row), pause["listener"]
+            )
+        elif step["kind"] == "decision":
             world, previous, events, origin, _ = checked_source(conn, user, row)
         else:
             changes = changes_during_wait(conn, user, row, step)
     state = deepcopy(row["state"])
-    frame = state.get("current", row["frame"])
-    if step["kind"] == "decision":
+    if pause:
+        event = speak(state["schedule"], frame, pause, step, writer)
+    elif step["kind"] == "decision":
         event = decide(world, previous, events, origin, state, step["option"])
     else:
+        frame = state.get("current", row["frame"])
         event = advance(frame, state, step, writer, changes=changes)
     previous_count = len(ledger(row["state"]).get("events", []))
     added = ledger(state).get("events", [])[previous_count:]
     event["notices"] = list(shift_observations(added, row["origin"]["actor"]))
     blocked = event["status"] == "blocked"
-    stopped = state.get("ended")
-    if step["kind"] != "decision" and not blocked:
+    stopped = None if pause else state.get("ended")
+    if not pause and step["kind"] != "decision" and not blocked:
         if ledger(state).get("question"):
             stopped = "choice_required"
         if stopped == "choice_required" or "remainder" in state:
@@ -251,6 +288,14 @@ def apply_step(engine, user, eid, tid, writer):
             or current["state"] != row["state"]
         ):
             raise HTTPException(409, "stale_revision")
+        if (
+            pause
+            and current_frame(
+                current, checked_source(conn, user, current), pause["listener"]
+            )
+            != frame
+        ):
+            raise HTTPException(409, "decision_changed")
         if not blocked:
             event["revision"] = revision + 1
             run(
@@ -320,7 +365,8 @@ def encounter_router(engine, owner, settings, generator):
                 step["speech"]
                 for steps in run(
                     conn,
-                    "SELECT steps FROM encounter_turns WHERE encounter_id=:eid ORDER BY created_at,id",
+                    """SELECT steps FROM encounter_turns WHERE encounter_id=:eid
+                       AND plan#>'{0,pause}' IS NULL ORDER BY created_at,id""",
                     eid=eid,
                 ).scalars()
                 for step in steps
@@ -352,9 +398,29 @@ def encounter_router(engine, owner, settings, generator):
     ) -> list[ScheduleRecord]:
         with engine.begin() as conn:
             row = branch(conn, owner(request), eid)
-            return list(
-                records(row["state"].get("schedule", {}).get("events", []), person)
+            return list(records(row["state"].get("schedule", {}), person))
+
+    @router.get("/encounters/{eid}/schedule/speech/{person}")
+    def heard_at_pauses(eid: UUID, person: str, request: Request) -> list[ScheduleLine]:
+        with engine.begin() as conn:
+            branch(conn, owner(request), eid)
+            rows = run(
+                conn,
+                """SELECT plan#>'{0,pause}' AS pause,steps FROM encounter_turns
+                        WHERE encounter_id=:eid AND plan#>'{0,pause}' IS NOT NULL
+                        ORDER BY created_at,id""",
+                eid=eid,
             )
+            return [
+                {
+                    **step["speech"],
+                    "day": row.pause["day"],
+                    "minute": row.pause["minute"],
+                }
+                for row in rows
+                for step in row.steps
+                if step.get("speech") and person in step["audience"]
+            ]
 
     @router.post("/encounters/{eid}/schedule")
     def continue_schedule(
@@ -395,8 +461,7 @@ def encounter_router(engine, owner, settings, generator):
             )
             return view(conn, user, eid)
 
-    @router.post("/encounters/{eid}/turns")
-    def play(eid: UUID, command: SceneCommand, request: Request) -> Encounter:
+    def execute(eid, command, request):
         user = owner(request)
         with engine.begin() as conn:
             fresh = reserve(conn, user, eid, command)
@@ -417,5 +482,15 @@ def encounter_router(engine, owner, settings, generator):
                     )
                 raise
         return read(user, eid)
+
+    @router.post("/encounters/{eid}/turns")
+    def play(eid: UUID, command: SceneCommand, request: Request) -> Encounter:
+        return execute(eid, command, request)
+
+    @router.post("/encounters/{eid}/schedule/speech")
+    def chat_at_pause(
+        eid: UUID, command: ScheduleSpeech, request: Request
+    ) -> Encounter:
+        return execute(eid, command, request)
 
     return router

@@ -279,6 +279,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/encounters/{eid}/schedule/speech/{person}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Heard At Pauses */
+        get: operations["heard_at_pauses_api_encounters__eid__schedule_speech__person__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/encounters/{eid}/schedule": {
         parameters: {
             query?: never;
@@ -307,6 +324,23 @@ export interface paths {
         put?: never;
         /** Play */
         post: operations["play_api_encounters__eid__turns_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/encounters/{eid}/schedule/speech": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Chat At Pause */
+        post: operations["chat_at_pause_api_encounters__eid__schedule_speech_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -677,6 +711,8 @@ export interface components {
             schedule_day?: number | null;
             /** Schedule Minute */
             schedule_minute?: number | null;
+            /** Schedule Second */
+            schedule_second?: number | null;
             /**
              * Clock
              * Format: date-time
@@ -750,6 +786,8 @@ export interface components {
             schedule_day?: number | null;
             /** Schedule Minute */
             schedule_minute?: number | null;
+            /** Schedule Second */
+            schedule_second?: number | null;
         };
         /** EncounterStep */
         EncounterStep: {
@@ -800,6 +838,7 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            pause?: components["schemas"]["Pause"] | null;
             /** Command */
             command: string;
             /**
@@ -1086,6 +1125,17 @@ export interface components {
             report?: components["schemas"]["Report"] | null;
             prior_message?: components["schemas"]["PriorMessage"] | null;
             gate?: components["schemas"]["GateDelay"] | null;
+        };
+        /** Pause */
+        Pause: {
+            /** Day */
+            day: number;
+            /** Minute */
+            minute: number;
+            /** Listener */
+            listener: string;
+            /** Index */
+            index: number;
         };
         /** Personal */
         Personal: {
@@ -1376,6 +1426,11 @@ export interface components {
             day: number;
             /** Minute */
             minute: number;
+            /**
+             * Second
+             * @default 0
+             */
+            second: number;
             /** Action */
             action: string;
             /** Other */
@@ -1392,6 +1447,27 @@ export interface components {
             expected_revision: number;
             /** Action */
             action: string;
+        };
+        /** ScheduleLine */
+        ScheduleLine: {
+            /** Actor */
+            actor: string;
+            /** Target */
+            target: string;
+            /** At */
+            at: number;
+            /** Place */
+            place: string;
+            /** Words */
+            words: string;
+            /** Self Term */
+            self_term: string | null;
+            /** Address Term */
+            address_term: string | null;
+            /** Day */
+            day: number;
+            /** Minute */
+            minute: number;
         };
         /** ScheduleQuestion */
         ScheduleQuestion: {
@@ -1420,6 +1496,11 @@ export interface components {
             day: number;
             /** Minute */
             minute: number;
+            /**
+             * Second
+             * @default 0
+             */
+            second: number;
             /** Kind */
             kind: string;
             /** Site */
@@ -1431,12 +1512,47 @@ export interface components {
             /** Worked */
             worked?: number | null;
         };
+        /** ScheduleSpeech */
+        ScheduleSpeech: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Expected Revision */
+            expected_revision: number;
+            /** Text */
+            text: string;
+            /** Listener */
+            listener: string;
+        };
         /** ScheduleView */
         ScheduleView: {
             /** Day */
             day: number;
             /** Minute */
             minute: number;
+            /**
+             * Second
+             * @default 0
+             */
+            second: number;
+            /** Audience */
+            audience: string[];
+            /** Contacts */
+            contacts: {
+                [key: string]: {
+                    [key: string]: {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** Listener */
+            listener: string | null;
+            /** Due */
+            due: number | null;
+            /** Turns */
+            turns: components["schemas"]["EncounterTurn"][];
             question: components["schemas"]["ScheduleQuestion"] | null;
             body: components["schemas"]["Appearance"];
             /** Place */
@@ -2344,6 +2460,38 @@ export interface operations {
             };
         };
     };
+    heard_at_pauses_api_encounters__eid__schedule_speech__person__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                eid: string;
+                person: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScheduleLine"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     continue_schedule_api_encounters__eid__schedule_post: {
         parameters: {
             query?: never;
@@ -2391,6 +2539,41 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["SceneCommand"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Encounter"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    chat_at_pause_api_encounters__eid__schedule_speech_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                eid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScheduleSpeech"];
             };
         };
         responses: {

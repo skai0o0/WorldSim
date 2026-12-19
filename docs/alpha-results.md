@@ -4,6 +4,20 @@
 
 **Scope.** This is the local M4 and M5 engineering trial. The week, month, creator editor, private counter and replay paths ran on this workstation. Reader scores, an independent creator session and a comparative routing cost remain open. These results do not establish readiness for public release.
 
+## Speech at the lunch and departure decisions
+
+The [Chrome exercise](../client/tests/encounters.mjs) ran the [scheduled conversation](neighborhood.md#talk-during-a-scheduled-pause) on the local Gemma endpoint. These are three individual writer calls in one run. They do not measure end-to-end latency or reader ratings. Billing was unavailable.
+
+| Day two | Listener | Admitted source | Published reply | Writer time |
+|---|---|---|---|---:|
+| 12:40:02 | Vy | Yesterday's corrected roster | Theo lịch thì hôm nay tới lượt anh. | 688 ms |
+| 12:40:08 | Chị Lan | Her check at noon | Hồi đầu ca chị có thấy em mà. | 751 ms |
+| 19:00:02 | Chị Lan | Her check at the end of work | Lúc tan ca chị có thấy em mà. | 661 ms |
+
+Vy stayed silent when asked whether she had seen Huy at the start of work. This took zero writer calls. A reload preserved the pending question for chị Lan. Huy bought lunch at 12:40:09. Vy heard the lunchtime exchange and missed the evening conversation. The original room transcript stayed unchanged.
+
+Separate [PostgreSQL tests](../tests/test_encounters.py) used a controlled writer. A change to Mai's private reason left Vy's packet unchanged. A restricted board prevented a public roster answer. The tests also exercised a repeated command, a wait beyond the current minute and a revoked session during inference.
+
 ## Overnight attendance on the participant branch
 
 The [Chrome exercise](../client/tests/encounters.mjs) continued after Huy's delayed acceptance in the day-one alley. The original preview had run only one day. After the first lunch and a paid shift, Huy went home and rested. Reloading on day two restored the 11:48 departure decision, the confirmed commitment and 195,000 đồng. Choosing to travel brought him to work at noon. The 12:40 meal cost 25,000 đồng and took 15 minutes. At 19:00 the journal contained 405 worked minutes, one payment of 135,000 đồng, a completed commitment and 305,000 đồng in cash. The card showed rest before the walk home. The queue stopped after the 21:00 choice. The earlier speech and board observations remained readable.

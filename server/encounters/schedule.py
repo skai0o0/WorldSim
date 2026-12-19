@@ -244,9 +244,17 @@ class ScheduleDay(BranchDay):
         )
 
 
-def records(events, person):
+def records(saved, person):
     """Project only this person's evidence or their own physical actions."""
-    for event in events:
+    # Pauses can last several seconds inside one queue minute.
+    offsets = {
+        step["event_index"]: step
+        for step in saved.get("commands", [])
+        if "event_index" in step
+    }
+    stamp = None
+    for index, event in enumerate(saved.get("events", [])):
+        stamp = offsets.get(index, stamp)
         receipt = event["seen"].get(person)
         own = event["actor"] == person
         if not receipt and not (own and event["kind"] in PERSONAL):
@@ -255,6 +263,10 @@ def records(events, person):
         yield {
             "day": event["day"],
             "minute": event["minute"],
+            "second": stamp["second"]
+            if stamp
+            and (stamp["day"], stamp["minute"]) == (event["day"], event["minute"])
+            else 0,
             "kind": receipt["kind"] if receipt else event["kind"],
             "site": fields.get("place") or fields.get("destination"),
             "receipt": receipt,
@@ -268,6 +280,8 @@ def advance_schedule(row, source, command):
     prior = state.get("schedule")
     question = prior["view"]["question"] if prior else None
     if prior:
+        if prior.get("talk", {}).get("pending"):
+            raise HTTPException(409, "reply_pending")
         if not question or command.action not in question["actions"]:
             raise HTTPException(409, "choice_required")
     elif command.action != "start" or not available(row):
@@ -279,6 +293,8 @@ def advance_schedule(row, source, command):
         "day": question["day"] if question else origin.day,
         "minute": question["minute"] if question else cutoff,
         "other": question.get("other") if question else None,
+        "second": prior["view"].get("second", 0) if prior else state["elapsed"] % 60,
+        "event_index": len(prior["events"]) if prior else 0,
     }
     commands = [*(prior["commands"] if prior else []), step]
     remaining = commands[1:]
@@ -318,9 +334,13 @@ def advance_schedule(row, source, command):
     if remaining or digest(journal[: len(committed)]) != digest(committed):
         raise HTTPException(409, "decision_changed")
     person = day.residents[origin.actor]
+    minute = day.minute if pending else CLOSE
     view = {
         "day": day.day,
-        "minute": day.minute if pending else CLOSE,
+        "minute": minute,
+        "second": step["second"]
+        if (day.day, minute) == (step["day"], step["minute"])
+        else 0,
         "question": pending,
         "body": appearance(person),
         "place": person["place"],
@@ -331,14 +351,24 @@ def advance_schedule(row, source, command):
         "unread": bool(person["message"]),
         "commitment": (person["commitment"] or {}).get("status"),
     }
-    return {"commands": commands, "events": journal, "view": view}
+    return {
+        "commands": commands,
+        "events": journal,
+        "view": view,
+        "state_hash": digest(day.state),
+    }
 
 
-def schedule_view(state, actor):
+def schedule_view(state, actor, contacts, turns):
     if not (saved := state.get("schedule")):
         return None
+    talk = saved.get("talk", {})
     return {
         **saved["view"],
+        **contacts,
+        "turns": turns,
+        "listener": talk.get("listener"),
+        "due": (talk.get("pending") or {}).get("due"),
         "actions": saved["commands"],
-        "records": list(records(saved["events"], actor)),
+        "records": list(records(saved, actor)),
     }

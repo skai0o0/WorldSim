@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { ArrowLeft, Clock, MapPin, Moon, Sun, Wallet } from '@phosphor-icons/react'
 import { api } from './api'
 import { labels } from './EncounterChoice'
+import { clock, HeardDuringDay, PauseChat, PauseTrace, type ChatControls } from './PauseChat'
 import { activity, at, money, name, place, recall, status, type View } from './lifeText'
 import type { components } from './schema'
 
@@ -88,7 +89,7 @@ function Rows({ v, rows }: { v: View; rows: Row[] }) {
       {rows.map((r, i) => (
         <li key={i}>
           <time>
-            Ngày {r.day} · {at(r.minute)}
+            Ngày {r.day} · {r.second ? clock(r.minute, r.second) : at(r.minute)}
           </time>
           <span>{describe(v, r)}</span>
         </li>
@@ -122,8 +123,9 @@ export function ContinueDay({ disabled, choose, day }: Handlers & { day: number 
     <details className="day-start">
       <summary>Tiếp tục sinh hoạt cùng nhân vật</summary>
       <p>
-        Cuộc trò chuyện này sẽ được lưu lại để xem. Mỗi lần chọn, thời gian chỉ trôi đến quyết định
-        kế tiếp, muộn nhất là 21:00 ngày {day + 1}. Lịch của khu phố gốc vẫn giữ nguyên.
+        Cuộc trò chuyện này sẽ được lưu lại để xem. Bạn có thể nói chuyện với người ở gần khi dừng
+        để chọn. Mỗi lần chọn, thời gian chỉ trôi đến quyết định kế tiếp, muộn nhất là 21:00 ngày{' '}
+        {day + 1}. Lịch của khu phố gốc vẫn giữ nguyên.
       </p>
       <button type="button" disabled={disabled} onClick={() => choose('start')}>
         Khép lại trò chuyện và đi tiếp
@@ -135,11 +137,13 @@ export function ContinueDay({ disabled, choose, day }: Handlers & { day: number 
 export function DaySchedule({
   c,
   v,
+  chat,
   disabled,
   choose,
   leave,
   history,
 }: Handlers & {
+  chat: ChatControls
   c: Exchange
   v: View
   leave: () => void
@@ -157,10 +161,10 @@ export function DaySchedule({
   return (
     <section className="day-panel" aria-label="Sinh hoạt của nhân vật">
       <div className="meet-row">
-        <button disabled={disabled} onClick={leave}>
+        <button disabled={disabled || !!chat.draft} onClick={leave}>
           <ArrowLeft /> Các cuộc trò chuyện
         </button>
-        <button disabled={disabled} onClick={history}>
+        <button disabled={disabled || !!chat.draft} onClick={history}>
           Xem lại lời thoại
         </button>
       </div>
@@ -168,7 +172,7 @@ export function DaySchedule({
         <div>
           <Icon size={23} />
           <time>
-            Ngày {s.day} · {at(s.minute)}
+            Ngày {s.day} · {clock(s.minute, s.second)}
           </time>
         </div>
         <h3>
@@ -204,9 +208,11 @@ export function DaySchedule({
         <b>Diễn biến gần đây</b>
         <Rows v={v} rows={recent} />
       </div>
+      <PauseChat key={s.actions.length} v={v} c={c} disabled={disabled} chat={chat} />
       <section className="meal-choice" aria-live="polite" aria-label="Quyết định tiếp theo">
         <div className="meal-head">
-          <Clock size={18} /> {q ? 'Đang đợi bạn chọn' : 'Đã dừng ở cuối lượt'} · {at(s.minute)}
+          <Clock size={18} /> {q ? 'Đang đợi bạn chọn' : 'Đã dừng ở cuối lượt'} ·{' '}
+          {clock(s.minute, s.second)}
         </div>
         <h4>{q ? question(v, q) : 'Đã đến 21:00 ngày ' + s.day + '.'}</h4>
         {q && (
@@ -227,7 +233,11 @@ export function DaySchedule({
             {q.reason && <p>Lý do · {q.reason}</p>}
             <div className="meal-buttons">
               {q.actions.map((option) => (
-                <button disabled={disabled} key={option} onClick={() => choose(option)}>
+                <button
+                  disabled={disabled || !!chat.draft || s.due != null}
+                  key={option}
+                  onClick={() => choose(option)}
+                >
                   {buttonText[option]}
                 </button>
               ))}
@@ -253,7 +263,7 @@ export function DaySchedule({
               {s.actions.map((a, i) => (
                 <li key={i}>
                   <time>
-                    Ngày {a.day} · {at(a.minute)}
+                    Ngày {a.day} · {a.second ? clock(a.minute, a.second) : at(a.minute)}
                   </time>
                   <span>
                     {buttonText[a.action]}
@@ -284,6 +294,12 @@ export function DaySchedule({
               <OtherRecords key={person + '-' + c.revision} v={v} id={c.id} person={person} />
             )}
           </div>
+          {!!s.turns.length && (
+            <>
+              <HeardDuringDay key={person + '-' + c.revision} v={v} c={c} person={person} />
+              <PauseTrace v={v} c={c} />
+            </>
+          )}
         </div>
       )}
     </section>

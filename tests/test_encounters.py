@@ -1037,6 +1037,281 @@ async def until_pause(c, path, data, kind=None, day=2):
     pytest.fail("The bounded schedule failed to reach a pause")
 
 
+async def say_at_pause(c, path, view, listener, words):
+    result = await c.post(
+        path + "/schedule/speech",
+        json={**turn(view["revision"], words), "listener": listener},
+    )
+    assert result.status_code == 200, result.text
+    return result.json()
+
+
+async def test_next_day_rooms_use_each_listeners_sources_and_keep_the_pending_choice(
+    url,
+):
+    async with open_conversation(url, 739, actor=HUY, listener=VY) as (
+        c,
+        world,
+        _,
+        path,
+        calls,
+        _,
+        _,
+    ):
+        parent = (await c.get(world)).json()
+        initial = await play(c, path, 0, '"Chào em."' + WAIT)
+        first = await advance_day(c, path, initial, "start")
+        at_work = await until_pause(c, path, first, "order")
+        noon = at_work["schedule"]
+        assert noon["day"] == 2 and noon["minute"] == 760 and noon["second"] == 0
+        assert set(noon["contacts"]) == {VY, MANAGER} and MAI not in noon["audience"]
+        endpoint = path + "/schedule/speech"
+        hidden = {**turn(at_work["revision"], '"Chào em."'), "listener": MAI}
+        assert (await c.post(endpoint, json=hidden)).status_code == 422
+        assert (await c.post(endpoint, json={**hidden, "actor": VY})).status_code == 422
+        assert (
+            await c.post(
+                endpoint,
+                json={**hidden, "listener": MANAGER, "text": "“Mai ơi, có ở đó hông?”"},
+            )
+        ).json()["schedule"]["turns"][-1]["reason"] == "check_listener"
+        today = await say_at_pause(
+            c, path, at_work, VY, '"Bữa nay ai trực vậy?"' + WAIT
+        )
+        assert calls[-1]["intent"] == "today"
+        assert (
+            calls[-1]["evidence"]["day"] == 1 and calls[-1]["evidence"]["minute"] == 736
+        )
+        assert calls[-1]["evidence"]["name"] == "anh"
+        assert calls[-1]["time"].startswith("2026-07-07T12:40:02")
+        source = await say_at_pause(c, path, today, VY, '"Sao biết vậy?"' + WAIT)
+        assert calls[-1]["intent"] == "today_source"
+        declined = await say_at_pause(
+            c, path, source, VY, '"Đầu ca em có thấy anh hông?"' + WAIT
+        )
+        assert (
+            declined["schedule"]["turns"][-1]["steps"][0]["decision"] == "no_evidence"
+        )
+        assert len(calls) == 3
+        cue = {
+            **turn(declined["revision"], "“Đầu ca chị có thấy em hông?”"),
+            "listener": MANAGER,
+        }
+        pending = (await c.post(endpoint, json=cue)).json()
+        assert pending["schedule"]["due"] == 11
+        assert (await c.get(path)).json() == pending
+        assert pending["schedule"]["question"] == noon["question"]
+        assert (await c.post(endpoint, json={**cue, "listener": VY})).status_code == 409
+        assert (
+            await c.post(path + "/schedule", json=schedule_command(pending, "buy"))
+        ).status_code == 409
+        assert (
+            await c.post(
+                endpoint, json={**turn(pending["revision"], WAIT), "listener": VY}
+            )
+        ).status_code == 409
+        reply = await say_at_pause(c, path, pending, MANAGER, WAIT)
+        assert (
+            calls[-1]["intent"] == "arrival"
+            and calls[-1]["evidence"]["kind"] == "cover_present"
+        )
+        assert calls[-1]["evidence"]["minute"] == 720
+        assert calls[-1]["self_term"] == "chị" and calls[-1]["address_term"] == "em"
+        assert reply["schedule"]["second"] == 12 and not reply["schedule"]["due"]
+        assert (await c.post(endpoint, json=cue)).json() == reply
+        assert len(calls) == 4
+        assert (await c.get(endpoint + "/" + MAI)).json() == []
+        heard = (await c.get(endpoint + "/" + VY)).json()
+        assert heard[-1]["actor"] == MANAGER and heard[-1]["at"] == 11
+        assert heard[-1]["minute"] == 760 and heard[-1]["day"] == 2
+        assert len((await c.get(path + "/observations/" + VY)).json()) == 2
+        assert reply["turns"] == initial["turns"]
+        assert "phỏng vấn" not in str(calls) and "meal_price" not in str(calls)
+        bought = await advance_day(c, path, reply, "buy")
+        assert bought["schedule"]["question"]["kind"] == "offer"
+        assert bought["schedule"]["second"] == 12
+        assert bought["schedule"]["actions"][-1]["second"] == 12
+        receipts = (await c.get(path + "/schedule/" + HUY)).json()
+        assert [
+            o["second"] for o in receipts if o["kind"] == "buy" and o["day"] == 2
+        ] == [12]
+        departure = await until_pause(c, path, bought, "return")
+        assert departure["schedule"]["minute"] == 1140
+        assert (
+            departure["schedule"]["second"] == 0
+            and VY not in departure["schedule"]["audience"]
+        )
+        checkout = await say_at_pause(
+            c, path, departure, MANAGER, '"Cuối ca chị có thấy em hông?"' + WAIT
+        )
+        assert (
+            calls[-1]["intent"] == "checkout"
+            and calls[-1]["evidence"]["minute"] == 1140
+        )
+        assert (await c.get(endpoint + "/" + VY)).json() == heard
+        assert checkout["schedule"]["cash"] == 305000
+        assert (await c.get(world)).json() == parent
+        assert (await c.get(path)).json() == checkout
+
+
+async def test_pause_uses_the_changed_roster_without_borrowing_the_parent_or_private_reason(
+    url,
+):
+    results = []
+    for reason in ["Có hẹn phỏng vấn", "Đưa em đi thi"]:
+        data = alley().model_dump()
+        data["exchange"]["reason"] = reason
+        for bond in data["bonds"]:
+            if (bond["actor"], bond["target"]) == (VY, MAI):
+                bond["forms"] = {
+                    "company": {"own": "em", "other": "chị Mai"},
+                    "message": {"own": "tớ", "other": "cậu"},
+                }
+        package = Package.model_validate(data)
+        async with open_conversation(url, 726, package, MAI, VY) as (
+            c,
+            world,
+            _,
+            path,
+            calls,
+            _,
+            _,
+        ):
+            prompt = await play(c, path, 0, "*Đợi 15 phút.*")
+            read = await select(c, path, prompt, "open")
+            withheld = await select(c, path, read, "withhold")
+            meeting = await select(c, path, withheld, "resume")
+            assert (await c.get(world)).json()["exchange"] == "confirmed"
+            first = await advance_day(c, path, meeting, "start")
+            lunch = await until_pause(c, path, first, "order")
+            assert lunch["schedule"]["contacts"][VY][VY]["usage"] == "company"
+            answer = await say_at_pause(
+                c, path, lunch, VY, '"Hôm nay ai trực vậy?"' + WAIT
+            )
+            assert calls[0]["evidence"]["name"] == "chị Mai"
+            assert calls[0]["evidence"]["minute"] == 540
+            assert calls[0]["usage"] == "company" and "cậu" not in str(calls)
+            assert reason not in str(calls)
+            refused = await say_at_pause(
+                c, path, answer, VY, '"Chị có hẹn phỏng vấn hả?"' + WAIT
+            )
+            assert (
+                len(calls) == 1
+                and refused["schedule"]["turns"][-1]["steps"][0]["decision"]
+                == "private"
+            )
+            results.append(calls)
+    assert results[0] == results[1]
+
+
+async def test_restricted_board_and_unanswered_draft_at_schedule_pause(url):
+    package = alley()
+    package.boards[0].audience = "managers"
+    async with open_conversation(url, 739, package, HUY, VY) as (
+        c,
+        _,
+        _,
+        path,
+        calls,
+        _,
+        _,
+    ):
+        start = await advance_day(c, path, (await c.get(path)).json(), "start")
+        lunch = await until_pause(c, path, start, "order")
+        untouched = await say_at_pause(
+            c, path, lunch, MANAGER, '*Tôi soạn tin cho Mai: "Bữa nay ai trực vậy?"*'
+        )
+        assert untouched["schedule"]["turns"][-1]["reason"] == "unsupported"
+        assert untouched["schedule"]["records"] == lunch["schedule"]["records"]
+        assert (await c.get(path + "/schedule/speech/" + VY)).json() == []
+        for q in ('"Bữa nay ai trực vậy?"', '"Đầu ca chị có thấy em hông?"'):
+            lunch = await say_at_pause(c, path, lunch, MANAGER, q + WAIT)
+            assert (
+                lunch["schedule"]["turns"][-1]["steps"][0]["decision"] == "no_evidence"
+            )
+        assert not calls
+        inside = (await c.get(path + "/schedule/speech/" + VY)).json()
+        assert len(inside) == 2
+        c.cookies.clear()
+        await c.get("/api/profiles")
+        assert (await c.get(path + "/schedule/speech/" + VY)).status_code == 404
+        assert (
+            await c.post(
+                path + "/schedule/speech",
+                json={**turn(lunch["revision"], WAIT), "listener": MANAGER},
+            )
+        ).status_code == 404
+
+
+async def test_pause_boundary_does_not_consume_private_tail_or_order(url):
+    async with open_conversation(url, 739, actor=HUY, listener=VY) as (
+        c,
+        _,
+        _,
+        path,
+        calls,
+        _,
+        _,
+    ):
+        first = await advance_day(c, path, (await c.get(path)).json(), "start")
+        blocked = await say_at_pause(
+            c, path, first, VY, '"Chào em." *Đợi 1 phút.* "Chưa nói đâu."'
+        )
+        plan = blocked["schedule"]["turns"][0]
+        assert plan["cursor"] == 1 and plan["reason"] == "pause_limit"
+        assert blocked["schedule"]["due"] == 2 and not calls
+        quiet = await say_at_pause(
+            c, path, blocked, VY, '"Khỏi trả lời nha." *Đợi 59 giây.*'
+        )
+        assert quiet["schedule"]["due"] is None and quiet["schedule"]["second"] == 59
+        final = await say_at_pause(c, path, quiet, VY, '"Chào em."')
+        assert final["schedule"]["turns"][-1]["reason"] == "pause_limit"
+        heard = (await c.get(path + "/schedule/speech/" + MAI)).json()
+        assert [r["words"] for r in heard] == ["Chào em.", "Khỏi trả lời nha."]
+        assert final["schedule"]["cash"] == 85000
+        bought = await advance_day(c, path, final, "buy")
+        assert bought["schedule"]["cash"] == 60000 and not calls
+
+
+async def test_schedule_speech_rechecks_ownership_after_generation(url):
+    async with open_conversation(url, 739, actor=HUY, listener=VY) as (
+        c,
+        _,
+        origin,
+        path,
+        calls,
+        hold,
+        entered,
+    ):
+        first = await advance_day(c, path, (await c.get(path)).json(), "start")
+        hold.clear()
+        command = {**turn(first["revision"], '"Chào em."' + WAIT), "listener": VY}
+        endpoint = path + "/schedule/speech"
+        pending = asyncio.create_task(c.post(endpoint, json=command))
+        await asyncio.wait_for(entered.wait(), 3)
+        duplicate = (await c.post(endpoint, json=command)).json()
+        assert duplicate["schedule"]["turns"][-1]["status"] == "running"
+        assert duplicate["schedule"]["due"] == 2
+        assert (
+            await c.post(path + "/schedule", json=schedule_command(duplicate, "buy"))
+        ).status_code == 409
+        engine = create_engine(url)
+        with engine.begin() as conn:
+            assert revoke(conn, identity(c.cookies["worldsim_session"]))
+        hold.set()
+        assert (await pending).status_code == 401 and len(calls) == 1
+        with engine.connect() as conn:
+            rev, state = conn.execute(
+                text("SELECT revision,state FROM encounters WHERE id=:id"),
+                {"id": origin["id"]},
+            ).one()
+            assert (
+                rev == duplicate["revision"]
+                and state["schedule"]["talk"]["pending"]["due"] == 2
+            )
+        engine.dispose()
+
+
 @pytest.mark.parametrize("attend", [True, False])
 async def test_branch_commitment_survives_the_night_and_requires_attendance(
     url, attend

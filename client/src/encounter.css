@@ -82,6 +82,55 @@
   border-top: 1px solid var(--line);
   margin-top: 16px;
 }
+.pause-chat {
+  margin: 0 0 16px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #fff;
+}
+.life .meet .pause-toggle {
+  width: 100%;
+  justify-content: flex-start;
+  color: var(--pine);
+  border: 0;
+  font-weight: 600;
+  padding: 12px 15px;
+}
+.life .meet .pause-toggle svg:last-child {
+  margin-left: auto;
+}
+.pause-chat > :not(.pause-toggle) {
+  margin-left: 15px;
+  margin-right: 15px;
+}
+.pause-chat > label {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  margin-top: 7px;
+  margin-bottom: 8px;
+}
+.pause-chat select {
+  flex: 1;
+  min-width: 0;
+}
+.pause-chat .meet-feed {
+  max-height: 260px;
+  padding-bottom: 0;
+}
+.pause-chat > form {
+  padding: 0 0 14px;
+  border: none;
+}
+.day-heard,
+.day-trace {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.day-trace details {
+  margin: 10px 0 0 10px;
+}
 .day-start summary,
 .day-panel summary {
   color: var(--pine);

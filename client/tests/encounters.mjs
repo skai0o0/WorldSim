@@ -326,7 +326,45 @@ try {
   await panelShot('commute')
   const clockedIn = await chooseDay('Đi làm')
   assert.equal(clockedIn.commitment, 'working')
-  await chooseDay('Mua một phần')
+  assert.equal(clockedIn.day, 2)
+  assert.deepEqual(Object.keys(clockedIn.contacts).sort(), ['resident_02', 'resident_04'])
+  await click('Trò chuyện tại đây')
+  const pauseTalk = async (q) => {
+    await click(q)
+    assert.ok(await button('Mua một phần').isDisabled())
+    return (await post('Gửi lời', '/schedule/speech')).schedule
+  }
+  const boardToday = await pauseTalk('Bữa nay ai trực vậy?')
+  const named = boardToday.turns.at(-1).steps.at(-1)
+  assert.match(named.speech.words, /tới lượt anh/)
+  assert.equal(named.writer.packet.evidence.minute, 741)
+  assert.equal(named.writer.packet.evidence.day, 1)
+  assert.equal(boardToday.question.kind, 'order')
+  assert.equal(boardToday.second, 3)
+  const nobody = await pauseTalk('Đầu ca em có thấy anh hông?')
+  assert.equal(nobody.turns.at(-1).steps[0].decision, 'no_evidence')
+  await journal.getByText('Vy im lặng.', { exact: true }).waitFor()
+  await label('Người nghe tại đây').selectOption({ label: 'Chị Lan' })
+  assert.match(await label('Lời nói tại đây').getAttribute('placeholder'), /Chào chị/)
+  await label('Lời nói tại đây').fill('"Đầu ca chị có thấy em hông?"')
+  const question = (await post('Gửi lời', '/schedule/speech')).schedule
+  assert.equal(question.due, 8)
+  await page.reload()
+  await panel.getByText(/Còn 2 giây tới lượt đáp/).waitFor()
+  assert.ok(await button('Mua một phần').isDisabled())
+  assert.ok(await label('Người nghe tại đây').isDisabled())
+  const witness = (await post('Đợi 3 giây', '/schedule/speech')).schedule
+  const atStart = witness.turns.at(-1).steps.at(-1)
+  assert.equal(atStart.writer.packet.evidence.kind, 'cover_present')
+  assert.equal(atStart.writer.packet.evidence.minute, 720)
+  assert.equal(atStart.speech.at, 8)
+  assert.equal(witness.second, 9)
+  await journal.getByText(atStart.speech.words, { exact: true }).waitFor()
+  await panelShot('pause')
+  const ordered = await chooseDay('Mua một phần')
+  assert.equal(ordered.second, 9)
+  assert.equal(ordered.actions.at(-1).second, 9)
+  assert.equal(ordered.cash, 170000)
   const paid = await chooseDay('Mời ăn chung')
   assert.equal(paid.commitment, 'kept')
   assert.equal(paid.body.activity, 'rest')
@@ -334,6 +372,29 @@ try {
   assert.equal(paid.minute, 1140)
   await panel.getByText(/405 phút làm việc/).waitFor()
   await panelShot('paid')
+  await click('Trò chuyện tại đây')
+  assert.equal(await label('Người nghe tại đây').locator('option').count(), 1)
+  await click('Cuối ca chị có thấy em hông?')
+  const evening = (await post('Gửi lời', '/schedule/speech')).schedule
+  const atEnd = evening.turns.at(-1).steps.at(-1)
+  assert.equal(atEnd.writer.packet.evidence.kind, 'present')
+  assert.equal(atEnd.writer.packet.evidence.minute, 1140)
+  for (const entry of [named, atStart, atEnd]) {
+    assert.doesNotMatch(
+      JSON.stringify(entry.writer.packet),
+      /phỏng vấn|Đà Nẵng|cover_request|305000|meal_price/,
+    )
+    console.log(
+      'Day two',
+      entry.writer.packet.time,
+      entry.speech.words,
+      entry.writer.source,
+      entry.writer.duration_ms + ' ms',
+    )
+  }
+  await page.setViewportSize({ width: 1360, height: 940 })
+  await panelShot('checkout')
+  await page.setViewportSize({ width: 390, height: 940 })
   await chooseDay('Về nhà')
   const finished = await chooseDay('Nghỉ ngơi')
   assert.equal(finished.question, null)
@@ -342,7 +403,15 @@ try {
   await label('Góc nhìn sinh hoạt').selectOption({ label: 'Chị Lan' })
   const seen = panel.locator('.day-observed')
   await seen.getByText(/Huy có mặt cuối ca/).waitFor()
+  const heardDuringDay = panel.locator('.day-heard')
+  await heardDuringDay.getByText(/19:00:02/).waitFor()
   assert.doesNotMatch(await seen.innerText(), /phỏng vấn|Đà Nẵng|405 phút|305.000/)
+  await label('Góc nhìn sinh hoạt').selectOption({ label: 'Vy' })
+  await seen.locator('li').first().waitFor()
+  await heardDuringDay.getByText(/12:40:08/).waitFor()
+  assert.doesNotMatch(await heardDuringDay.innerText(), /19:00:02|Cuối ca/)
+  await label('Góc nhìn sinh hoạt').selectOption({ label: 'Mai' })
+  await heardDuringDay.getByText('Chưa nghe câu nào.').waitFor()
   await label('Góc nhìn sinh hoạt').selectOption({ label: 'Vy' })
   await seen.locator('li').first().waitFor()
   assert.doesNotMatch(await seen.innerText(), /Huy có mặt|phỏng vấn|Đà Nẵng|Đã làm xong ca thay/)
