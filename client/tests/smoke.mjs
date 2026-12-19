@@ -40,7 +40,7 @@ const saved = async (n) =>
     .nth(n - 1)
     .waitFor({ timeout: 60000 })
 try {
-  await page.goto(origin)
+  await page.goto(origin + '#chat')
   const profile = (await (await page.request.get(origin + '/api/profiles')).json())[0]
   assert.equal(profile.location, 'loopback')
   assert(profile.configured)

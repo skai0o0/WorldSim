@@ -96,6 +96,11 @@ class Store:
         with self.engine.begin() as c:
             run(
                 c,
+                """UPDATE play_commands SET status='interrupted',reason='service_restart'
+                   WHERE status='running'""",
+            )
+            run(
+                c,
                 """UPDATE scene_turns SET status='interrupted',reason='service_restart'
                 WHERE status='running'""",
             )

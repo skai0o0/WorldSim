@@ -433,7 +433,7 @@ export default function Neighborhood({ trial = false }: { trial?: boolean }) {
         {trial ? (
           <b>WorldSim · Buổi thử riêng</b>
         ) : (
-          <a href="#" aria-label="Trở về trò chuyện">
+          <a href="#chat" aria-label="Trở về trò chuyện">
             <ArrowLeft size={17} />
             <img src="/mark.svg" alt="" />
             WorldSim
@@ -504,6 +504,17 @@ export default function Neighborhood({ trial = false }: { trial?: boolean }) {
               </span>
             </div>
             <div className="life-row">
+              {!trial && (
+                <button
+                  className="life-primary"
+                  disabled={disabled}
+                  onClick={() => {
+                    location.hash = 'play/world/' + v.id
+                  }}
+                >
+                  <UsersThree /> Nhập vai từ ngày đầu
+                </button>
+              )}
               {!trial && (
                 <button disabled={disabled} onClick={() => setEditor('fork')}>
                   <GitBranch />

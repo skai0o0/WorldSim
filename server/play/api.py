@@ -1,0 +1,358 @@
+"""One durable writer per branch, with a fresh ownership check after inference."""
+
+from uuid import UUID
+
+from fastapi import APIRouter, HTTPException, Request
+from psycopg.types.json import Jsonb
+from sqlalchemy import text
+
+from ..sessions import require
+from ..store import one, run
+from .actions import Halt, apply
+from .clock import World, fresh
+from .contracts import PlayCommand, PlayEvent, PlaySave, PlayStart, PlayView
+from .dialogue import build_packet, recall, write
+from .plan import plan
+
+
+def session(conn, user, sid, *, lock=False):
+    require(conn, user, writing=lock)
+    return one(
+        conn,
+        "SELECT * FROM play_sessions WHERE id=:sid AND owner=:user"
+        + (" FOR UPDATE" if lock else ""),
+        sid=sid,
+        user=user,
+    )
+
+
+def observations(conn, sid, viewer):
+    return list(
+        reversed(
+            run(
+                conn,
+                """SELECT event FROM play_memories
+        WHERE session_id=:sid AND viewer=:viewer ORDER BY revision DESC,ordinal DESC LIMIT 180""",
+                sid=sid,
+                viewer=viewer,
+            )
+            .scalars()
+            .all()
+        )
+    )
+
+
+def view(conn, user, sid):
+    row = session(conn, user, sid, lock=True)
+    spec = PlayStart.model_validate(row["spec"])
+    world = World(spec, row["state"])
+    last = (
+        run(
+            conn,
+            """SELECT * FROM play_commands WHERE session_id=:sid
+        ORDER BY created_at DESC LIMIT 1""",
+            sid=sid,
+        )
+        .mappings()
+        .first()
+    )
+    log = (
+        run(
+            conn,
+            """SELECT trace FROM play_log WHERE session_id=:sid AND command_id=:cid
+        ORDER BY revision""",
+            sid=sid,
+            cid=last["id"] if last else None,
+        )
+        .scalars()
+        .all()
+    )
+    draft = world.state["draft"]
+    return PlayView(
+        id=sid,
+        name=spec.package.name,
+        actor=spec.actor,
+        actor_name=world.people[spec.actor].name,
+        revision=row["revision"],
+        updated_at=row["updated_at"],
+        clock=world.clock,
+        elapsed=world.state["at"],
+        package=spec.package,
+        setting=spec.setting,
+        notes=spec.notes,
+        voices=spec.voices,
+        residents=list(world.cards()),
+        meals=world.state["meals"],
+        water=world.state["water"],
+        glass=world.state["glass"],
+        feed=observations(conn, sid, spec.actor),
+        command_id=last["id"] if last else None,
+        status=last["status"] if last else "ready",
+        reason=last["reason"] if last else None,
+        remaining=[s["raw"] for s in last["plan"][last["cursor"] :]] if last else [],
+        trace=log,
+        draft=draft["text"] if draft else None,
+        draft_target=draft["target"] if draft else None,
+    )
+
+
+def record(conn, sid, revision, receipts):
+    rows = []
+    for n, (event, audience) in enumerate(receipts):
+        # The reader may refer to a message when talking privately with its sender.
+        listeners = sorted(set(audience) | {event["source"]})
+        for viewer in audience:
+            rows.append(
+                {
+                    "sid": sid,
+                    "rev": revision,
+                    "n": n,
+                    "viewer": viewer,
+                    "audience": listeners,
+                    "event": Jsonb(event),
+                }
+            )
+    if rows:
+        conn.execute(
+            text("""INSERT INTO play_memories(session_id,revision,ordinal,viewer,audience,event)
+            VALUES(:sid,:rev,:n,:viewer,:audience,:event)"""),
+            rows,
+        )
+
+
+def finish(conn, sid, cid, status, reason, cursor):
+    run(
+        conn,
+        """UPDATE play_commands SET status=:status,reason=:reason,cursor=:cursor
+        WHERE session_id=:sid AND id=:cid AND status='running'""",
+        sid=sid,
+        cid=cid,
+        status=status,
+        reason=reason,
+        cursor=cursor,
+    )
+
+
+def execute(engine, user, sid, command, steps, settings, generator):
+    for index, step in enumerate(steps):
+        rev = command.expected_revision + index
+        trace = {"step": step["kind"], "bids": [], "calls": [], "revision": rev + 1}
+        with engine.begin() as conn:
+            row = session(conn, user, sid)
+            if row["revision"] != rev:
+                raise HTTPException(409, "stale_revision")
+            world = World(PlayStart.model_validate(row["spec"]), row["state"])
+            trace["started_at"] = world.state["at"]
+            try:
+                choice, pause = apply(world, step, trace)
+            except Halt as exc:
+                session(conn, user, sid, lock=True)
+                finish(conn, sid, command.id, "paused", str(exc), index)
+                return
+            if choice:
+                memories = recall(conn, sid, world, choice)
+                packet = build_packet(world, choice, memories)
+                trace.update(
+                    intent=packet["intent"],
+                    checks=[
+                        "owner",
+                        "revision",
+                        "presence" if choice["channel"] != "message" else "read",
+                        "address",
+                        "disclosure",
+                    ],
+                    speaker=choice["speaker"],
+                    listener=choice["listener"],
+                    channel=choice["channel"],
+                    memories=len(memories),
+                    audience=choice["audience"],
+                    address=packet["address"],
+                )
+        failure = None
+        if choice:
+            line, failure, trace["calls"] = write(settings, generator, packet)
+            trace["decision"] = "failure" if failure else "reply" if line else "silence"
+            if line:
+                world.emit(
+                    choice["channel"],
+                    choice["speaker"],
+                    line,
+                    choice["listener"],
+                    audience=choice["audience"],
+                )
+        if step["kind"] in ("room", "whisper", "message", "send"):
+            world.advance(1)
+        trace.update(
+            at=world.state["at"],
+            scheduled_events=world.ticks,
+            observations=len(world.receipts),
+        )
+        status = (
+            "failed"
+            if failure
+            else "paused"
+            if pause
+            else "done"
+            if index + 1 == len(steps)
+            else "running"
+        )
+        with engine.begin() as conn:
+            current = session(conn, user, sid, lock=True)
+            pending = one(
+                conn,
+                "SELECT status,cursor FROM play_commands WHERE session_id=:sid AND id=:cid FOR UPDATE",
+                sid=sid,
+                cid=command.id,
+            )
+            if (
+                current["revision"] != rev
+                or pending["cursor"] != index
+                or pending["status"] != "running"
+                or current["actor"] != world.actor
+            ):
+                raise HTTPException(409, "stale_revision")
+            run(
+                conn,
+                """UPDATE play_sessions SET state=:state,revision=:rev,updated_at=clock_timestamp() WHERE id=:sid""",
+                sid=sid,
+                state=Jsonb(world.snapshot()),
+                rev=rev + 1,
+            )
+            record(conn, sid, rev + 1, world.receipts)
+            run(
+                conn,
+                """INSERT INTO play_log(session_id,command_id,revision,trace)
+                        VALUES(:sid,:cid,:rev,:trace)""",
+                sid=sid,
+                cid=command.id,
+                rev=rev + 1,
+                trace=Jsonb(trace),
+            )
+            finish(conn, sid, command.id, status, pause or failure, index + 1)
+        if status != "running":
+            return
+
+
+def play_router(engine, owner, settings, generator):
+    router = APIRouter(prefix="/api/play", tags=["play"])
+
+    @router.get("")
+    def saves(request: Request) -> list[PlaySave]:
+        user = owner(request)
+        with engine.begin() as conn:
+            require(conn, user)
+            return (
+                run(
+                    conn,
+                    """SELECT id,actor,spec->'package'->>'name' AS name,updated_at,revision,
+                    (SELECT p->>'name' FROM jsonb_array_elements(spec->'package'->'people') p WHERE p->>'id'=actor) AS actor_name
+                FROM play_sessions WHERE owner=:user ORDER BY updated_at DESC""",
+                    user=user,
+                )
+                .mappings()
+                .all()
+            )
+
+    @router.post("")
+    def start(request: Request, spec: PlayStart) -> PlayView:
+        user = owner(request)
+        people = {p.id for p in spec.package.people}
+        if (
+            spec.actor not in people
+            or spec.place not in {s.id for s in spec.package.places}
+            or (spec.voices.keys() | spec.notes.keys()) - people
+            or spec.water.keys() - {s.id for s in spec.package.places}
+            or any(len(v) > 400 for v in [*spec.voices.values(), *spec.notes.values()])
+        ):
+            raise HTTPException(422, "invalid_setup")
+        gate = spec.package.gate
+        if (
+            gate
+            and gate.day == 1
+            and gate.site == spec.place
+            and spec.minute < gate.opens
+        ):
+            raise HTTPException(422, "closed")
+        world = fresh(spec)
+        payload = spec.model_dump(mode="json")
+        with engine.begin() as conn:
+            require(conn, user, writing=True)
+            inserted = run(
+                conn,
+                """INSERT INTO play_sessions(id,owner,actor,spec,state)
+                VALUES(:id,:user,:actor,:spec,:state) ON CONFLICT(id) DO NOTHING RETURNING id""",
+                user=user,
+                id=spec.id,
+                actor=spec.actor,
+                spec=Jsonb(payload),
+                state=Jsonb(world.snapshot()),
+            ).scalar()
+            if inserted:
+                record(conn, spec.id, 0, world.receipts)
+            elif session(conn, user, spec.id)["spec"] != payload:
+                raise HTTPException(409, "different_request")
+            return view(conn, user, spec.id)
+
+    @router.get("/{sid}")
+    def load(request: Request, sid: UUID) -> PlayView:
+        with engine.begin() as conn:
+            return view(conn, owner(request), sid)
+
+    @router.get("/{sid}/memories/{viewer}")
+    def inspect(request: Request, sid: UUID, viewer: str) -> list[PlayEvent]:
+        with engine.begin() as conn:
+            row = session(conn, owner(request), sid, lock=True)
+            if viewer not in row["state"]["people"]:
+                raise HTTPException(404, "not_found")
+            return observations(conn, sid, viewer)
+
+    @router.post("/{sid}/commands")
+    def submit(request: Request, sid: UUID, command: PlayCommand) -> PlayView:
+        user = owner(request)
+        payload = command.model_dump(mode="json")
+        with engine.begin() as conn:
+            row = session(conn, user, sid, lock=True)
+            previous = run(
+                conn,
+                "SELECT request FROM play_commands WHERE session_id=:sid AND id=:cid",
+                sid=sid,
+                cid=command.id,
+            ).scalar()
+            if previous:
+                if previous != payload:
+                    raise HTTPException(409, "different_request")
+                return view(conn, user, sid)
+            if row["revision"] != command.expected_revision:
+                raise HTTPException(409, "stale_revision")
+            if run(
+                conn,
+                "SELECT 1 FROM play_commands WHERE session_id=:sid AND status='running'",
+                sid=sid,
+            ).scalar():
+                raise HTTPException(409, "turn_active")
+            steps = plan(command, PlayStart.model_validate(row["spec"]).package)
+            run(
+                conn,
+                """INSERT INTO play_commands(session_id,id,request,plan)
+                VALUES(:sid,:cid,:request,:plan)""",
+                sid=sid,
+                cid=command.id,
+                request=Jsonb(payload),
+                plan=Jsonb(steps),
+            )
+        try:
+            execute(engine, user, sid, command, steps, settings, generator)
+        except Exception:
+            with engine.begin() as conn:
+                run(
+                    conn,
+                    """UPDATE play_commands SET status='interrupted',reason='interrupted'
+                    WHERE session_id=:sid AND id=:cid AND status='running'""",
+                    sid=sid,
+                    cid=command.id,
+                )
+            raise
+        with engine.begin() as conn:
+            return view(conn, user, sid)
+
+    return router

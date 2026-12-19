@@ -4,7 +4,7 @@ Migration `0008_reunion` binds each of the two [guest branches](scene.md#meeting
 
 [Overview](../README.md) · [Architecture](architecture.md) · [Model configuration](inference.md)
 
-WorldSim includes [model chat](http://127.0.0.1:8781/), an independent [counter scene](scene.md) and [neighborhood previews](neighborhood.md). Start the model server separately for chat and resident dialogue. Keep the same address and browser profile to retain access to your conversations, scenes and worlds.
+WorldSim opens on [resident play](http://127.0.0.1:8781/). It also includes [model chat](http://127.0.0.1:8781/#chat), an independent [counter scene](scene.md) and [neighborhood previews](neighborhood.md). Start the model server separately for chat and resident dialogue. Keep the same address and browser profile to retain access to your conversations, scenes and worlds.
 
 Migration `0006_encounters` adds two tables for [participant conversations at a saved minute](neighborhood.md#speak-at-a-saved-minute). The original frame stays immutable. The current room, clock and stop state live in the branch state. New speech steps carry their own audiences. Old rows without that field use the original room. A restart marks any in-progress command interrupted. Future reads of the same ID return the saved prefix. The preview and its replay never call a model.
 
@@ -99,6 +99,7 @@ Run the client with hot reload against the running API using `npm --prefix clien
 ./.venv/Scripts/python.exe -m pytest -q
 ./.venv/Scripts/ruff.exe check server migrations tests
 npm --prefix client run build
+node client/tests/play.mjs
 node client/tests/smoke.mjs
 node client/tests/profiles.mjs
 node client/tests/scene.mjs

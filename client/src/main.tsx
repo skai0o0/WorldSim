@@ -34,6 +34,7 @@ import {
 import Inspector from './Inspector'
 import ScenePlayer from './ScenePlayer'
 import Neighborhood from './Neighborhood'
+import Play from './Play'
 import ModelSettings, { modelName, restoreProfile } from './ModelSettings'
 import './style.css'
 
@@ -255,6 +256,10 @@ function App() {
     if (mobile()) setSidebar(false)
   }
 
+  if (!route || route.startsWith('#play') || route === '#create') {
+    if (!profile) return <p role="status">{error || 'Đang mở WorldSim…'}</p>
+    return <Play key={route} route={route} />
+  }
   if (route === '#worlds' && profile) return <Neighborhood />
   if ((route === '#counter' || route === '#reunion') && profile)
     return (
@@ -262,7 +267,7 @@ function App() {
         key={route}
         reunion={route === '#reunion'}
         exit={() => {
-          location.hash = ''
+          location.hash = 'chat'
         }}
       />
     )
@@ -295,6 +300,14 @@ function App() {
           <button className="new" disabled={busy || !!pending} onClick={() => select()}>
             <Plus weight="bold" />
             Trò chuyện mới
+          </button>
+          <button
+            className="enter-scene"
+            onClick={() => {
+              location.hash = 'play'
+            }}
+          >
+            <MapTrifold size={20} /> Vào WorldSim
           </button>
           <button className="enter-scene" disabled={busy || !!pending} onClick={enterScene}>
             <BowlFood size={20} /> Cảnh quán cơm

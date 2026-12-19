@@ -1,0 +1,118 @@
+"""Interpret participant intentions before applying any changes."""
+
+import re
+
+from ..scene.planner import normalize, tokens
+
+ADDRESS = r"(?:(?:anh|chị|cô|chú|dì|bác|em|bạn) )?"
+PREFIX = r"^(?:sau đó |rồi )?(?:(?:tôi|mình|em|con) )?"
+PHONE = r"(?:(?:rút|lấy|mở|cầm) (?:chiếc |cái )?(?:điện thoại|máy)(?: ra| lên)?(?: để)?[, ]*)?"
+MODES = {
+    "nhắn": "message",
+    "nhắn tin": "message",
+    "gửi tin": "message",
+    "nói nhỏ": "whisper",
+    "thì thầm": "whisper",
+    "nói": "room",
+    "soạn tin": "draft",
+    "soạn nháp": "draft",
+    "viết nháp": "draft",
+}
+
+
+def lookup(entries, text, *, person=False):
+    choices = {p.id for p in entries if text == normalize(p.name)}
+    if not choices and person:
+        choices = {
+            p.id
+            for p in entries
+            if re.fullmatch(ADDRESS + re.escape(normalize(p.name)), text)
+        }
+    return next(iter(choices)) if len(choices) == 1 else None
+
+
+def action(source, package):
+    value = re.sub(PREFIX, "", normalize(source))
+    people = package.people
+    if re.fullmatch(r"(?:nghĩ(?: thầm)?|tự nhủ)(?:[ :,]+.+)?", value):
+        return {"kind": "thought"}
+    if m := re.fullmatch(
+        PHONE
+        + r"(nhắn tin|nhắn|gửi tin|soạn tin|soạn nháp|viết nháp|nói nhỏ|thì thầm|nói)(?: cho| với| tới)? (.+)",
+        value,
+    ):
+        return {
+            "kind": "mode",
+            "channel": MODES[m[1]],
+            "target": lookup(people, m[2], person=True),
+        }
+    if re.fullmatch(PHONE, value) and value:
+        return {"kind": "phone"}
+    if m := re.fullmatch(
+        r"(?:đi bộ|đi|qua|sang|tới|đến|về|ra|vào)(?: tới| đến| sang| qua| chỗ)? (.+)",
+        value,
+    ):
+        return {"kind": "walk", "place": lookup(package.places, m[1])}
+    if m := re.fullmatch(
+        r"(?:chờ|đợi) (\d{1,4}) phút[, ]+nếu (.+?) (?:rời đi|đi khỏi đây|ra về) thì dừng(?: lại)?",
+        value,
+    ):
+        return {
+            "kind": "wait",
+            "minutes": int(m[1]),
+            "stop": lookup(people, m[2], person=True),
+        }
+    if m := re.fullmatch(
+        r"(chờ|đợi|nghỉ|ngủ)(?: thêm)? (\d{1,4}) (phút|giờ|tiếng)", value
+    ):
+        return {
+            "kind": {"nghỉ": "rest", "ngủ": "sleep"}.get(m[1], "wait"),
+            "minutes": int(m[2]) * (1 if m[3] == "phút" else 60),
+        }
+    if m := re.fullmatch(
+        r"(?:mời|mua cho|bao) (.+?) (?:một phần cơm|ăn cơm|ăn trưa|một suất cơm)", value
+    ):
+        return {"kind": "treat", "target": lookup(people, m[1], person=True)}
+    for kind, pattern in (
+        (
+            "take_drink",
+            r"(?:cầm|lấy|nhấc) (?:cái )?(?:ly|cốc) nước(?: trên bàn)?(?: lên)?(?: rồi| và)? uống",
+        ),
+        ("take", r"(?:cầm|lấy|nhấc) (?:cái )?(?:ly|cốc) nước(?: trên bàn)?(?: lên)?"),
+        ("drink", r"uống(?: một ngụm| ly)? nước"),
+        ("put", r"(?:đặt|để) (?:ly|cốc)(?: nước)? (?:xuống|lên bàn|lại)"),
+        ("eat", r"(?:mua |ăn |mua và ăn )(?:một phần |một suất )?cơm|ăn trưa"),
+        ("look", r"(?:nhìn|ngó|quan sát)(?: xung)? quanh"),
+        ("work", r"(?:làm việc|làm)(?: tới| đến)? hết ca"),
+        ("send", r"gửi (?:bản |tin )?nháp"),
+        ("gesture", r"(?:mỉm cười|cười|gật đầu|lắc đầu|khoanh tay|vẫy tay|thở dài)"),
+    ):
+        if re.fullmatch(pattern, value):
+            return {"kind": kind}
+    return {"kind": "unknown"}
+
+
+def plan(command, package):
+    channel, target = command.channel, command.target
+    steps = []
+    for kind, raw in tokens(command.text):
+        step = {"kind": "invalid"}
+        if raw and kind == "words":
+            addressee = target
+            # A vocative can resolve an open audience. A mere mention cannot.
+            if channel == "room" and (
+                m := re.match(
+                    r"^(?:dạ(?: không)?[, ]+)?([^,!?]{1,45}?) ơi\b", normalize(raw)
+                )
+            ):
+                addressee = lookup(package.people, m[1], person=True)
+                if not addressee or (target and target != addressee):
+                    steps.append({"kind": "ambiguous", "raw": raw})
+                    continue
+            step = {"kind": channel, "target": addressee}
+        elif raw and kind == "action":
+            step = action(raw, package)
+            if step["kind"] == "mode":
+                channel, target = step["channel"], step["target"]
+        steps.append(dict(raw=raw, **step))
+    return steps if 0 < len(steps) <= 16 else [{"kind": "invalid", "raw": command.text}]

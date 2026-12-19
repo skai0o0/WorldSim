@@ -45,7 +45,7 @@ async function submit(label, choice) {
   return data
 }
 try {
-  await page.goto(origin)
+  await page.goto(origin + '#chat')
   await button('Gặp lại bạn cũ').click()
   await page.getByLabel('Lượt của Phúc').waitFor()
   await page.evaluate(() => document.fonts.ready)

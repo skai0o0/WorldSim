@@ -20,7 +20,7 @@ const shot = async (name) =>
     path: fileURLToPath(new URL('../../.local/' + name + '.png', import.meta.url)),
   })
 try {
-  await page.goto(origin)
+  await page.goto(origin + '#chat')
   const routes = await (await page.request.get(origin + '/api/profiles')).json()
   assert(routes.length >= 2)
   const choices = routes.filter(

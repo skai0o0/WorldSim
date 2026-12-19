@@ -1,0 +1,714 @@
+import { useEffect, useRef, useState } from 'react'
+import {
+  ArrowLeft,
+  ArrowUp,
+  Clock,
+  MapPin,
+  PersonSimpleWalk,
+  UsersThree,
+  X,
+  BowlFood,
+  Chats,
+  Briefcase,
+  Moon,
+} from '@phosphor-icons/react'
+import { api, ApiError } from './api'
+import { at, money, activity } from './lifeText'
+import type { components } from './schema'
+
+type Schema = components['schemas']
+type View = Schema['PlayView']
+type Event = Schema['PlayEvent']
+type Command = Schema['PlayCommand']
+const reasons: Record<string, string> = {
+  syntax: 'Đặt lời trong “…” và hành động trong *…*. Mỗi lượt tối đa 16 bước.',
+  recipient: 'Chưa rõ người nhận. Chọn người nghe hoặc ghi rõ tên.',
+  already_here: 'Bạn đang ở đây.',
+  place: 'Chưa xác định được nơi đến. Chọn trên bản đồ.',
+  out_of_range: 'Người ấy không ở gần hoặc đang ngủ. Có thể nhắn tin riêng.',
+  sold_out: 'Ở đây đã hết phần ăn.',
+  no_funds: 'Không đủ tiền mua cơm.',
+  tired: 'Cần nghỉ một chút trước khi tiếp tục.',
+  duration: 'Có thể chờ từ 1 phút đến 24 giờ.',
+  home: 'Hãy về nhà trước khi ngủ.',
+  shift: 'Bạn cần có mặt ở nơi làm trong ca của mình.',
+  unsupported: 'Chưa xử lý được hành động này. Mở mục Thao tác để xem những việc đang làm được.',
+  closed: 'Cửa chưa mở. Bạn đang ở ngoài cửa.',
+  outside: 'Bạn đang ở ngoài cửa. Có thể chờ, nhắn tin hoặc chọn nơi đến.',
+  condition: 'Đã thấy người được nhắc tới rời đi nên dừng chờ.',
+  no_water: 'Trên bàn không có sẵn ly nước.',
+  hands: 'Cần đặt ly xuống trước.',
+  empty: 'Bạn cần cầm một ly còn nước.',
+  no_glass: 'Bạn không cầm ly nào.',
+  local_unavailable: 'Không kết nối được model tại máy. Chưa có lời đáp.',
+  line_rejected: 'Lời đáp chưa qua kiểm tra. Chưa phát lời nào.',
+  service_restart: 'Máy chủ khởi động lại. Đã giữ các bước trước đó.',
+  no_draft: 'Chưa có tin nhắn nháp.',
+  interrupted: 'Lượt bị gián đoạn. Những bước đã lưu vẫn còn.',
+}
+const channels: Record<string, string> = {
+  room: 'Nói',
+  sent: 'Tin đã gửi',
+  message: 'Tin nhắn',
+  whisper: 'Nói nhỏ',
+  thought: 'Nghĩ thầm',
+  read: 'Tin đã đọc',
+}
+const stepNames: Record<string, string> = {
+  ...channels,
+  mode: 'Chọn kênh',
+  wait: 'Chờ',
+  rest: 'Nghỉ',
+  sleep: 'Ngủ',
+  walk: 'Đi bộ',
+  eat: 'Ăn cơm',
+  work: 'Làm việc',
+  treat: 'Mời ăn',
+  draft: 'Soạn nháp',
+  send: 'Gửi nháp',
+  take: 'Cầm ly',
+  drink: 'Uống nước',
+  take_drink: 'Cầm ly và uống',
+  put: 'Đặt ly',
+  gesture: 'Cử chỉ',
+  phone: 'Lấy điện thoại',
+  look: 'Quan sát',
+}
+function who(v: View, id: unknown) {
+  return v.residents.find((r) => r.id === id)?.name ?? 'Chưa rõ'
+}
+function where(v: View, id: unknown) {
+  return v.package.places.find((r) => r.id === id)?.name ?? 'Trên đường'
+}
+function stamp(n: number) {
+  return at(n % 1440)
+}
+function Log({ v, events, actor }: { v: View; events: Event[]; actor: string }) {
+  return (
+    <>
+      {events.map((e, i) => {
+        const own = e.source === actor
+        const name = who(v, e.source)
+        const kind = channels[e.kind]
+        const day = i === 0 || Math.floor(e.at / 1440) !== Math.floor(events[i - 1].at / 1440)
+        return (
+          <div key={i}>
+            {day && <div className="play-date">Ngày {Math.floor(e.at / 1440) + 1}</div>}
+            {kind ? (
+              <div
+                className={
+                  'play-line' + (own ? ' own' : '') + (e.kind !== 'room' ? ' private' : '')
+                }
+              >
+                <small>
+                  {name}
+                  {e.target ? ' → ' + who(v, e.target) : ''} · {kind} · {stamp(e.at)}
+                </small>
+                <p>{e.text}</p>
+              </div>
+            ) : (
+              <p className="play-event">
+                <time>{stamp(e.at)}</time>{' '}
+                {[
+                  'time',
+                  'enter',
+                  'look',
+                  'pay',
+                  'wait',
+                  'rest',
+                  'sleep',
+                  'gesture',
+                  'take',
+                  'put',
+                  'take_drink',
+                  'drink',
+                  'phone',
+                  'closed',
+                  'offer',
+                ].includes(e.kind) && own
+                  ? ''
+                  : name + ' '}
+                {e.text}
+              </p>
+            )}
+          </div>
+        )
+      })}
+    </>
+  )
+}
+function Inspector({
+  v,
+  selected,
+  select,
+}: {
+  v: View
+  selected: string
+  select: (id: string) => void
+}) {
+  const [tab, setTab] = useState<'state' | 'memory' | 'trace'>('state')
+  const [logs, setLogs] = useState<Event[]>()
+  const [failure, setFailure] = useState(false)
+  const r = v.residents.find((r) => r.id === selected) ?? v.residents[0]
+  const profile = v.package.people.find((p) => p.id === r.id)!
+  const tie = r.relationship
+  useEffect(() => {
+    if (tab !== 'memory') return
+    let live = true
+    setLogs(undefined)
+    setFailure(false)
+    api<Event[]>('play/' + v.id + '/memories/' + r.id)
+      .then((list) => {
+        if (live) setLogs(list)
+      })
+      .catch(() => {
+        if (live) setFailure(true)
+      })
+    return () => {
+      live = false
+    }
+  }, [v.id, v.revision, r.id, tab])
+  return (
+    <>
+      <h2>
+        <UsersThree /> Cư dân
+      </h2>
+      <div className="play-tabs">
+        {(['state', 'memory', 'trace'] as const).map((t, i) => (
+          <button key={t} aria-pressed={tab === t} onClick={() => setTab(t)}>
+            {['Thẻ', 'Ký ức', 'Luồng xử lý'][i]}
+          </button>
+        ))}
+      </div>
+      {tab === 'trace' ? (
+        <>
+          <small>Góc nhìn quản trị · Lượt gần nhất</small>
+          {!v.trace.length && <p>Chưa có bước nào được ghi.</p>}
+          {v.trace.map((t, i) => (
+            <div key={i} className="play-step">
+              <b>
+                {i + 1}. {stepNames[String(t.step)] ?? 'Hành động'} · {stamp(Number(t.at))}
+              </b>
+              {t.speaker ? (
+                <p>
+                  {who(v, t.speaker)} ·{' '}
+                  {t.decision === 'silence'
+                    ? 'Im lặng'
+                    : t.decision === 'failure'
+                      ? 'Lỗi sinh lời'
+                      : 'Phản hồi'}{' '}
+                  · {String(t.memories)} ký ức
+                </p>
+              ) : null}
+              {Array.isArray(t.audience) && (
+                <p>Người trong cuộc · {t.audience.map((a) => who(v, a)).join(', ')}</p>
+              )}
+              {Array.isArray(t.calls) &&
+                t.calls.map((c, j) => (
+                  <p key={j}>
+                    {c.reported_model ?? c.requested_model} · {c.elapsed_ms} ms ·{' '}
+                    {c.total_tokens ?? '—'} token
+                  </p>
+                ))}
+              <small>
+                {String(t.scheduled_events)} sự kiện nền · {String(t.observations)} ghi nhận
+              </small>
+              <details>
+                <summary>Dữ liệu kỹ thuật</summary>
+                <pre>{JSON.stringify(t, null, 2)}</pre>
+              </details>
+            </div>
+          ))}
+        </>
+      ) : (
+        <>
+          <select aria-label="Xem cư dân" value={r.id} onChange={(e) => select(e.target.value)}>
+            {v.residents.map((p) => (
+              <option value={p.id} key={p.id}>
+                {p.name} · {where(v, p.place)}
+              </option>
+            ))}
+          </select>
+          {tab === 'memory' ? (
+            <>
+              <small>Chỉ những gì {r.name} ghi nhận trong phiên</small>
+              {failure ? (
+                'Không tải được ký ức.'
+              ) : !logs ? (
+                'Đang tải…'
+              ) : !logs.length ? (
+                'Chưa có ghi nhận.'
+              ) : (
+                <Log v={v} events={logs} actor={r.id} />
+              )}
+            </>
+          ) : (
+            <>
+              <h3>
+                {r.name} · {r.age} tuổi
+              </h3>
+              <p>
+                {r.job} · {activity[r.activity]}
+              </p>
+              <small>
+                {r.destination ? 'Đang tới ' + where(v, r.destination) : where(v, r.place)} ·{' '}
+                {r.condition}
+              </small>
+              <div className="play-stats">
+                {[
+                  ['Sức lực', r.energy],
+                  ['Độ đói', r.hunger],
+                  ...(tie
+                    ? [
+                        ['Tin tưởng', tie.trust],
+                        ['Gần gũi', tie.closeness],
+                        ['Va chạm', tie.friction],
+                        ['Thu hút', tie.attraction],
+                      ]
+                    : []),
+                ].map(([k, n]) => (
+                  <div key={String(k)}>
+                    <span>{String(k)}</span>
+                    {typeof n === 'number' ? <meter min={0} max={100} value={n} /> : <span />}
+                    <b>{String(n ?? '—')}</b>
+                  </div>
+                ))}
+              </div>
+              {tie && (
+                <p>
+                  Với {who(v, v.actor)} · xưng “{String(tie.own)}”, gọi “{String(tie.other)}”
+                </p>
+              )}
+              <dl>
+                {Object.entries({
+                  'Trang phục': r.outfit,
+                  'Tư thế': r.posture,
+                  'Nét mặt': r.expression,
+                  'Hướng nhìn': r.gaze,
+                  Tay: r.hands,
+                  'Tiền mặt': money(r.cash),
+                  'Dự tính': profile.goal,
+                  'Nơi ở': where(v, profile.home),
+                  'Ca làm':
+                    where(v, profile.work) + ' · ' + at(profile.start) + ' – ' + at(profile.finish),
+                  'Cách nói': v.voices[r.id],
+                  'Ghi chú riêng': v.notes[r.id],
+                }).map(([label, value]) =>
+                  value ? (
+                    <div key={label}>
+                      <dt>{label}</dt>
+                      <dd>{value}</dd>
+                    </div>
+                  ) : null,
+                )}
+              </dl>
+            </>
+          )}
+        </>
+      )}
+    </>
+  )
+}
+
+export default function PlaySession({ id }: { id: string }) {
+  const path = 'play/' + id
+  const [v, setView] = useState<View>()
+  const [selected, setSelected] = useState('')
+  const [target, setTarget] = useState('')
+  const [channel, setChannel] = useState<Command['channel']>('room')
+  const [panel, setPanel] = useState('')
+  const [open, setOpen] = useState(false)
+  const [text, setText] = useState('')
+  const [pending, setPending] = useState<Command>()
+  const [retry, setRetry] = useState<Command>()
+  const [error, setError] = useState('')
+  const [minutes, setMinutes] = useState(15)
+  const input = useRef<HTMLTextAreaElement>(null)
+  const log = useRef<HTMLDivElement>(null)
+  const busy = !!pending || v?.status === 'running'
+  useEffect(() => {
+    let live = true
+    let timer: number
+    async function refresh() {
+      try {
+        const view = await api<View>(path)
+        if (!live) return
+        setView(view)
+        if (view.status === 'running') timer = window.setTimeout(refresh, 1100)
+      } catch {
+        if (live) setError('Không mở được phiên trong trình duyệt này.')
+      }
+    }
+    void refresh()
+    return () => {
+      live = false
+      clearTimeout(timer)
+    }
+  }, [path, v?.status === 'running'])
+  useEffect(() => {
+    if (log.current) log.current.scrollTop = log.current.scrollHeight
+  }, [v?.revision, pending])
+  if (!v)
+    return (
+      <div className="play-shell">
+        <a href="#play">← WorldSim</a>
+        <p>{error || 'Đang tải phiên…'}</p>
+      </div>
+    )
+  const me = v.residents.find((p) => p.id === v.actor)!
+  const here = v.package.places.find((p) => p.id === (me.place ?? me.destination))!
+  const nearby = v.residents.filter(
+    (p) => me.place && p.id !== me.id && p.place === here.id && p.activity !== 'sleep',
+  )
+  const contacts = channel === 'message' ? v.residents.filter((p) => p.id !== me.id) : nearby
+  const recipient = contacts.some((p) => p.id === target) ? target : ''
+  const revision = v.revision
+  function focus() {
+    requestAnimationFrame(() => {
+      const field = input.current
+      if (field) {
+        field.focus()
+        field.setSelectionRange(1, 1)
+      }
+    })
+  }
+  function insert(mark: string) {
+    const content = text === '""' || text === '**' ? '' : text
+    setText(mark + content + mark)
+    focus()
+  }
+  async function send(raw: string, previous?: Command) {
+    if (busy || !raw.trim() || raw === '""' || raw === '**') return
+    const cmd = previous ?? {
+      text: raw,
+      id: crypto.randomUUID(),
+      channel,
+      target: recipient || null,
+      expected_revision: revision,
+    }
+    setPending(cmd)
+    setError('')
+    setOpen(false)
+    setPanel('')
+    try {
+      const next = await api<View>(path + '/commands', cmd)
+      setView(next)
+      setRetry(undefined)
+      if (raw === text && (next.revision > revision || next.status === 'done')) {
+        setText('')
+        focus()
+      }
+      if (
+        !next.residents.find(
+          (r) =>
+            r.id === target && r.place === next.residents.find((a) => a.id === next.actor)?.place,
+        ) &&
+        channel !== 'message'
+      )
+        setTarget('')
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 409) {
+        setRetry(undefined)
+        setError('Phiên đã thay đổi. Kiểm tra lượt mới nhất trước khi gửi.')
+        setView(await api<View>(path).catch(() => v))
+      } else if (e instanceof ApiError && e.status < 500) {
+        setRetry(undefined)
+        setError('Chưa thể nhận lượt này. Hãy kiểm tra nội dung hoặc tải lại phiên.')
+      } else {
+        setError('Chưa nhận được xác nhận. Kiểm tra lại để tránh gửi trùng.')
+        setRetry(cmd)
+      }
+    } finally {
+      setPending(undefined)
+    }
+  }
+  function inspect(actor: string) {
+    setSelected(actor)
+    setPanel('people')
+  }
+  const locked = busy || !!retry
+  return (
+    <div className="play-shell play-live">
+      <div className="play-head">
+        <a href="#play" className="play-brand" aria-label="Danh sách phiên">
+          <ArrowLeft />
+          <img src="/mark.svg" alt="" />
+          {v.name}
+        </a>
+        <b>
+          <Clock size={18} />
+          {stamp(v.elapsed)} · {v.clock.slice(0, 10).split('-').reverse().join('/')}
+        </b>
+        <small>
+          Vai {me.name} · {busy ? 'Đang xử lý…' : 'Đã lưu · ' + v.revision}
+        </small>
+      </div>
+      <div className="play-columns">
+        {panel && (
+          <button aria-label="Đóng bảng bên" className="play-mask" onClick={() => setPanel('')} />
+        )}
+        <aside className={'play-map ' + (panel === 'map' ? 'shown' : '')}>
+          <button className="play-close" aria-label="Đóng bản đồ" onClick={() => setPanel('')}>
+            <X />
+          </button>
+          <h2>
+            <MapPin /> Địa điểm
+          </h2>
+          {v.package.places.map((p) => (
+            <button
+              key={p.id}
+              disabled={p.id === me.place || locked}
+              className={'play-place ' + (p.id === here.id ? 'here' : '')}
+              onClick={() => void send('*Tôi đi đến ' + p.name + '*')}
+            >
+              <b>{p.name}</b>
+              <small>
+                {p.id === here.id ? (
+                  me.place ? (
+                    'Đang ở đây'
+                  ) : (
+                    'Thử vào lại'
+                  )
+                ) : (
+                  <>
+                    <PersonSimpleWalk />
+                    {here.walk + p.walk} phút
+                  </>
+                )}{' '}
+                · {v.meals[p.id]} phần ăn
+                {v.water[p.id] ? ' · ' + v.water[p.id] + ' ly nước' : ''}
+              </small>
+              <span>
+                {v.residents
+                  .filter((r) => r.place === p.id)
+                  .map((r) => r.name)
+                  .join(', ') || 'Vắng người'}
+              </span>
+            </button>
+          ))}
+          <h2>Trong vai {me.name}</h2>
+          <p>
+            {money(me.cash)} · {me.condition}
+          </p>
+          <small>
+            Sức lực {me.energy} · Độ đói {me.hunger}
+          </small>
+          <button className="play-new" onClick={() => inspect(me.id)}>
+            Xem thẻ của mình
+          </button>
+          {v.setting && <p>{v.setting}</p>}
+        </aside>
+        <div className="play-middle">
+          <div className="play-location">
+            <button aria-label="Mở bản đồ" onClick={() => setPanel('map')}>
+              <MapPin size={19} />
+              {me.place ? here.name : 'Trước cửa ' + here.name}
+            </button>
+            <div>
+              {nearby.length ? (
+                nearby.map((r) => (
+                  <button key={r.id} onClick={() => inspect(r.id)}>
+                    {r.name}
+                  </button>
+                ))
+              ) : (
+                <small>Không có ai ở gần</small>
+              )}
+            </div>
+            <button
+              className="play-people"
+              aria-label="Mở thẻ cư dân"
+              onClick={() => setPanel('people')}
+            >
+              <UsersThree size={21} />
+            </button>
+          </div>
+          <div className="play-scroll" ref={log} role="log">
+            <Log v={v} events={v.feed} actor={me.id} />
+            {revision === 0 && (
+              <div className="play-start">
+                <Chats size={24} />
+                <h2>
+                  {me.name} đang ở {here.name}
+                </h2>
+                <p>
+                  {nearby.length
+                    ? 'Nói chuyện với người ở đây, hoặc nhắn riêng cho một người ở xa.'
+                    : 'Bạn có thể đi nơi khác, đợi một lúc hoặc nhắn tin.'}
+                </p>
+              </div>
+            )}
+            {pending && (
+              <p className="play-wait" role="status">
+                {pending.text} · Đang xử lý…
+              </p>
+            )}
+          </div>
+          <div className="play-compose">
+            {(error || v.reason) && (
+              <div role="alert">
+                {error || reasons[v.reason!] || v.reason}
+                {retry && (
+                  <button onClick={() => void send(retry.text, retry)}>Kiểm tra lại</button>
+                )}
+                {!error && v.remaining.length > 0 && (
+                  <p>Chưa thực hiện · {v.remaining.join(' · ')}</p>
+                )}
+              </div>
+            )}
+            {v.draft && (
+              <p className="play-draft">
+                Nháp cho {who(v, v.draft_target)} · {v.draft}{' '}
+                <button disabled={locked} onClick={() => void send('*Gửi bản nháp*')}>
+                  Gửi bản nháp
+                </button>
+              </p>
+            )}
+            <fieldset disabled={locked}>
+              <div className="play-tools">
+                <select
+                  aria-label="Kênh"
+                  value={channel}
+                  onChange={(e) => setChannel(e.target.value as Command['channel'])}
+                >
+                  <option value="room">Nói trực tiếp</option>
+                  <option value="whisper">Nói nhỏ</option>
+                  <option value="message">Nhắn tin</option>
+                </select>
+                <select
+                  aria-label="Người nghe"
+                  value={recipient}
+                  onChange={(e) => setTarget(e.target.value)}
+                >
+                  <option value="">{channel === 'room' ? 'Mọi người' : 'Chọn người'}</option>
+                  {contacts.map((p) => (
+                    <option value={p.id} key={p.id}>
+                      {p.name}
+                    </option>
+                  ))}
+                </select>
+                <button aria-expanded={open} onClick={() => setOpen(!open)}>
+                  {open ? 'Đóng' : 'Thao tác'}
+                </button>
+              </div>
+              {open && (
+                <div className="play-actions">
+                  <div>
+                    <input
+                      type="number"
+                      min="1"
+                      max="1440"
+                      aria-label="Số phút"
+                      value={minutes || ''}
+                      onChange={(e) => setMinutes(+e.target.value)}
+                    />{' '}
+                    phút
+                    {['Chờ', 'Nghỉ', 'Ngủ'].map((a) => (
+                      <button
+                        key={a}
+                        onClick={() =>
+                          void send('*Tôi ' + a.toLowerCase() + ' ' + minutes + ' phút*')
+                        }
+                      >
+                        {a}
+                      </button>
+                    ))}
+                  </div>
+                  <div>
+                    <button onClick={() => void send('*Tôi ăn cơm*')}>
+                      <BowlFood />
+                      Ăn cơm · {money(v.package.meal_price)}
+                    </button>
+                    {recipient && channel !== 'message' && (
+                      <button
+                        onClick={() => void send('*Tôi mời ' + who(v, recipient) + ' ăn cơm*')}
+                      >
+                        Mời {who(v, recipient)} ăn
+                      </button>
+                    )}
+                    <button onClick={() => void send('*Tôi làm việc hết ca*')}>
+                      <Briefcase />
+                      Làm hết ca
+                    </button>
+                    <button onClick={() => void send('*Tôi nghỉ 30 phút*')}>
+                      <Moon />
+                      Nghỉ 30 phút
+                    </button>
+                  </div>
+                  <div>
+                    <button onClick={() => void send('*Tôi nhìn quanh*')}>Nhìn quanh</button>
+                    {!v.glass && (
+                      <button onClick={() => void send('*Tôi cầm ly nước trên bàn lên*')}>
+                        Cầm ly nước
+                      </button>
+                    )}
+                    {v.glass === 'full' && (
+                      <button onClick={() => void send('*Tôi uống nước*')}>Uống nước</button>
+                    )}
+                    {v.glass && (
+                      <button onClick={() => void send('*Tôi đặt ly xuống*')}>Đặt ly xuống</button>
+                    )}
+                    {recipient && channel === 'message' && (
+                      <button
+                        onClick={() => {
+                          setText('*Tôi soạn nháp cho ' + who(v, recipient) + '* ""')
+                          requestAnimationFrame(() => {
+                            const field = input.current
+                            if (field) {
+                              field.focus()
+                              field.setSelectionRange(
+                                field.value.length - 1,
+                                field.value.length - 1,
+                              )
+                            }
+                          })
+                        }}
+                      >
+                        Soạn nháp
+                      </button>
+                    )}
+                  </div>
+                  <small>Có thể ghép nhiều bước. Ví dụ *Tôi nhìn quanh* “Chào mọi người!”</small>
+                </div>
+              )}
+              <div className="play-input">
+                <textarea
+                  aria-label="Lượt nhập vai"
+                  maxLength={2000}
+                  value={text}
+                  onChange={(e) => setText(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                      e.preventDefault()
+                      void send(text)
+                    }
+                  }}
+                  placeholder={'"Lời nói" hoặc *hành động*'}
+                />
+                <button
+                  aria-label="Thực hiện lượt"
+                  className="play-go"
+                  disabled={!text.trim() || text === '""' || text === '**'}
+                  onClick={() => void send(text)}
+                >
+                  <ArrowUp weight="bold" size={20} />
+                </button>
+              </div>
+              <div className="play-mark">
+                <button onClick={() => insert('"')}>“Lời nói”</button>
+                <button onClick={() => insert('*')}>*Hành động*</button>
+                <button onClick={() => void send('*Tôi chờ 15 phút*')}>Chờ 15 phút</button>
+              </div>
+            </fieldset>
+          </div>
+        </div>
+        <aside className={'play-inspect ' + (panel === 'people' ? 'shown' : '')}>
+          <button className="play-close" aria-label="Đóng thẻ" onClick={() => setPanel('')}>
+            <X />
+          </button>
+          <Inspector v={v} selected={selected || nearby[0]?.id || me.id} select={setSelected} />
+        </aside>
+      </div>
+    </div>
+  )
+}

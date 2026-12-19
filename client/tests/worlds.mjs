@@ -50,7 +50,7 @@ const width = async (w) => {
   )
 }
 try {
-  await page.goto('http://127.0.0.1:8781/')
+  await page.goto('http://127.0.0.1:8781/' + '#chat')
   await click('Khu phố')
   await wait('Chọn một bối cảnh')
   await page.evaluate(() => document.fonts.ready)

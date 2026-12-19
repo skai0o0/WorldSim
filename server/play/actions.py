@@ -1,0 +1,308 @@
+"""Effects, evidence and eligible speakers for one ordered step."""
+
+from ..scene.planner import normalize
+from .clock import World
+
+
+class Halt(Exception):
+    pass
+
+
+def nearby(world, target):
+    if not target or target == world.actor or target not in world.residents:
+        raise Halt("recipient")
+    if target not in world.present(world.me["place"]):
+        raise Halt("out_of_range")
+
+
+def meal(world, target):
+    site = world.me["place"]
+    price = world.package.meal_price
+    if target != world.actor:
+        nearby(world, target)
+    if world.state["meals"][site] < 1:
+        raise Halt("sold_out")
+    if world.me["cash"] < price:
+        raise Halt("no_funds")
+    customer = world.residents[target]
+    if target != world.actor:
+        tie = customer["ties"].get(world.actor)
+        world.emit(
+            "offer", world.actor, f"Mời {world.people[target].name} ăn cơm.", target
+        )
+        if (
+            not tie
+            or tie["friction"] > 20
+            or customer["hunger"] < 30
+            or not world.available(target)
+            or any(
+                m <= world.minute + 15
+                and a == target
+                and kind in ("finish", "leave", "appointment", "personal_time", "sleep")
+                for m, _, a, kind, _ in world.queue
+            )
+            or world.minute >= 1350
+        ):
+            world.emit("decline", target, "không nhận lời mời.", world.actor)
+            return
+        tie.update(
+            trust=min(100, tie["trust"] + 1),
+            closeness=min(100, tie["closeness"] + 2),
+            source={
+                "kind": "accepted_meal",
+                "at": world.state["at"],
+                "source": world.actor,
+            },
+        )
+        world.orders[target] = customer["activity"]
+        world.schedule(world.minute + 15, 0, target, world.resume)
+    world.me["cash"] -= price
+    world.state["meals"][site] -= 1
+    customer.update(hunger=5, energy=min(100, customer["energy"] + 6), activity="meal")
+    world.emit("meal", target, "nhận phần cơm và ngồi ăn.")
+    if target == world.actor:
+        world.advance(15)
+        customer.update(activity="rest")
+
+
+def walk(world, place):
+    here = world.me["place"] or world.me["destination"]
+    if not place:
+        raise Halt("place")
+    if world.me["place"] == place:
+        raise Halt("already_here")
+    duration = world.sites[here].walk + world.sites[place].walk if here != place else 0
+    if duration and world.me["energy"] < 4:
+        raise Halt("tired")
+    if duration:
+        if world.me["place"]:
+            world.emit("leave", world.actor, "rời đi.")
+        world.me.update(
+            place=None,
+            activity="walk",
+            destination=place,
+            energy=world.me["energy"] - 4,
+        )
+        world.advance(duration)
+    if world.gate and place == world.gate.site and world.minute < world.gate.opens:
+        world.emit(
+            "closed",
+            world.actor,
+            "Cửa vẫn đóng.",
+            audience=[world.actor],
+        )
+        world.me.update(activity="waiting")
+        return "closed"
+    world.me.update(place=place, activity="rest", destination=None)
+    world.emit("enter", world.actor, f"Tới {world.sites[place].name}.")
+
+
+def work(world):
+    actor = world.actor
+    p = world.people[actor]
+    r = world.me
+    if (
+        p.work != r["place"]
+        or p.day_off == world.weekday
+        or not p.start <= world.minute < p.finish
+    ):
+        raise Halt("shift")
+    minutes = p.finish - world.minute
+    if r["energy"] < 15:
+        raise Halt("tired")
+    wage = p.wage * minutes // (p.finish - p.start)
+    r.update(activity="work", outfit=p.outfit + " · " + p.uniform)
+    world.emit("work", actor, "vào ca.")
+    world.advance(minutes)
+    r.update(
+        activity="rest",
+        outfit=p.outfit,
+        cash=r["cash"] + wage,
+        energy=max(0, r["energy"] - minutes // 24),
+    )
+    world.emit(
+        "pay", actor, f"Hết ca. Nhận {wage:,} đồng.".replace(",", "."), audience=[actor]
+    )
+
+
+def bid(world, target, channel, text, trace, *, initiative=False):
+    actor = world.actor
+    present = world.present(world.me["place"])
+    ids = [target] if target else [i for i in present if i != actor]
+    offers = []
+    for i in ids:
+        r = world.residents[i]
+        # In idle time anyone in earshot can be approached, including another NPC.
+        listeners = (
+            [j for j in present if j != i and j in r["ties"] and world.available(j)]
+            if initiative
+            else [actor]
+        )
+        listener = (
+            max(
+                listeners,
+                key=lambda j: r["ties"][j]["closeness"] - r["ties"][j]["friction"],
+                default=None,
+            )
+            if initiative
+            else actor
+        )
+        tie = r["ties"].get(listener, {})
+        basis = "addressed" if target else "nearby"
+        if not world.available(i) or r["energy"] < 5:
+            basis = "occupied"
+        elif initiative and (
+            not tie or tie["friction"] >= 20 or r["activity"] == "meal"
+        ):
+            basis = "pass"
+        else:
+            weight = tie.get("closeness", 0) - tie.get("friction", 0)
+            offers.append((r["activity"] == "meal", -weight, i, listener))
+        trace["bids"].append({"id": i, "basis": basis, "listener": listener})
+    if not offers:
+        return
+    _, _, speaker, listener = min(offers)
+    audience = present if channel == "room" else sorted((speaker, actor))
+    return {
+        "speaker": speaker,
+        "listener": listener,
+        "channel": channel,
+        "text": text,
+        "audience": audience,
+        "initiative": initiative,
+    }
+
+
+def water(world, kind, raw):
+    site = world.me["place"]
+    held = world.state["glass"]
+    supply = world.state["water"]
+    if kind in ("take", "take_drink"):
+        if held:
+            raise Halt("hands")
+        if not supply.get(site):
+            raise Halt("no_water")
+        supply[site] -= 1
+        world.state["glass"] = "full"
+    if kind in ("drink", "take_drink"):
+        if world.state["glass"] != "full":
+            raise Halt("empty")
+        world.state["glass"] = "empty"
+    if kind == "put":
+        if not held:
+            raise Halt("no_glass")
+        if held == "full":
+            supply[site] = supply.get(site, 0) + 1
+        world.state["glass"] = None
+    world.emit(kind, world.actor, raw)
+
+
+def apply(world: World, step, trace):
+    kind, target, raw = step["kind"], step.get("target"), step["raw"]
+    actor, me = world.actor, world.me
+    present = world.present(me["place"])
+    response, pause = None, None
+    if not me["place"] and kind not in (
+        "mode",
+        "message",
+        "draft",
+        "send",
+        "wait",
+        "walk",
+        "thought",
+    ):
+        raise Halt("outside")
+    if world.state["glass"] and kind in ("work", "eat", "sleep", "walk"):
+        raise Halt("hands")
+    if kind == "mode":
+        if not target or target == actor:
+            raise Halt("recipient")
+    elif kind in ("message", "draft", "send"):
+        if kind == "send":
+            draft = world.state["draft"]
+            if not draft:
+                raise Halt("no_draft")
+            target, raw = draft["target"], draft["text"]
+        if not target or target == actor or target not in world.people:
+            raise Halt("recipient")
+        if kind == "draft":
+            world.state["draft"] = {"target": target, "text": raw}
+        else:
+            if kind == "send":
+                world.state["draft"] = None
+            world.emit("sent", actor, raw, target, audience=[actor])
+            world.state["inbox"].append({"target": target, "text": raw})
+            trace["delivery"] = "delivered"
+            world.check_mail()
+    elif kind in ("room", "whisper"):
+        if target or kind == "whisper":
+            nearby(world, target)
+        audience = present if kind == "room" else [actor, target]
+        world.emit(kind, actor, raw, target, audience=audience)
+        response = bid(world, target, kind, raw, trace)
+    elif kind in ("take", "take_drink", "drink", "put"):
+        water(world, kind, raw)
+    elif kind in ("phone", "gesture", "thought"):
+        if kind == "gesture":
+            value = normalize(raw)
+            world.state["gesture_until"] = world.state["at"] + 2
+            world.state["gesture"] = (
+                {"expression": "Mỉm cười"} if value.endswith("cười") else {}
+            )
+        world.emit(kind, actor, raw, audience=[actor] if kind == "thought" else present)
+    elif kind == "look":
+        names = [world.people[i].name for i in present if i != actor]
+        world.emit(
+            kind,
+            actor,
+            ("Có " + ", ".join(names) + " ở đây.") if names else "Không thấy ai ở gần.",
+            audience=[actor],
+        )
+    elif kind == "walk":
+        pause = walk(world, step["place"])
+    elif kind == "work":
+        work(world)
+    elif kind in ("eat", "treat"):
+        meal(world, actor if kind == "eat" else target)
+    elif kind in ("wait", "rest", "sleep"):
+        minutes = step["minutes"]
+        if "stop" in step and (not step["stop"] or step["stop"] == actor):
+            raise Halt("recipient")
+        if not 1 <= minutes <= 1440:
+            raise Halt("duration")
+        if kind == "sleep" and me["place"] != world.people[actor].home:
+            raise Halt("home")
+        world.emit(kind, actor, raw, audience=[actor])
+        if kind == "sleep":
+            me["activity"] = "sleep"
+        if world.advance(minutes, step.get("stop")):
+            pause = "condition"
+        if kind != "wait":
+            me.update(
+                energy=min(
+                    100, me["energy"] + minutes // (4 if kind == "sleep" else 7)
+                ),
+                activity="rest",
+            )
+        world.emit(
+            "time", actor, world.clock.strftime("%H:%M · %d/%m"), audience=[actor]
+        )
+        if (
+            kind == "wait"
+            and not pause
+            and minutes >= 10
+            and not world.due
+            and world.state["at"] - world.state["last_initiative"] >= 60
+        ):
+            response = bid(world, None, "room", "", trace, initiative=True)
+            if response:
+                world.state["last_initiative"] = world.state["at"]
+    else:
+        raise Halt(
+            {"invalid": "syntax", "ambiguous": "recipient"}.get(kind, "unsupported")
+        )
+    # A batch of messages can be noticed together. Only the latest gets the floor.
+    if world.due and not pause:
+        message = world.due[-1]
+        response = bid(world, message["target"], "message", message["text"], trace)
+    return response, pause

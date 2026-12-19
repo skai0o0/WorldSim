@@ -56,7 +56,7 @@ async function see(pid) {
   return res.json()
 }
 try {
-  await page.goto(origin)
+  await page.goto(origin + '#chat')
   await click('Cảnh quán cơm')
   await field.waitFor()
   await page.evaluate(() => document.fonts.ready)

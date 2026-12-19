@@ -210,6 +210,75 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/play": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Saves */
+        get: operations["saves_api_play_get"];
+        put?: never;
+        /** Start */
+        post: operations["start_api_play_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/play/{sid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Load */
+        get: operations["load_api_play__sid__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/play/{sid}/memories/{viewer}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Inspect */
+        get: operations["inspect_api_play__sid__memories__viewer__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/play/{sid}/commands": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Submit */
+        post: operations["submit_api_play__sid__commands_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/worlds/{wid}/encounters": {
         parameters: {
             query?: never;
@@ -1229,6 +1298,202 @@ export interface components {
             meals: number;
             /** Walk */
             walk: number;
+        };
+        /** PlayCommand */
+        PlayCommand: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Expected Revision */
+            expected_revision: number;
+            /** Text */
+            text: string;
+            /**
+             * Channel
+             * @default room
+             * @enum {string}
+             */
+            channel: "room" | "message" | "whisper";
+            /** Target */
+            target?: string | null;
+        };
+        /** PlayEvent */
+        PlayEvent: {
+            /** At */
+            at: number;
+            /** Kind */
+            kind: string;
+            /** Source */
+            source: string;
+            /** Target */
+            target?: string | null;
+            /** Place */
+            place?: string | null;
+            /** Text */
+            text: string;
+        };
+        /** PlaySave */
+        PlaySave: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Actor */
+            actor: string;
+            /** Actor Name */
+            actor_name: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Revision */
+            revision: number;
+        };
+        /** PlayStart */
+        PlayStart: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            package: components["schemas"]["Package"];
+            /** Actor */
+            actor: string;
+            /** Minute */
+            minute: number;
+            /** Place */
+            place: string;
+            /**
+             * Setting
+             * @default
+             */
+            setting: string;
+            /** Voices */
+            voices?: {
+                [key: string]: string;
+            };
+            /** Notes */
+            notes?: {
+                [key: string]: string;
+            };
+            /** Water */
+            water?: {
+                [key: string]: number;
+            };
+        };
+        /** PlayView */
+        PlayView: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Actor */
+            actor: string;
+            /** Actor Name */
+            actor_name: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Revision */
+            revision: number;
+            /**
+             * Clock
+             * Format: date-time
+             */
+            clock: string;
+            /** Elapsed */
+            elapsed: number;
+            package: components["schemas"]["Package"];
+            /** Setting */
+            setting: string;
+            /** Residents */
+            residents: components["schemas"]["PlayerCard"][];
+            /** Meals */
+            meals: {
+                [key: string]: number;
+            };
+            /** Water */
+            water: {
+                [key: string]: number;
+            };
+            /** Glass */
+            glass: ("full" | "empty") | null;
+            /** Feed */
+            feed: components["schemas"]["PlayEvent"][];
+            /** Command Id */
+            command_id: string | null;
+            /** Status */
+            status: string;
+            /** Reason */
+            reason: string | null;
+            /** Remaining */
+            remaining: string[];
+            /** Trace */
+            trace: {
+                [key: string]: unknown;
+            }[];
+            /** Draft */
+            draft?: string | null;
+            /** Draft Target */
+            draft_target?: string | null;
+            /** Notes */
+            notes: {
+                [key: string]: string;
+            };
+            /** Voices */
+            voices: {
+                [key: string]: string;
+            };
+        };
+        /** PlayerCard */
+        PlayerCard: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Age */
+            age: number;
+            /** Job */
+            job: string;
+            /** Place */
+            place: string | null;
+            /** Destination */
+            destination: string | null;
+            /** Activity */
+            activity: string;
+            /** Posture */
+            posture: string;
+            /** Expression */
+            expression: string;
+            /** Gaze */
+            gaze: string;
+            /** Hands */
+            hands: string;
+            /** Outfit */
+            outfit: string;
+            /** Condition */
+            condition: string;
+            /** Energy */
+            energy: number;
+            /** Hunger */
+            hunger: number;
+            /** Cash */
+            cash: number;
+            /** Relationship */
+            relationship?: {
+                [key: string]: unknown;
+            } | null;
         };
         /** Presence */
         Presence: {
@@ -2375,6 +2640,157 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Verification"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    saves_api_play_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlaySave"][];
+                };
+            };
+        };
+    };
+    start_api_play_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlayStart"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlayView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    load_api_play__sid__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlayView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    inspect_api_play__sid__memories__viewer__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sid: string;
+                viewer: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlayEvent"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    submit_api_play__sid__commands_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlayCommand"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlayView"];
                 };
             };
             /** @description Validation Error */
