@@ -95,6 +95,16 @@ try {
   assert(!(await panel.innerText()).includes('nhà bạn'))
   await click('Phản ứng')
   await panel.getByText('Nhắc Vy khoan chuyển cọc', { exact: true }).waitFor()
+  const writer = reply.writer
+  assert(writer.packet.lines.length > 0 && writer.packet.lines.length <= 4)
+  const label = panel.locator('.reaction').first().locator(':scope > small')
+  if (writer.source === 'approved_line') {
+    assert(['format', 'punctuation', 'wording'].includes(writer.rejection_reason))
+    assert.match(await label.innerText(), /Dùng câu dự phòng/)
+  } else {
+    assert.equal(writer.selected, writer.packet.lines.includes(reply.words))
+    assert.match(await label.innerText(), writer.selected ? /Model chọn câu/ : /Đã kiểm tra lời thoại/)
+  }
   await shot('counter-reactions')
   await page.reload()
   await field.waitFor()

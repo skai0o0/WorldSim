@@ -72,6 +72,23 @@ const status = {
   failed: 'Lỗi viết lời',
 }
 
+function wordingLabel(writer: Reaction['writer']) {
+  if (writer?.source === 'approved_line') {
+    switch (writer.rejection_reason) {
+      case 'format':
+        return 'Dùng câu dự phòng vì sai định dạng'
+      case 'punctuation':
+        return 'Dùng câu dự phòng vì sai dấu câu'
+      case 'wording':
+        return 'Dùng câu dự phòng vì lời viết khác mẫu đã duyệt'
+      default:
+        return 'Dùng câu có sẵn vì bản viết sai mẫu'
+    }
+  }
+  if (writer?.selected === true) return 'Model chọn câu · Đã kiểm tra'
+  return 'Đã kiểm tra lời thoại'
+}
+
 export default function Reactions({
   items,
   names,
@@ -118,11 +135,7 @@ export default function Reactions({
             <small>
               {r.status === 'scheduled' ? 'Dự kiến ' : ''}
               {clock(r.resolved_at ?? r.due)}
-              {r.status === 'done' && r.words
-                ? r.writer?.source === 'approved_line'
-                  ? ' · Dùng câu có sẵn vì bản viết sai mẫu'
-                  : ' · Đã kiểm tra lời thoại'
-                : ''}
+              {r.status === 'done' && r.words ? ' · ' + wordingLabel(r.writer) : ''}
               {typeof r.writer?.duration_ms === 'number'
                 ? ' · ' + r.writer.duration_ms + ' ms'
                 : ''}

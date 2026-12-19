@@ -23,7 +23,13 @@ from scripts.reader_forms import (
 from server.config import LOCAL, ROOT, Settings
 from server.inference import generate
 from server.scene.seed import MAI, VY, initial_state, words
-from server.scene.writer import LINES, LocalWriter, approved_line, packet, validate_line
+from server.scene.writer import (
+    LINES,
+    LocalWriter,
+    approved_line,
+    prepare_writer,
+    validate_line,
+)
 
 BASE = ROOT / ".local" / "reader-review"
 MEANINGS = {
@@ -188,9 +194,8 @@ async def prepare():
         cue = words(kind, 0, VY, actor, case["cue"])
         person = residents[actor]
         metrics = {}
-        draft = await writer.request(
-            packet(person, choice, cue, 8 if actor == MAI else 2), metrics
-        )
+        prepared = prepare_writer(person, choice, cue, 8 if actor == MAI else 2)
+        draft = await writer.request(prepared["packet"], metrics)
         accepted = validate_line(choice, draft, cue.words)
         line = accepted or validate_line(
             choice, approved_line(choice, cue.words), cue.words

@@ -6,7 +6,7 @@ from .contracts import Evidence, Reaction
 from .loans import record_loan
 from .reactions import PRIVATE, consider, order, queue_reaction
 from .seed import COUNTER, HUY, MAI, SAU, VY, words
-from .writer import approved_line, packet, validate_line
+from .writer import approved_line, check_line, prepare_writer, validate_line
 
 
 def at_counter(state):
@@ -78,8 +78,8 @@ def perform(state, item, events, history, writer):
         queue_reaction(state, reaction)
         return
 
-    payload = packet(person, choice, reaction.cue, now)
-    reaction.writer = {"packet": payload}
+    reaction.writer = prepare_writer(person, choice, reaction.cue, now)
+    payload = reaction.writer["packet"]
     try:
         if writer is None:
             raise StreamError("local_unavailable")
@@ -88,13 +88,15 @@ def perform(state, item, events, history, writer):
         reaction.status, reaction.outcome = "failed", str(error)
         return
     reaction.writer.update(metrics)
-    body = validate_line(choice, draft, reaction.cue.words)
+    body, rejection = check_line(choice, draft, reaction.cue.words)
     if body:
-        reaction.writer["source"] = "local_model"
+        reaction.writer.update(source="local_model", selected=body in payload["lines"])
     else:
         # A completed but unsafe draft is discarded. Never retry the model or
         # turn a transport failure into a resident action.
-        reaction.writer.update(source="approved_line", rejected="invalid_line")
+        reaction.writer.update(
+            source="approved_line", rejected="invalid_line", rejection_reason=rejection
+        )
         fallback = approved_line(choice, reaction.cue.words)
         body = validate_line(choice, fallback, reaction.cue.words)
     if not body:

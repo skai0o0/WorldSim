@@ -120,7 +120,7 @@ Each milestone extends the previous working demo. Keep the chat and turn inspect
 | M0 · Persistent chat | Send two messages to a real model and reopen the conversation | One call per new turn, clean answer, stored history and a trace that survives reload |
 | M1 · Inference profiles | Switch provider or model and compare reasoning settings | Actual request options, stream handling, usage, failure and a separate decision test |
 | M2 · One scene | Talk as Vy at the rice shop using speech and private messages | Current state, audience, address, filtered evidence and the first blocked action |
-| M3 · Independent reactions | Wait, interrupt or let someone decline or stay quiet | Per-person options, selected action, time order, observations and checked wording |
+| M3 · Independent reactions | Wait, interrupt or let someone decline or stay quiet | Per-person options, selected action, time order, observations, [wording choices and fallback reasons](docs/scene.md#counter-voices) |
 | M4 · Independent life | Advance [Hẻm Bông Giấy](docs/neighborhood.md) by seven simulated days | Schedules, memory, relationship changes, resource checks and deterministic replay |
 | M5 · Creator and internal alpha | Design a setting in the editor, export its starting conditions or test the 24-person market | Versioned rules, 30-day runs, outage drills, cost and [evaluation results](docs/alpha-results.md) |
 

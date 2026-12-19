@@ -23,9 +23,7 @@ def speak(actor, body, draft=None):
 
     def write(payload):
         packets.append(payload)
-        return draft if draft is not None else approved_line(
-            payload["intent"], payload["observed"]
-        ), {}
+        return draft if draft is not None else payload["lines"][0], {}
 
     for step in plan(command, state):
         _, updates, pause = execute(state, step, write)
@@ -50,11 +48,21 @@ def test_reviewed_cues_use_the_same_constraints_in_all_paths():
         assert reaction.writer["source"] == "local_model"
         rule = phrasing(intent, cue)
         payload = reaction.writer["packet"]
-        assert payload["groups"] == [list(group) for group in rule.groups]
-        assert payload["phrasing"] == rule.name
+        assert reaction.writer["selected"] is True
+        assert reaction.writer["phrasing"] == rule.name
+        assert not {"groups", "phrasing", "question"}.intersection(payload)
         assert "Ho Chi Minh City" in payload["voice"]
         variants.add(rule.name)
-        for parts in product(*payload["groups"]):
+        combinations = list(product(*rule.groups))
+        assert (
+            len(set(payload["lines"]))
+            == len(payload["lines"])
+            == min(4, len(combinations))
+        )
+        for candidate in payload["lines"]:
+            assert validate_line(intent, candidate, cue) == candidate
+            assert candidate.endswith("?" if rule.question else ".")
+        for parts in combinations:
             line = " ".join(parts) + ("?" if rule.question else ".")
             assert validate_line(intent, line, cue) == line
             assert "thế" not in line.casefold().split()
@@ -64,8 +72,45 @@ def test_reviewed_cues_use_the_same_constraints_in_all_paths():
                 assert not line.startswith("Ừ") and "khoan" in line.casefold()
         fallback = speak(actor, cue, "Chị hứa cho em năm triệu.")
         assert fallback.writer["source"] == "approved_line"
-        assert fallback.words == reaction.words
+        assert fallback.words == approved_line(intent, cue)
+        assert fallback.writer["packet"] == payload
     assert {"evening", "quiet_shop", "after_work", "lids", "ask_briefly"} <= variants
+
+
+@pytest.mark.parametrize(
+    ("draft", "reason"),
+    [
+        ("Cô gửi Huy được hông con.", "punctuation"),
+        ("Cô gửi Huy được hông con?\n*Vy gật đầu.*", "format"),
+        ('"Cô gửi Huy được hông con?', "format"),
+        ("Thế cô gửi Huy được hông con?", "wording"),
+    ],
+)
+def test_fallback_reports_only_the_reason(draft, reason):
+    cue = "Con chưa rõ cô ơi."
+    reaction = speak(SAU, cue, draft)
+    assert reaction.writer["rejection_reason"] == reason
+    assert reaction.writer["source"] == "approved_line"
+    assert reaction.writer["rejected"] == "invalid_line"
+    assert "selected" not in reaction.writer
+    assert draft not in str(reaction.model_dump())
+    assert reaction.words == approved_line("ask_again", cue)
+
+
+def test_selection_is_separate_from_permission():
+    cue = "Con chưa rõ cô ơi."
+    line = "Cô gửi Huy, được hông con?"
+    reaction = speak(SAU, cue, line)
+    assert reaction.words == line and reaction.writer["source"] == "local_model"
+    assert reaction.writer["selected"] is False
+    assert "rejection_reason" not in reaction.writer
+
+
+def test_sentence_boundary_cannot_also_take_a_comma():
+    cue = "Cô tính đem qua hả cô?"
+    valid = "Ừ, cô tính đem qua. Cô gửi Huy được hông con?"
+    assert validate_line("ask_again", "“" + valid + "”", cue) == valid
+    assert validate_line("ask_again", valid.replace(".", ".,"), cue) is None
 
 
 @pytest.mark.parametrize("ending", ["hông con?", "không con?"])

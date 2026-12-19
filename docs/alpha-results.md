@@ -4,6 +4,26 @@
 
 **Scope.** This is the local M4 and M5 engineering trial. The week, month, creator editor, private counter and replay paths ran on this workstation. Reader scores, an independent creator session and a comparative routing cost remain open. These results do not establish readiness for public release.
 
+## Compact counter prompts
+
+The [counter writer](scene.md#counter-voices) now sends up to four complete alternatives for one approved intent. The simulation still chooses whether to respond, the listener, timing and permitted meaning. The new loopback run used the same 60 fictional cues, explicit recipients, fresh sessions and 30-second waits as the previous live run. The reported model was `gemma-4-26b-a4b-hauhaucs-balanced`.
+
+| Observation | Previous live run | Compact live run |
+|---|---:|---:|
+| Expected intents selected | 60 | 60 |
+| Accepted model replies | 55 | 60 |
+| Validated local fallbacks | 5 | 0 |
+| Replies pairing “Thế” with “hông” | 0 | 0 |
+| Distinct word sequences, ignoring punctuation and case | 39 | 42 |
+| Distinct sequences for cô Sáu, Huy and Mai | 16, 11, 12 | 16, 12, 14 |
+| Occurrences of the most frequent sequence | 4 | 4 |
+
+All 60 accepted replies matched a supplied option. The service reported 15,175 input tokens across those calls. A separate prompt experiment for the same cues used 16,949 input tokens when presenting every complete combination and 15,175 with the four-option limit. The latter experiment needed one fallback. Counts can vary between runs. The token comparison is between two complete-line prompts. The earlier live run with fragments has no corresponding token total here.
+
+These cues informed the change. Matching an intent does not establish conversational completeness or naturalness. For example, when Vy asked when Huy had arranged the swap, he confirmed the shift without answering when the arrangement was made. No such time was established. The historic reader forms and scores were left untouched.
+
+Ruff, 214 Python tests with isolated PostgreSQL, API type generation and the client build passed. Chrome covered the counter, calls, chat, profiles, neighborhood and offline reader forms. The rejection categories and fallback paths were exercised with synthetic drafts, including invalid sentence boundaries, injected actions and mixed register. No rejected model text is recorded.
+
 ## Counter voice revision
 
 The [voice rules](scene.md#counter-voices) were exercised against the same 60 fictional cues as the original reading forms. The earlier round supplied a fixed intent to the writer. In the new run each cue used a fresh scene, an explicit listener or message thread, then a 30-second wait. The running FastAPI service selected the reaction and used its loopback Gemma route. The service reported `gemma-4-26b-a4b-hauhaucs-balanced`. The 60 selected intents matched the intended tasks. The run tests contextual wording with known recipients. It does not test addressee inference on these cues.
