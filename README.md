@@ -2,7 +2,7 @@
 
 WorldSim is an open social simulation shaped by rules that creators define. Residents have their own lives, limited knowledge and reasons to act. The experience depends on ordinary life, memory, privacy, affection, intimacy and natural Vietnamese conversation.
 
-**Current phase — M5, local creator trials.** Open [Khu phố](http://127.0.0.1:8781/#worlds) and choose **Tự thiết kế** to create a setting from scratch. You can also run an unattended week, inspect a resident's evidence, fork the shift-board rules or replay a 24-person month. See the [preview guide](docs/neighborhood.md), [independent creator exercise](http://127.0.0.1:8781/?trial=creator) and [measured results](docs/alpha-results.md). Human review and a paired routing comparison are pending.
+**Current phase — M5, local creator trials.** Open [Khu phố](http://127.0.0.1:8781/#worlds) and run a day in **Hẻm Bông Giấy**. Choose **Trò chuyện với cư dân** to [speak at a saved minute](docs/neighborhood.md#speak-at-a-saved-minute) on a separate branch. You can also design a setting, compare shift-board rules or replay a 24-person month. See the [preview guide](docs/neighborhood.md), [independent creator exercise](http://127.0.0.1:8781/?trial=creator) and [measured results](docs/alpha-results.md). Human review and a paired routing comparison are pending.
 
 [Enter the counter scene](http://127.0.0.1:8781/#counter) as Vy or use [regular model chat](http://127.0.0.1:8781/). In the scene, send **Lượt mẫu**, choose **Đợi 30 giây** and open **Phản ứng** to inspect each resident's choice, timing and approved words. **Thử tình huống** offers eight more scenarios covering changing audiences, noise, power loss, missed calls and a disputed promise. Try [calling Mai](docs/scene.md#calling-mai) and switching the speaker on before she answers a question. The scene uses local rules for decisions and the owner's loopback model for constrained Vietnamese expression. Chat retains its own history, model controls and turn inspector.
 
@@ -122,7 +122,7 @@ Each milestone extends the previous working demo. Keep the chat and turn inspect
 | M2 · One scene | Talk as Vy at the rice shop using speech and private messages | Current state, audience, address, filtered evidence and the first blocked action |
 | M3 · Independent reactions | Wait, interrupt, [follow up on a question](docs/scene.md#following-an-exchange) or let someone decline or stay quiet | Per-person options, linked reactions, time order, observations, [wording choices and fallback reasons](docs/scene.md#counter-voices) |
 | M4 · Independent life | Advance [Hẻm Bông Giấy](docs/neighborhood.md) by seven simulated days | Schedules, memory, relationship changes, resource checks and deterministic replay |
-| M5 · Creator and internal alpha | Design a setting in the editor, export its starting conditions or test the 24-person market | Versioned rules, 30-day runs, outage drills, cost and [evaluation results](docs/alpha-results.md) |
+| M5 · Creator and internal alpha | Design a setting, export it, [speak to a resident](docs/neighborhood.md#speak-at-a-saved-minute) or test the 24-person market | Versioned rules, isolated conversation branches, 30-day runs, outage drills, cost and [evaluation results](docs/alpha-results.md) |
 
 See [milestone checks](docs/architecture.md#6-build-order-and-acceptance) for the demonstration and pass conditions at each stage. Reuse [conversation review cases](docs/gap-review.md) when their corresponding behavior enters the product.
 

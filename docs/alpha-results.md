@@ -4,6 +4,12 @@
 
 **Scope.** This is the local M4 and M5 engineering trial. The week, month, creator editor, private counter and replay paths ran on this workstation. Reader scores, an independent creator session and a comparative routing cost remain open. These results do not establish readiness for public release.
 
+## Participant conversation at a saved minute
+
+The [Chrome exercise](../client/tests/encounters.mjs) used migration `0006_encounters` and an isolated browser identity. On day one at 12:16, Vy asked Huy about tomorrow's roster and then his source. Local Gemma returned two accepted options, “Theo lịch thì ngày mai tới lượt anh.” and “Anh thấy trên bảng phân ca.” The recorded calls took 840 and 743 ms in this run. These two calls exercise constrained selection. They cannot estimate a latency percentile or establish human ratings.
+
+Mai heard both lines and cô Sáu heard neither. Reload preserved a pending reply. A request to stop canceled it. A conflicting vocative delivered no speech. The saved branch reopened with two resident lines. Chrome checked 1360 and 390 pixel widths, including usable composer width. Separate [synthetic checks](../tests/test_encounters.py) cover the earlier board, private evidence, a visitor outside the board audience, direct and secondhand accounts, a second setting, invalid drafts, outages, idempotency, isolation and revocation.
+
 ## Counter latency after adding follow-up turns
 
 The [repeat](alpha-protocol.md#repeat-the-latency-sample) used the counter code at `37f0b09`, schema `0005_sessions`, isolated PostgreSQL and the same local Windows host with an Intel Core i5-13400F and NVIDIA GeForce RTX 4070 SUPER. The requested model was `google/gemma-4-26B-A4B-it` and all 200 calls reported `gemma-4-26b-a4b-hauhaucs-balanced`. Each of the first four intents occurred 29 times and each of the other three occurred 28 times. Each command started in a fresh session. This exercise measures ordinary commands with the revised software. It does not measure how response time grows in a long branch.

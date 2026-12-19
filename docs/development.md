@@ -4,6 +4,8 @@
 
 WorldSim includes [model chat](http://127.0.0.1:8781/), an independent [counter scene](scene.md) and [neighborhood previews](neighborhood.md). Start the model server separately for chat and resident dialogue. Keep the same address and browser profile to retain access to your conversations, scenes and worlds.
 
+Migration `0006_encounters` adds two tables for [participant conversations at a saved minute](neighborhood.md#speak-at-a-saved-minute). A restart marks any in-progress command interrupted. Future reads of the same ID return the saved prefix. The preview and its replay never call a model.
+
 ## Start on this workstation
 
 The prepared workspace includes a virtual environment, npm dependencies, a built client and a separate PostgreSQL cluster. In PowerShell at the project root, run this command when the app is stopped.
@@ -84,6 +86,7 @@ node client/tests/profiles.mjs
 node client/tests/scene.mjs
 node client/tests/calls.mjs
 node client/tests/worlds.mjs
+node client/tests/encounters.mjs
 node client/tests/creator.mjs
 ```
 

@@ -176,6 +176,75 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/worlds/{wid}/encounters": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Encounters */
+        get: operations["list_encounters_api_worlds__wid__encounters_get"];
+        put?: never;
+        /** Start */
+        post: operations["start_api_worlds__wid__encounters_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/encounters/{eid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Encounter */
+        get: operations["get_encounter_api_encounters__eid__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/encounters/{eid}/observations/{person}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Observations */
+        get: operations["observations_api_encounters__eid__observations__person__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/encounters/{eid}/turns": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Play */
+        post: operations["play_api_encounters__eid__turns_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/profiles": {
         parameters: {
             query?: never;
@@ -467,6 +536,139 @@ export interface components {
             parent?: string | null;
             /** Parent Revision */
             parent_revision?: number | null;
+        };
+        /** Encounter */
+        Encounter: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * World Id
+             * Format: uuid
+             */
+            world_id: string;
+            /** Actor */
+            actor: string;
+            /** Listener */
+            listener: string;
+            /** Day */
+            day: number;
+            /** Minute */
+            minute: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Revision */
+            revision: number;
+            /** Elapsed */
+            elapsed: number;
+            /**
+             * Clock
+             * Format: date-time
+             */
+            clock: string;
+            /** Source Revision */
+            source_revision: number;
+            /** State Hash */
+            state_hash: string;
+            /** Place */
+            place: string;
+            /** Audience */
+            audience: string[];
+            /** Address */
+            address: {
+                [key: string]: {
+                    [key: string]: string;
+                };
+            };
+            /** Turns */
+            turns: components["schemas"]["EncounterTurn"][];
+            /** Due */
+            due: number | null;
+        };
+        /** EncounterRef */
+        EncounterRef: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * World Id
+             * Format: uuid
+             */
+            world_id: string;
+            /** Actor */
+            actor: string;
+            /** Listener */
+            listener: string;
+            /** Day */
+            day: number;
+            /** Minute */
+            minute: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Revision */
+            revision: number;
+            /** Elapsed */
+            elapsed: number;
+        };
+        /** EncounterStep */
+        EncounterStep: {
+            /** Revision */
+            revision: number;
+            /** Elapsed */
+            elapsed: number;
+            speech?: components["schemas"]["Spoken"] | null;
+            /** Decision */
+            decision?: string | null;
+            /** Status */
+            status: string;
+            /** Due */
+            due?: number | null;
+            /**
+             * Superseded
+             * @default false
+             */
+            superseded: boolean;
+            /** Writer */
+            writer?: {
+                [key: string]: unknown;
+            } | null;
+            /** Reason */
+            reason?: string | null;
+        };
+        /** EncounterTurn */
+        EncounterTurn: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Command */
+            command: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "running" | "completed" | "blocked" | "interrupted";
+            /** Reason */
+            reason: string | null;
+            /** Plan */
+            plan: {
+                [key: string]: unknown;
+            }[];
+            /** Cursor */
+            cursor: number;
+            /** Steps */
+            steps: components["schemas"]["EncounterStep"][];
         };
         /** Entry */
         Entry: {
@@ -1005,6 +1207,23 @@ export interface components {
             /** Stage */
             stage: number;
         };
+        /** Spoken */
+        Spoken: {
+            /** Actor */
+            actor: string;
+            /** Target */
+            target: string;
+            /** At */
+            at: number;
+            /** Place */
+            place: string;
+            /** Words */
+            words: string;
+            /** Self Term */
+            self_term: string | null;
+            /** Address Term */
+            address_term: string | null;
+        };
         /** Stage */
         Stage: {
             /** Seq */
@@ -1019,6 +1238,26 @@ export interface components {
             details: {
                 [key: string]: unknown;
             };
+        };
+        /** StartEncounter */
+        StartEncounter: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Actor */
+            actor: string;
+            /** Listener */
+            listener: string;
+            /** Day */
+            day: number;
+            /** Minute */
+            minute: number;
+            /** State Hash */
+            state_hash: string;
+            /** Expected Revision */
+            expected_revision: number;
         };
         /** Step */
         Step: {
@@ -1574,6 +1813,170 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Verification"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_encounters_api_worlds__wid__encounters_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                wid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EncounterRef"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_api_worlds__wid__encounters_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                wid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StartEncounter"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Encounter"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_encounter_api_encounters__eid__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                eid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Encounter"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    observations_api_encounters__eid__observations__person__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                eid: string;
+                person: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Spoken"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    play_api_encounters__eid__turns_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                eid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SceneCommand"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Encounter"];
                 };
             };
             /** @description Validation Error */

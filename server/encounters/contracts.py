@@ -1,0 +1,74 @@
+"""Wire data for a private branch at one already simulated minute."""
+
+from datetime import datetime
+from typing import Literal
+from uuid import UUID
+
+from pydantic import BaseModel, Field
+
+from ..life.package import Key, Record
+
+
+class StartEncounter(Record):
+    id: UUID
+    actor: Key
+    listener: Key
+    day: int = Field(ge=1, le=30, strict=True)
+    minute: int = Field(ge=0, le=1439, strict=True)
+    state_hash: str = Field(pattern=r"^[a-f0-9]{64}$")
+    expected_revision: int = Field(ge=1, le=30, strict=True)
+
+
+class EncounterRef(BaseModel):
+    id: UUID
+    world_id: UUID
+    actor: str
+    listener: str
+    day: int
+    minute: int
+    created_at: datetime
+    revision: int
+    elapsed: int
+
+
+class Spoken(BaseModel):
+    actor: str
+    target: str
+    at: int
+    place: str
+    words: str
+    self_term: str | None
+    address_term: str | None
+
+
+class EncounterStep(BaseModel):
+    revision: int
+    elapsed: int
+    speech: Spoken | None = None
+    decision: str | None = None
+    status: str
+    due: int | None = None
+    superseded: bool = False
+    writer: dict | None = None
+    reason: str | None = None
+
+
+class EncounterTurn(BaseModel):
+    id: UUID
+    command: str
+    status: Literal["running", "completed", "blocked", "interrupted"]
+    reason: str | None
+    plan: list[dict]
+    cursor: int
+    steps: list[EncounterStep]
+
+
+class Encounter(EncounterRef):
+    clock: datetime
+    source_revision: int
+    state_hash: str
+    place: str
+    audience: list[str]
+    address: dict[str, dict[str, str]]
+    turns: list[EncounterTurn]
+    due: int | None

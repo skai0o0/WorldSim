@@ -1,0 +1,209 @@
+.meet {
+  background: #fffefa;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  margin: 12px 0;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+  line-height: 1.55;
+}
+.life .meet button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+}
+.life .meet .meet-toggle {
+  width: 100%;
+  background: transparent;
+  border: 0;
+  color: var(--pine);
+  padding: 13px 20px;
+  font-weight: 650;
+}
+.meet-toggle svg:last-child {
+  margin-left: auto;
+}
+.meet button[aria-expanded='true'] svg:last-child {
+  transform: rotate(180deg);
+}
+.meet > div {
+  border-top: 1px solid var(--line);
+  padding: 18px 22px;
+}
+.meet-row,
+.meet-controls,
+.meet-history,
+.meet-pick,
+.meet-prompts {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.meet-row {
+  justify-content: space-between;
+}
+.meet-row span:first-child {
+  flex: 1 1 280px;
+}
+.meet-pick {
+  margin-top: 16px;
+  align-items: flex-end;
+}
+.meet-pick label {
+  font-size: 13px;
+  flex: 1 1 150px;
+  min-width: 0;
+}
+.meet-pick select {
+  display: block;
+  width: 100%;
+  margin-top: 4px;
+}
+.meet-pick span {
+  padding-bottom: 9px;
+}
+.meet-history,
+.meet-inspect {
+  margin-top: 20px;
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+}
+.meet-history b {
+  width: 100%;
+}
+.meet-chat {
+  max-width: 815px;
+  margin: auto;
+}
+.life .meet-chat h3 {
+  font: 550 29px var(--serif);
+  margin: 22px 0 4px;
+  color: #294636;
+}
+.meet-chat form {
+  display: block;
+  padding: 12px;
+}
+.meet-chat form .meet-row {
+  gap: 6px;
+}
+.meet-chat .meet-controls {
+  gap: 6px;
+}
+.life .meet-chat form button {
+  padding: 7px 10px;
+}
+.life .meet-chat textarea {
+  line-height: 1.5;
+}
+.meet-feed {
+  max-height: 340px;
+  overflow-y: auto;
+  padding: 14px 4px;
+  margin-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.meet-feed p,
+.meet-hint {
+  text-align: center;
+  color: #556658;
+  font-size: 13px;
+}
+.meet-feed > div {
+  width: fit-content;
+  max-width: 84%;
+  margin-bottom: 12px;
+}
+.meet-feed .meet-mine {
+  margin-left: auto;
+}
+.meet-mine small {
+  text-align: right;
+}
+.meet-feed > div > div {
+  margin-top: 4px;
+  font-size: 15px;
+  padding: 10px 14px;
+  background: #f0f1e9;
+  border-radius: 3px 14px 14px;
+  white-space: pre-wrap;
+}
+.meet-feed .meet-mine > div {
+  color: white;
+  background: #304b3b;
+  border-radius: 14px 3px 14px 14px;
+}
+.meet-prompts {
+  margin: 14px 0 8px;
+  gap: 6px;
+}
+.life .meet-prompts button {
+  font-size: 12px;
+  min-height: 32px;
+  padding: 5px 10px;
+  border-radius: 20px;
+}
+.life .meet textarea {
+  display: block;
+  width: 100%;
+  resize: vertical;
+  padding: 12px;
+  margin-bottom: 9px;
+  font-weight: 450;
+}
+.meet-inspect select {
+  margin-left: 10px;
+}
+.meet-inspect pre {
+  max-height: 380px;
+  padding: 12px;
+  font: 12px/1.5 monospace;
+  background: #f1f2eb;
+  overflow: auto;
+  white-space: pre-wrap;
+}
+.meet [role='alert'] {
+  color: #943726;
+}
+@media (max-width: 600px) {
+  .meet-chat form {
+    padding: 8px;
+  }
+  .life .meet-chat form button {
+    padding: 7px;
+    gap: 4px;
+    font-size: 12px;
+  }
+  .meet > div {
+    padding: 12px;
+  }
+  .life .meet .meet-toggle {
+    padding: 12px;
+  }
+  .meet-pick label {
+    flex: 1 1 40%;
+  }
+  .meet-controls {
+    margin-left: auto;
+  }
+  .meet-pick span {
+    width: 100%;
+    padding: 0;
+  }
+  .meet-pick button {
+    width: 100%;
+  }
+  .meet .meet-row {
+    font-size: 13px;
+  }
+  .life .meet textarea {
+    font-size: 16px;
+  }
+  .meet-inspect select {
+    max-width: 100%;
+    margin: 6px 0;
+    display: block;
+  }
+}

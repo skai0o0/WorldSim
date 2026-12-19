@@ -1,0 +1,521 @@
+import { useEffect, useRef, useState } from 'react'
+import { ArrowLeft, ChatCircleText, CaretDown, PaperPlaneRight } from '@phosphor-icons/react'
+import { api, ApiError, issue } from './api'
+import { at, name, place, type View } from './lifeText'
+import type { components } from './schema'
+import './encounter.css'
+
+type Schema = components['schemas']
+type Exchange = Schema['Encounter']
+type Ref = Schema['EncounterRef']
+type Props = {
+  v: View
+  actor: string
+  disabled: boolean
+  seek: () => void
+}
+
+const reasons: Record<string, string> = {
+  unsupported: 'Chỉ nhận lời nói trong ngoặc kép và hành động đợi. Phần còn lại chưa diễn ra.',
+  minute_boundary: 'Đã chạm giới hạn của phút này. Hãy chọn một mốc khác trong khu phố.',
+  check_listener: 'Lời gọi chưa khớp người nghe. Kiểm tra lại trước khi nói.',
+  out_of_range: 'Hai người cần cùng ở một nơi và đang thức.',
+  missing_address: 'Cặp này chưa có đủ cách xưng hô.',
+  invalid_terms: 'Hãy kiểm tra cách xưng hô của hai người trong thiết kế.',
+  invalid_plan: 'Mỗi lượt nhận từ 1 đến 24 bước.',
+  private: 'Giữ chuyện riêng',
+  space_requested: 'Tôn trọng lời đề nghị im lặng',
+  occupied: 'Chưa muốn trò chuyện',
+  no_evidence: 'Thiếu căn cứ để trả lời trước mọi người',
+  already_spoken: 'Đã trả lời',
+  unclear: 'Chưa rõ ý',
+  gate: 'Cửa từng khóa',
+  gate_source: 'Nguồn tin về cửa',
+  roster: 'Lịch trực ngày mai',
+  board_source: 'Nguồn tin về ca trực',
+  activity: 'Việc đang làm',
+  condition: 'Tình trạng hiện tại',
+  greet: 'Chào hỏi',
+  acknowledge: 'Đáp lời cảm ơn',
+}
+const status: Record<string, string> = {
+  quiet: 'Im lặng',
+  scheduled: 'Chờ lên tiếng',
+  spoken: 'Đã nói',
+  wait: 'Đã đợi',
+  failed: 'Lỗi sinh lời',
+}
+const explain = (reason: string | null) => (reason && reasons[reason]) || issue(reason)
+const message = (error: unknown) => explain(error instanceof ApiError ? error.message : null)
+const clock = (c: Ref, seconds: number) => at(c.minute) + ':' + String(seconds).padStart(2, '0')
+const identify = (v: View, c: Ref) => name(v, c.actor) + ' → ' + name(v, c.listener)
+const questions = [
+  'Đang làm gì vậy?',
+  'Có mệt hông?',
+  'Ngày mai ai trực vậy?',
+  'Sáng nay cửa có khóa không?',
+  'Sao biết vậy?',
+]
+const wait = '*Tôi đợi 3 giây.*'
+
+function Inspect({ v, c }: { v: View; c: Exchange }) {
+  const [person, setPerson] = useState(c.listener)
+  const [observed, setObserved] = useState<Schema['Spoken'][] | null>(null)
+  const [error, setError] = useState('')
+  useEffect(() => {
+    let active = true
+    setObserved(null)
+    setError('')
+    void api<Schema['Spoken'][]>('encounters/' + c.id + '/observations/' + person)
+      .then((lines) => {
+        if (active) setObserved(lines)
+      })
+      .catch((err) => {
+        if (active) setError(message(err))
+      })
+    return () => {
+      active = false
+    }
+  }, [c.id, c.revision, person])
+  return (
+    <div className="meet-inspect">
+      <b>Ai nghe được gì?</b>
+      <select
+        aria-label="Góc nghe"
+        value={person}
+        onChange={(e) => {
+          setObserved(null)
+          setPerson(e.target.value)
+        }}
+      >
+        {v.package.people.map((p) => (
+          <option key={p.id} value={p.id}>
+            {p.name}
+          </option>
+        ))}
+      </select>
+      {error ? (
+        <p role="alert">{error}</p>
+      ) : observed?.length === 0 ? (
+        <p>Chưa nghe câu nào.</p>
+      ) : (
+        observed?.map((s, i) => (
+          <p key={i}>
+            <b>{name(v, s.actor)}</b> “{s.words}”
+          </p>
+        ))
+      )}
+      <h4>Nhật ký quản trò · Bản gốc {c.source_revision}</h4>
+      {c.turns.map((turn, i) => (
+        <details key={turn.id}>
+          <summary>
+            Lượt {i + 1} · {turn.cursor}/{turn.plan.length} bước
+          </summary>
+          <p>{turn.command}</p>
+          {turn.steps.map((step) => (
+            <div key={step.revision}>
+              <b>
+                +{step.elapsed} giây · {status[step.status]}
+              </b>
+              {step.decision && ' · ' + reasons[step.decision]}
+              {step.superseded && ' · Hủy lời đáp đang chờ'}
+              {step.writer && (
+                <small>
+                  {step.writer.source === 'approved_line'
+                    ? 'Câu dự phòng đã kiểm tra'
+                    : step.writer.source === 'local_model'
+                      ? 'Model nội bộ'
+                      : 'Lỗi dịch vụ'}
+                  {typeof step.writer.duration_ms === 'number' &&
+                    ' · ' + step.writer.duration_ms + ' ms'}
+                </small>
+              )}
+            </div>
+          ))}
+          <details>
+            <summary>Kế hoạch, ngữ cảnh và kết quả</summary>
+            <pre>{JSON.stringify(turn, null, 2)}</pre>
+          </details>
+        </details>
+      ))}
+    </div>
+  )
+}
+
+function Conversation({ v, initial, leave }: { v: View; initial: Exchange; leave: () => void }) {
+  const [c, setC] = useState(initial)
+  const [draft, setDraft] = useState('')
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [inspect, setInspect] = useState(false)
+  const [retry, setRetry] = useState<Schema['SceneCommand']>()
+  const feed = useRef<HTMLDivElement>(null)
+  const path = 'encounters/' + c.id
+  const running = c.turns.some((t) => t.status === 'running')
+  const locked = busy || running
+  const terms = c.address[c.listener]
+  const own = c.address[c.actor]
+  const others = c.audience.filter((id) => id !== c.actor && id !== c.listener)
+  const latest = c.turns.at(-1)
+  const remaining = 59 - c.elapsed
+  useEffect(() => {
+    if (feed.current) feed.current.scrollTop = feed.current.scrollHeight
+  }, [c])
+  useEffect(() => {
+    if (!running || busy || error) return
+    let active = true
+    const timer = window.setTimeout(() => {
+      void api<Exchange>(path)
+        .then((data) => {
+          if (active) setC(data)
+        })
+        .catch((e) => {
+          if (active) setError(message(e))
+        })
+    }, 850)
+    return () => {
+      active = false
+      window.clearTimeout(timer)
+    }
+  }, [path, running, busy, c, error])
+  async function send(text: string) {
+    if (locked || !text.trim()) return
+    const cmd = retry ?? { id: crypto.randomUUID(), expected_revision: c.revision, text }
+    setBusy(true)
+    setError('')
+    try {
+      const data = await api<Exchange>(path + '/turns', cmd)
+      setC(data)
+      setRetry(undefined)
+      if (cmd.text === draft) setDraft('')
+    } catch (e) {
+      if (e instanceof ApiError && e.status < 500) {
+        setRetry(undefined)
+        if (e.status === 409) setC(await api<Exchange>(path).catch(() => c))
+      } else setRetry(cmd)
+      setError(message(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <div className="meet-chat">
+      <div className="meet-row">
+        <button disabled={busy} onClick={leave}>
+          <ArrowLeft /> Các cuộc trò chuyện
+        </button>
+        <span>
+          Nhánh riêng · Ngày {c.day} · <time>{c.clock.slice(11, 19)}</time> · {place(v, c.place)}
+        </span>
+      </div>
+      <h3>
+        {name(v, c.actor)} nói với {name(v, c.listener)}
+      </h3>
+      <small>
+        Bạn xưng “{own.self_term}”, gọi {name(v, c.listener)} là “{own.address_term}”.{' '}
+        {name(v, c.listener)} xưng “{terms.self_term}”, gọi bạn là “{terms.address_term}”.
+      </small>
+      <small>
+        {others.length
+          ? 'Cùng nghe có ' + others.map((id) => name(v, id)).join(', ') + '.'
+          : 'Chỉ có hai người nghe.'}
+      </small>
+      <div className="meet-feed" ref={feed} role="log" aria-label="Lời đã nói">
+        {!c.turns.length && (
+          <p>Bạn đang vào vai {name(v, c.actor)}. Chọn một câu gợi ý hoặc tự viết lời mở đầu.</p>
+        )}
+        {c.turns.flatMap((turn) =>
+          turn.steps.map((step) => {
+            const s = step.speech
+            if (!s)
+              return step.status === 'failed' ? (
+                <p role="alert" key={step.revision}>
+                  Không có lời đáp do lỗi dịch vụ. {explain(step.reason ?? null)}
+                </p>
+              ) : null
+            return (
+              <div className={s.actor === c.actor ? 'meet-mine' : 'meet-other'} key={step.revision}>
+                <small>
+                  {name(v, s.actor)} · {clock(c, s.at)}
+                </small>
+                <div>{s.words}</div>
+              </div>
+            )
+          }),
+        )}
+      </div>
+      <div role="status" className="meet-hint">
+        {locked
+          ? 'Đang xử lý lượt…'
+          : latest?.reason
+            ? explain(latest.reason)
+            : c.due != null
+              ? 'Còn ' + (c.due - c.elapsed) + ' giây tới lượt đáp. Bạn có thể nói tiếp hoặc đợi.'
+              : latest?.steps.some((step) => step.speech) &&
+                  latest.steps.filter((step) => step.speech).at(-1)?.status === 'quiet'
+                ? name(v, c.listener) + ' im lặng.'
+                : 'Còn ' + remaining + ' giây trong phút này. Thời gian chỉ trôi khi bạn đợi.'}
+      </div>
+      <div className="meet-prompts">
+        {questions.map((q) => (
+          <button
+            key={q}
+            disabled={locked || !!retry || remaining < 3 || !!draft.trim()}
+            onClick={() => setDraft('"' + q + '" ' + wait)}
+          >
+            {q}
+          </button>
+        ))}
+      </div>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault()
+          void send(draft)
+        }}
+      >
+        <textarea
+          rows={2}
+          aria-label="Lời của bạn"
+          maxLength={3000}
+          placeholder={'"Đang làm gì vậy?" *Tôi đợi 3 giây.*'}
+          value={draft}
+          disabled={locked || !!retry || remaining === 0}
+          onChange={(e) => setDraft(e.target.value)}
+        />
+        {error && <p role="alert">{error}</p>}
+        <div className="meet-row">
+          <button type="button" aria-expanded={inspect} onClick={() => setInspect(!inspect)}>
+            Luồng dữ liệu <CaretDown />
+          </button>
+          <span className="meet-controls">
+            {retry ? (
+              <button type="button" onClick={() => void send(retry.text)} disabled={locked}>
+                Thử lại lượt này
+              </button>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  disabled={locked || remaining === 0 || !!draft.trim()}
+                  onClick={() => void send('*Tôi đợi ' + Math.min(3, remaining) + ' giây.*')}
+                >
+                  Đợi {Math.min(3, remaining)} giây
+                </button>
+                <button className="life-primary" disabled={locked || !draft.trim() || !remaining}>
+                  <PaperPlaneRight /> Gửi
+                </button>
+              </>
+            )}
+          </span>
+        </div>
+      </form>
+      {inspect && <Inspect v={v} c={c} />}
+    </div>
+  )
+}
+
+function Picker({
+  v,
+  actor,
+  disabled,
+  seek,
+  open,
+  busy,
+}: {
+  open: (id: string, origin?: Schema['StartEncounter']) => Promise<void>
+  busy: boolean
+} & Props) {
+  const [role, setRole] = useState(actor)
+  const [target, setTarget] = useState('')
+  const [list, setList] = useState<Ref[]>([])
+  const [error, setError] = useState('')
+  const pending = useRef<Schema['StartEncounter'] | undefined>(undefined)
+  useEffect(() => {
+    let active = true
+    void api<Ref[]>('worlds/' + v.id + '/encounters')
+      .then((items) => {
+        if (active) setList(items)
+      })
+      .catch((e) => {
+        if (active) setError(message(e))
+      })
+    return () => {
+      active = false
+    }
+  }, [v.id])
+  const people = v.package.people.filter((p) => {
+    const card = v.cards[p.id]
+    return v.minute < 1440 && card.place && !['walk', 'sleep', 'waiting'].includes(card.activity)
+  })
+  const listeners = (id: string) =>
+    people.filter(
+      (p) =>
+        p.id !== id &&
+        v.cards[id].place === v.cards[p.id].place &&
+        Object.hasOwn(v.cards[id].ties, p.id) &&
+        Object.hasOwn(v.cards[p.id].ties, id),
+    )
+  const options = people.filter((p) => listeners(p.id).length)
+  const selected = options.find((p) => p.id === role) ?? options[0]
+  const others = selected ? listeners(selected.id) : []
+  const listener = others.find((p) => p.id === target) ?? others[0]
+  function start() {
+    const prev = pending.current
+    const params = {
+      expected_revision: v.revision,
+      state_hash: v.state_hash,
+      day: v.day,
+      minute: v.minute,
+      actor: selected.id,
+      listener: listener.id,
+    }
+    const id =
+      prev && Object.entries(params).every(([key, x]) => prev[key as keyof typeof params] === x)
+        ? prev.id
+        : crypto.randomUUID()
+    pending.current = { id, ...params }
+    void open(id, pending.current)
+  }
+  return (
+    <>
+      <div className="meet-row">
+        <span>
+          Chọn hai người ở cùng một nơi. Nhánh riêng kéo dài tối đa 59 giây và giữ nguyên nhật ký
+          khu phố.
+        </span>
+        {v.minute !== 736 && (
+          <button onClick={seek} disabled={disabled || busy}>
+            Đến 12:16
+          </button>
+        )}
+      </div>
+      {selected && listener ? (
+        <div className="meet-pick">
+          <label>
+            Bạn vào vai
+            <select
+              value={selected.id}
+              disabled={busy}
+              onChange={(e) => {
+                setRole(e.target.value)
+                setTarget('')
+              }}
+            >
+              {options.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Nói với
+            <select value={listener.id} disabled={busy} onChange={(e) => setTarget(e.target.value)}>
+              {others.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <span>
+            {at(v.minute)} · {place(v, v.cards[selected.id].place)}
+          </span>
+          <button className="life-primary" disabled={disabled || busy} onClick={start}>
+            Bắt đầu trò chuyện
+          </button>
+        </div>
+      ) : (
+        <p>
+          {v.minute === 1440
+            ? 'Chọn một phút trong ngày để gặp cư dân.'
+            : 'Lúc này chưa có hai người cùng thức, ở gần nhau và có đủ cách xưng hô. Hãy thử một mốc khác.'}
+        </p>
+      )}
+      {error && <p role="alert">{error}</p>}
+      {list.length > 0 && (
+        <div className="meet-history">
+          <b>Mở lại cuộc trò chuyện</b>
+          {list.map((item, i) => (
+            <button key={item.id} disabled={busy} onClick={() => void open(item.id)}>
+              {identify(v, item)} · Ngày {item.day} · {clock(item, item.elapsed)} · #
+              {list.length - i}
+            </button>
+          ))}
+        </div>
+      )}
+    </>
+  )
+}
+
+export default function EncounterPanel(props: Props) {
+  const { v } = props
+  const key = 'worldsim.encounter.' + v.id
+  const [saved] = useState(() => localStorage.getItem(key))
+  const [expanded, setExpanded] = useState(!!saved)
+  const [initial, setInitial] = useState<Exchange>()
+  const [busy, setBusy] = useState(!!saved)
+  const [error, setError] = useState('')
+  useEffect(() => {
+    if (!saved) return
+    let active = true
+    void api<Exchange>('encounters/' + saved)
+      .then((data) => {
+        if (active && data.world_id === v.id) setInitial(data)
+      })
+      .catch((e) => {
+        if (active) setError(message(e))
+      })
+      .finally(() => {
+        if (active) setBusy(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [saved, v.id])
+  async function open(id: string, origin?: Schema['StartEncounter']) {
+    setBusy(true)
+    setError('')
+    try {
+      const data = await api<Exchange>(
+        origin ? 'worlds/' + v.id + '/encounters' : 'encounters/' + id,
+        origin,
+      )
+      if (data.world_id !== v.id) throw new ApiError(404, 'not_found')
+      setInitial(data)
+      localStorage.setItem(key, data.id)
+    } catch (e) {
+      setError(message(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <section className="meet">
+      <button
+        className="meet-toggle"
+        aria-expanded={expanded}
+        onClick={() => setExpanded(!expanded)}
+      >
+        <ChatCircleText size={20} /> Trò chuyện với cư dân <CaretDown />
+      </button>
+      <div hidden={!expanded}>
+        {error && <p role="alert">{error}</p>}
+        {busy && <p role="status">Đang mở cuộc trò chuyện…</p>}
+        {initial ? (
+          <Conversation
+            key={initial.id}
+            v={v}
+            initial={initial}
+            leave={() => {
+              localStorage.removeItem(key)
+              setInitial(undefined)
+            }}
+          />
+        ) : (
+          expanded && <Picker {...props} open={open} busy={busy} />
+        )}
+      </div>
+    </section>
+  )
+}

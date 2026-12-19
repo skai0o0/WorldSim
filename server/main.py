@@ -10,6 +10,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from .config import ROOT, Settings, database_url
 from .contracts import Chat, Command, History, Profile, Receipt, Snapshot, Trace
+from .encounters.api import encounter_router
 from .inference import generate
 from .life.api import life_router
 from .profiles import load_routes
@@ -47,6 +48,7 @@ def create_app(settings=None, url=None, generator=generate):
     app = FastAPI(title="WorldSim", lifespan=lifespan)
     app.include_router(scene_router(store.engine, owner, settings, generator))
     app.include_router(life_router(store.engine, owner))
+    app.include_router(encounter_router(store.engine, owner, settings, generator))
     app.add_middleware(
         TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1", "testserver"]
     )

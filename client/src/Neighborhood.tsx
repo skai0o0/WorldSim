@@ -13,6 +13,7 @@ import {
 import { api, ApiError } from './api'
 import type { components } from './schema'
 import WorldEditor from './WorldEditor'
+import EncounterPanel from './Encounter'
 import {
   activity,
   at,
@@ -510,6 +511,15 @@ export default function Neighborhood({ trial = false }: { trial?: boolean }) {
               <span>{busy ? 'Đang cập nhật…' : 'Đã tạm dừng'}</span>
             </div>
           </section>
+          {!trial && v.revision > 0 && (
+            <EncounterPanel
+              key={v.id}
+              v={v}
+              actor={actor}
+              disabled={disabled || minute !== v.minute}
+              seek={() => void attempt(() => load(v.id, v.day, 736))}
+            />
+          )}
           <div className="life-mobile">
             {[
               ['journal', 'Nhật ký'],

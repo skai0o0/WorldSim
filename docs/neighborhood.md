@@ -15,6 +15,30 @@ The preview is an owner-only, explicitly started branch. All residents are auton
 
 Watch for **Nhớ lần được chia cơm**. With seed 17, Mai remembers receiving a portion from Huy on day four when she offers to share on day five. With seed 2, Huy offers to Mai first on day three. The memory regression removes just his recollection of receiving food and observes a different first recipient, Vy. The observer receiving an offer gets no private reason. Branches created with `life_v1` keep the original ordering. `life_v2` retains the memory rule. New branches use `life_v3` with optional gate and address settings. Omitting both preserves the original template hashes.
 
+## Speak at a saved minute
+
+1. In **Hẻm Bông Giấy**, run one day. Open **Trò chuyện với cư dân** and choose **Đến 12:16**. Select Vy and Huy, then **Bắt đầu trò chuyện**. Both residents must be awake at the same place, with an address form in each direction. Other awake residents at the site can hear. The independent creator exercise omits this feature.
+2. Try `"Ngày mai ai trực vậy?" *Tôi đợi 3 giây.*` and then `"Sao biết vậy?" *Tôi đợi 3 giây.*`. The first question uses Huy's own view of the board. The second asks how he knows. A suggestion only fills the composer. Sending the proposed wait advances the branch.
+3. Open **Luồng dữ liệu**. Select Mai, who is in the shop, and then cô Sáu, who is elsewhere. The hearing view uses only spoken events. The separate owner trace contains the input, ordered plan, selection, clock, model packet, validation result and any unexecuted tail.
+4. Go back to **Các cuộc trò chuyện**, set the preview slider to 12:15 on day one and start a separate conversation with the same pair. Huy still sees Mai on tomorrow's roster at that minute. At 12:16 his correction is available. Later runs never revise either conversation. Use the list to reopen one.
+
+### Branch and delivery rules
+
+The [API](../server/encounters/api.py) accepts an explicit world revision, day, minute, state hash, actor, listener and request ID at `POST /api/worlds/{id}/encounters`. It restores only through that minute, checks the hash and freezes an encounter outside the autonomous journal. The browser stores the active branch ID. PostgreSQL owns the role, room, participants, address terms, clock, pending reply and ordered turns. The parent's controls always operate on the preview, even when a conversation from an earlier minute is open.
+
+Each new `POST /api/encounters/{id}/turns` includes the last seen revision, a fresh command ID and raw text. A retry uses the original ID and payload. A second simultaneous command cannot reserve a running branch. A committed prefix survives a blocked action or restart. A restart marks a running turn interrupted and leaves any outstanding reply pending for an explicit wait. Reading or reopening a conversation never generates speech.
+
+| Step | Behavior in this first version |
+|---|---|
+| Plan | Parse up to 24 quoted speech and marked wait steps. Bare text, unsupported actions and a conflicting call such as “Chị Mai ơi” when addressing Huy stop before delivery. The picker binds the listener. Free-form recipient inference is limited. |
+| Speak | Deliver the exact words at the current second. Only the selected listener can respond. Other awake residents in this room can hear the exchange. `GET /api/encounters/{id}/observations/{person}` omits the plan and model trace. |
+| Decide | Consider availability, trust and friction, requests for space, private topics and the current question. Supported topics include greetings, thanks, activity, condition, a late opening, tomorrow's duty and the source of the preceding report. An unknown topic can produce silence. |
+| Check evidence | A reported delay supports hearsay only. Direct observation supports a firsthand answer. A roster answer requires a personal observation for tomorrow and a board audience that includes everyone in earshot. The contextual form is resolved for this pair in this room. |
+| Wait | A proposed reply is due two simulated seconds after the cue. Further speech before that point cancels the pending reply. A wait that crosses second 59 stops before consuming time. A shorter wait can still reach the reply. |
+| Publish | Use the local writer for a choice between complete approved lines. Check membership again after generation. A completed invalid draft can use a checked alternative. A service error produces no line. Recheck the session, branch and pending step before committing. |
+
+Each encounter covers seconds 00–59 of one saved minute. The minute-sized preview has no intermediate movement events. This version keeps the room fixed and cannot carry changes back into autonomous life. For calls, private texts, movement, conditions and independent bids from several residents, use the [counter scene](scene.md).
+
 ## One late opening
 
 1. Start a new **Hẻm Bông Giấy** or fork it. Expand **Mở cửa trễ** and select **Đặt giờ mở cửa trễ**. Choose **Quán cơm**, day one, 08:16 and **Nhắc tên người đã thấy**. Run one day.

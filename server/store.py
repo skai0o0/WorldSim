@@ -96,6 +96,11 @@ class Store:
                 """UPDATE scene_turns SET status='interrupted',reason='service_restart'
                 WHERE status='running'""",
             )
+            run(
+                c,
+                """UPDATE encounter_turns SET status='interrupted',reason='service_restart'
+                WHERE status='running'""",
+            )
             for tid in run(c, "SELECT id FROM turns WHERE status='running' FOR UPDATE").scalars():
                 terminate(c, tid, "interrupted", "service_restart")
 
