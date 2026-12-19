@@ -90,6 +90,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/worlds/preview-rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview Rules
+         * @description Owner-only projection of a draft. No branch, journal or inference.
+         */
+        post: operations["preview_rules_api_worlds_preview_rules_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/worlds": {
         parameters: {
             query?: never;
@@ -1200,6 +1220,24 @@ export interface components {
             /** Reason */
             reason: string;
         };
+        /** FieldRuling */
+        FieldRuling: {
+            /**
+             * Field
+             * @enum {string}
+             */
+            field: "start" | "finish" | "day_off" | "wage" | "cash" | "outfit" | "uniform";
+            /** Original */
+            original: string | number;
+            /** Value */
+            value: string | number;
+            /** Priority */
+            priority: number;
+            /** Winners */
+            winners: string[];
+            /** Overridden */
+            overridden: string[];
+        };
         /** FriendshipRule */
         FriendshipRule: {
             /**
@@ -1483,6 +1521,8 @@ export interface components {
             report?: components["schemas"]["Report"] | null;
             prior_message?: components["schemas"]["PriorMessage"] | null;
             gate?: components["schemas"]["GateDelay"] | null;
+            /** Profile Rules */
+            profile_rules?: components["schemas"]["ProfileRule"][];
         };
         /** Pause */
         Pause: {
@@ -1707,6 +1747,10 @@ export interface components {
             /** Elapsed */
             elapsed: number;
             package: components["schemas"]["Package"];
+            /** Rulings */
+            rulings: {
+                [key: string]: components["schemas"]["FieldRuling"][];
+            };
             /** Setting */
             setting: string;
             /** Residents */
@@ -1882,6 +1926,48 @@ export interface components {
             budget?: number | null;
             /** Modes */
             modes?: string[];
+        };
+        /**
+         * ProfileEffects
+         * @description The complete set of fields a creator can override at branch creation.
+         */
+        ProfileEffects: {
+            /** Start */
+            start?: number | null;
+            /** Finish */
+            finish?: number | null;
+            /** Day Off */
+            day_off?: number | null;
+            /** Wage */
+            wage?: number | null;
+            /** Cash */
+            cash?: number | null;
+            /** Outfit */
+            outfit?: string | null;
+            /** Uniform */
+            uniform?: string | null;
+        };
+        /** ProfileRule */
+        ProfileRule: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Priority */
+            priority: number;
+            /** Work */
+            work?: string | null;
+            /** Home */
+            home?: string | null;
+            /** Resident */
+            resident?: string | null;
+            /**
+             * Role
+             * @default all
+             * @enum {string}
+             */
+            role: "all" | "staff" | "manager";
+            effects: components["schemas"]["ProfileEffects"];
         };
         /** Reaction */
         Reaction: {
@@ -2570,6 +2656,10 @@ export interface components {
             /** Parent Revision */
             parent_revision: number | null;
             package: components["schemas"]["Package"];
+            /** Rulings */
+            rulings: {
+                [key: string]: components["schemas"]["FieldRuling"][];
+            };
             /** Day */
             day: number;
             /** Minute */
@@ -2814,6 +2904,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Package"][];
+                };
+            };
+        };
+    };
+    preview_rules_api_worlds_preview_rules_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Package"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: components["schemas"]["FieldRuling"][];
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

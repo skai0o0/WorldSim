@@ -1,6 +1,7 @@
 """Compile a finite, data-only world. No user-supplied code or recursive triggers."""
 
 from datetime import date
+from itertools import pairwise
 from typing import Annotated, Literal, Self
 from uuid import UUID
 
@@ -124,6 +125,13 @@ class Place(Record):
         return paths
 
 
+ShiftStart = Annotated[int, Field(ge=480, le=960, strict=True)]
+ShiftEnd = Annotated[int, Field(ge=600, le=1200, strict=True)]
+Weekday = Annotated[int, Field(ge=0, le=6, strict=True)]
+Balance = Annotated[int, Field(ge=0, le=100_000_000, strict=True)]
+Wage = Annotated[int, Field(ge=0, le=5_000_000, strict=True)]
+
+
 class LifeProfile(Record):
     id: Key
     name: Label
@@ -135,12 +143,100 @@ class LifeProfile(Record):
     pursuit: Literal["savings", "study", "craft"]
     outfit: Label
     uniform: Label
-    start: int = Field(ge=480, le=960, strict=True)
-    finish: int = Field(ge=600, le=1200, strict=True)
-    day_off: int = Field(ge=0, le=6, strict=True)
-    cash: int = Field(ge=0, le=100_000_000, strict=True)
-    wage: int = Field(ge=0, le=5_000_000, strict=True)
+    start: ShiftStart
+    finish: ShiftEnd
+    day_off: Weekday
+    cash: Balance
+    wage: Wage
     manager: bool = Field(strict=True)
+
+
+class ProfileEffects(Record):
+    """The complete set of fields a creator can override at branch creation."""
+
+    start: ShiftStart | None = None
+    finish: ShiftEnd | None = None
+    day_off: Weekday | None = None
+    wage: Wage | None = None
+    cash: Balance | None = None
+    outfit: Label | None = None
+    uniform: Label | None = None
+
+    @model_validator(mode="after")
+    def nonempty(self) -> Self:
+        if not self.model_dump(exclude_none=True):
+            raise ValueError("empty_profile_rule")
+        return self
+
+
+class ProfileRule(Record):
+    id: Key
+    name: Label
+    priority: int = Field(ge=0, le=100, strict=True)
+    work: Key | None = None
+    home: Key | None = None
+    resident: Key | None = None
+    role: Literal["all", "staff", "manager"] = "all"
+    effects: ProfileEffects
+
+    def matches(self, person: LifeProfile) -> bool:
+        return (
+            self.work in (None, person.work)
+            and self.home in (None, person.home)
+            and self.resident in (None, person.id)
+            and self.role in ("all", "manager" if person.manager else "staff")
+        )
+
+
+class FieldRuling(Record):
+    field: Literal["start", "finish", "day_off", "wage", "cash", "outfit", "uniform"]
+    original: str | int
+    value: str | int
+    priority: int
+    winners: list[Key]
+    overridden: list[Key]
+
+
+def resolve_rules(people, rules) -> dict[str, list[FieldRuling]]:
+    """Match unmodified profiles. Resolve each field independently of input order."""
+    if not rules:
+        return {}
+    ordered = sorted(rules, key=lambda r: (-r.priority, r.id))
+    definitions = [
+        (rule, rule.effects.model_dump(exclude_none=True)) for rule in ordered
+    ]
+    changes = {}
+    for person in people:
+        fields = {}
+        for rule, effects in definitions:
+            if rule.matches(person):
+                for key, value in effects.items():
+                    fields.setdefault(key, []).append((rule, value))
+        if not fields:
+            continue
+        changes[person.id] = []
+        for key, assignments in sorted(fields.items()):
+            top, value = assignments[0]
+            for (a, x), (b, y) in pairwise(assignments):
+                if a.priority == b.priority and x != y:
+                    raise ValueError(
+                        f"conflicting_profile_rules {person.id} {key} {a.id} {b.id}"
+                    )
+            changes[person.id].append(
+                FieldRuling(
+                    field=key,
+                    original=getattr(person, key),
+                    value=value,
+                    priority=top.priority,
+                    winners=[
+                        r.id for r, _ in assignments if r.priority == top.priority
+                    ],
+                    overridden=[
+                        r.id for r, _ in assignments if r.priority != top.priority
+                    ],
+                )
+            )
+    return changes
 
 
 class Address(Record):
@@ -208,6 +304,21 @@ class Package(Record):
     report: Report | None = None
     prior_message: PriorMessage | None = None
     gate: GateDelay | None = None
+    profile_rules: list[ProfileRule] = Field(
+        default_factory=list, max_length=48, exclude_if=lambda rules: not rules
+    )
+
+    def rulings(self):
+        return resolve_rules(self.people, self.profile_rules)
+
+    def effective_people(self):
+        rulings = self.rulings()
+        return {
+            p.id: p.model_copy(update={r.field: r.value for r in rulings[p.id]})
+            if p.id in rulings
+            else p
+            for p in self.people
+        }
 
     @model_validator(mode="after")
     def references(self) -> Self:
@@ -225,6 +336,21 @@ class Package(Record):
                 raise ValueError(f"invalid_commute {p.id}")
             if p.finish - p.start < 120:
                 raise ValueError(f"invalid_hours {p.id}")
+        if len({r.id for r in self.profile_rules}) != len(self.profile_rules):
+            raise ValueError("duplicate_profile_rule")
+        for rule in self.profile_rules:
+            if (rule.work and rule.work not in sites) or (
+                rule.home and rule.home not in sites
+            ):
+                raise ValueError("unknown_rule_place")
+            if rule.resident and rule.resident not in people:
+                raise ValueError("unknown_rule_person")
+            if rule.home and rule.home == rule.work:
+                raise ValueError("impossible_rule_scope")
+        people = self.effective_people()
+        for p in people.values():
+            if p.finish - p.start < 120:
+                raise ValueError(f"invalid_rule_hours {p.id}")
         if self.gate and self.gate.site not in {p.work for p in self.people}:
             raise ValueError("invalid_gate_site")
         for r in self.boards:

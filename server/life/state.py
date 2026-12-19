@@ -28,7 +28,7 @@ def initial(package: Package):
         "report": None,
         "board": None,
     }
-    for profile in package.people:
+    for profile in package.effective_people().values():
         state["people"][profile.id] = {
             "place": profile.home,
             "destination": None,
@@ -114,7 +114,7 @@ def replay(snapshot, events, until=1440):
 
 def packet(package, state, actor, minute):
     """No branch IDs, world sequence numbers, hidden causes or future work."""
-    profile = next(p for p in package.people if p.id == actor)
+    profile = package.effective_people()[actor]
     person = state["people"][actor]
     news = gate_news(person, state["day"])
     return {

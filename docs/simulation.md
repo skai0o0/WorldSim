@@ -15,6 +15,20 @@ Each world package has a version and initial data. The editor should let a creat
 | Personal and community history | Occupation, habits, money, health, values, family and speech | Initial conditions, experiences, directional relationships and personal routines |
 | User access | Observe a public space, inhabit a resident or manage a branch | System permissions independent of fictional norms |
 
+### Profile rules
+
+At branch creation the server resolves up to 48 optional `profile_rules` against the original profiles. A rule has a stable ID, display name, numeric priority from 0 to 100 and at least one effect. Its workplace, home, role and resident filters must all match. Omitted filters match everyone. A rule may have no matches until a creator adds a resident to a new branch.
+
+| Fields | Effect |
+|---|---|
+| `start`, `finish`, `day_off` | Set the normal shift in minutes and the weekly break, with Monday as day zero. The final shift must last at least two hours. |
+| `cash`, `wage` | Set initial funds once and the wage for a worked shift. The ledger tracks subsequent changes. |
+| `outfit`, `uniform` | Set everyday and work clothes. The current activity determines what is visible. |
+
+The largest priority wins independently for each field. Different values at the same priority for the same person and field block creation, even if a higher rule would mask them. Equal values can share credit. The server validates the final schedule against shift exchanges. Rules cannot alter identity, goals, consent, access or knowledge.
+
+The editor posts a package to `/api/worlds/preview-rules` for a read-only check. The owner can inspect original and effective values, winning IDs and lower-priority matches. The same resolver drives neighborhood previews, resident play, cards and the schedule used for speech. Resident packets contain only relevant personal evidence. Each branch retains its own authored package. Adding a person starts a new timeline and leaves old saves intact. Empty rule lists remain absent from historical package hashes.
+
 ### Proposed rule format
 
 A declarative rule identifies a trigger, scope, conditions, effects, published fields and priority. Limit operations to an explicit set. This is a design example.

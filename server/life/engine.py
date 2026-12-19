@@ -15,7 +15,7 @@ class Day(Social, Access):
             raise ValueError("unknown_engine")
         self.engine = engine
         self.package = package
-        self.people = {p.id: p for p in package.people}
+        self.people = package.effective_people()
         self.forms = {(b.actor, b.target): b.forms for b in package.bonds if b.forms}
         self.sites = {s.id: s for s in package.places}
         self.state = state

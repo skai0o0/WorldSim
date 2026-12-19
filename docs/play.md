@@ -4,6 +4,14 @@
 
 For a ready-to-play example, click **Chơi ngay · Bữa mưa ở quán**. Start at the shop as Vy with one glass on the table. Mai has three private memories and a boundary about her diary. **Soạn thử câu hỏi về bữa mắc mưa** fills the composer for a conversation in the room. After the first step, **Soạn thử lời nói nhỏ với Mai** prepares a whisper. You can edit or discard either example. Nothing is sent until you submit. The same engine, local inference and storage handle both custom worlds and this example. No reply or reaction is prewritten.
 
+## A new employee
+
+1. Open the [creator](http://127.0.0.1:8781/#create) with **Hẻm Bông Giấy**. Expand **Luật áp dụng cho cư dân** and choose **Thử hai luật mẫu**. In the preview select **Chị Lan**. Her manager rule sets closing time to 19:30 and pay to 260,000 đồng. The shared uniform still comes from the general rule.
+2. Save with **Tạo thế giới**, then choose **Tạo nhánh để sửa luật hoặc thêm cư dân**. In **Cư dân và lịch làm** add Duyên at the same shop. Leave her original finish at 17:00. In the rule preview her shift now ends at 18:00.
+3. Choose **Lưu nhánh mới** and **Vào vai Vy**. Ask `"Duyên ơi, bữa nay mấy giờ tan ca?"`. Compare her answer with **Xem cư dân → Duyên → Luật đang áp dụng**. Reload the save. The original world still has six residents.
+
+Each branch starts on day one. The [rule resolver](simulation.md#profile-rules) applies only to the seven supported fields.
+
 ## Changing how someone addresses you
 
 Start with **Vào vai Vy** at the rice shop. Choose **Huy** under **Người nghe**, then **Thao tác → Xưng hô với Huy**. Enter **Út**, select where to use it and choose **Soạn lời đề nghị**. Review the editable line and send it. You can type these sentences directly instead. Use **Thẻ** for Huy's current usage and **Luồng xử lý** to see the result of a particular exchange.

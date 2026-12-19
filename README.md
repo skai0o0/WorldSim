@@ -119,6 +119,8 @@ Choose one eligible route per task. Use [provider and model profiles](docs/infer
 
 ## 4. Delivery order
 
+Try [adding a new employee](docs/play.md#a-new-employee) in the [world creator](http://127.0.0.1:8781/#create). Check how shop hours, pay and clothing apply to current and future staff. Inspect each [field's winning rule](docs/simulation.md#profile-rules) before saving and compare the new employee's own answer in play.
+
 Choose **Vào vai Vy**, select **Huy** as the listener and open **Thao tác → Xưng hô với Huy** to [change an address term](docs/play.md#changing-how-someone-addresses-you). Compare a whisper and a public question, reload and check Huy's card. The resident decides whether to adopt a new term. A withdrawal takes effect when heard or read.
 
 Open [WorldSim](http://127.0.0.1:8781/) and choose **Vào vai Vy → Thao tác → Soạn câu hỏi cả nhóm** to [ask several people at once](docs/play.md#group-questions). Send the question, compare the replies with each person's schedule and open **Luồng xử lý** to inspect the order, silence and model calls. Try **Hỏi tiếp giờ vô ca** after reloading.

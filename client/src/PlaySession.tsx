@@ -23,6 +23,7 @@ import { useFeed } from './useFeed'
 import { PersonalActions } from './Courtship'
 import { LoanBook, LoanDraft, LoanTrace } from './Loans'
 import { AddressCard, AddressTrace, AddressDraft } from './AddressForms'
+import { effectiveProfile, RuleImpact } from './RuleImpact'
 import { area, LocationBar, ObjectActions, SpaceTrace } from './PlaySpaces'
 import type { components } from './schema'
 
@@ -393,7 +394,7 @@ function Inspector({
   const [logs, setLogs] = useState<Event[]>()
   const [failure, setFailure] = useState(false)
   const r = v.residents.find((r) => r.id === selected) ?? v.residents[0]
-  const profile = v.package.people.find((p) => p.id === r.id)!
+  const profile = effectiveProfile(v.package, v.rulings, r.id)
   const tie = r.relationship
   const personal = v.memories.filter((m) => m.owner === r.id)
   useEffect(() => {
@@ -639,6 +640,7 @@ function Inspector({
                 ))}
               </div>
               <AddressCard v={v} r={r} />
+              <RuleImpact pkg={v.package} rulings={v.rulings} person={r.id} />
               {r.until != null && (
                 <p className="play-episode">
                   {feelings[r.disposition]} khi nói chuyện với {who(v, v.actor)}

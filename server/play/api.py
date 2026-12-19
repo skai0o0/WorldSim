@@ -115,6 +115,7 @@ def view(conn, user, sid):
         clock=world.clock,
         elapsed=world.state["at"],
         package=spec.package,
+        rulings=spec.package.rulings(),
         setting=spec.setting,
         notes=spec.notes,
         voices=spec.voices,

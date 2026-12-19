@@ -44,13 +44,14 @@ export function emptyWorld(date: string): Package {
   }
 }
 
-export function newId(prefix: 'resident' | 'place') {
+export function newId(prefix: 'resident' | 'place' | 'rule') {
   return prefix + '_' + crypto.randomUUID().replaceAll('-', '').slice(0, 24)
 }
 
 export function placeInUse(d: Package, id: string) {
   return (
     d.gate?.site === id ||
+    d.profile_rules?.some((r) => r.work === id || r.home === id) ||
     d.people.some((p) => p.work === id || p.home === id) ||
     d.boards.some((b) => b.site === id)
   )
@@ -62,6 +63,7 @@ export function personInUse(d: Package, id: string) {
     d.places.some((p) =>
       p.zones?.some((z) => z.allowed?.includes(id) || z.stations?.includes(id)),
     ) ||
+    d.profile_rules?.some((rule) => rule.resident === id) ||
     [x?.worker, x?.cover, x?.manager, r?.speaker, r?.listener, m?.author, m?.recipient].includes(
       id,
     ) ||
@@ -90,6 +92,14 @@ const messages: Record<string, string> = {
     'Đặt tên riêng cho từng đồ vật. Ly, bình nước và điện thoại đã có sẵn quy tắc riêng.',
   stale_revision: 'Nhánh gốc vừa thay đổi. Tải lại để xem phiên bản mới.',
   conflicting_board_rules: 'Hai luật bảng ca có cùng mức ưu tiên ở một nơi.',
+  conflicting_profile_rules: 'Hai luật cùng mức ưu tiên đặt giá trị khác nhau cho cùng một người.',
+  invalid_rule_hours:
+    'Sau khi áp dụng luật, ca làm còn dưới hai tiếng. Kiểm tra giờ vào và giờ tan ca.',
+  empty_profile_rule: 'Mỗi luật cần đặt ít nhất một giá trị.',
+  duplicate_profile_rule: 'Mã luật áp dụng cho cư dân bị trùng.',
+  unknown_rule_place: 'Một luật đang dùng địa điểm không còn trong thế giới.',
+  unknown_rule_person: 'Một luật đang chọn cư dân không còn trong thế giới.',
+  impossible_rule_scope: 'Một người không thể vừa ở vừa làm tại cùng địa điểm.',
   invalid_commute: 'Nơi ở và nơi làm phải khác nhau và có trong danh sách.',
   duplicate_id: 'Mã người hoặc địa điểm bị trùng.',
   invalid_hours: 'Mỗi ca cần kéo dài ít nhất hai tiếng.',
@@ -116,6 +126,9 @@ const messages: Record<string, string> = {
 }
 
 const fields: Record<string, string> = {
+  profile_rules: 'Luật áp dụng cho cư dân',
+  effects: 'Giá trị áp dụng',
+  day_off: 'Ngày nghỉ',
   zones: 'Khu',
   objects: 'Đồ vật',
   description: 'Mô tả',
@@ -163,14 +176,29 @@ type Issue = {
   msg: string
   ctx?: { ge?: number; le?: number }
 }
-export function explain(detail: string | Issue[], draft?: Package) {
+export function explain(detail: string | Issue[], draft?: Package, preview = false) {
   const issue = Array.isArray(detail) ? detail[0] : undefined
-  const [code, id] =
+  const [code, id, key, first, second] =
     issue?.type === 'value_error'
       ? issue.msg.replace('Value error, ', '').split(' ')
       : [issue?.type ?? String(detail)]
-  const parts = issue?.loc.slice(2) ?? []
+  const parts = issue?.loc.slice(preview ? 1 : 2) ?? []
   const who = draft?.people.find((p) => p.id === id)?.name
+  if (code === 'conflicting_profile_rules' && draft) {
+    const names = [first, second].map((rule) => draft.profile_rules?.find((r) => r.id === rule))
+    if (names[0] && names[1])
+      return [
+        who,
+        fields[key],
+        '“' +
+          names[0].name +
+          '” và “' +
+          names[1].name +
+          '” cùng ưu tiên ' +
+          names[0].priority +
+          ' nhưng khác giá trị. Đổi mức ưu tiên hoặc đặt cùng giá trị.',
+      ].join(' · ')
+  }
   const path = parts
     .map((k) => (typeof k === 'number' ? String(k + 1) : Object.hasOwn(fields, k) ? fields[k] : k))
     .join(' · ')

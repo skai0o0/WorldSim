@@ -12,7 +12,7 @@ from ..store import one, run
 from .access import gate_news
 from .contracts import CreatorProgress, Run, StartTrial, Verification, World, WorldView
 from .engine import Day
-from .package import Advance, CreateWorld, Package
+from .package import Advance, CreateWorld, FieldRuling, Package
 from .state import (
     ENGINE,
     SUPPORTED,
@@ -215,6 +215,15 @@ def life_router(engine, owner):
             require(conn, owner(request))
         return [alley(), studio(), alley(True)]
 
+    @router.post("/preview-rules")
+    def preview_rules(
+        request: Request, package: Package
+    ) -> dict[str, list[FieldRuling]]:
+        """Owner-only projection of a draft. No branch, journal or inference."""
+        with engine.begin() as conn:
+            require(conn, owner(request))
+        return package.rulings()
+
     @router.get("")
     def list_worlds(request: Request) -> list[World]:
         with engine.begin() as conn:
@@ -321,13 +330,15 @@ def life_router(engine, owner):
                 .mappings()
                 .all()
             )
+        package = Package.model_validate(world["package"])
         clock = datetime.combine(
-            Package.model_validate(world["package"]).start_date,
+            package.start_date,
             time(),
             tzinfo=timezone(timedelta(hours=7)),
         ) + timedelta(days=max(0, state["day"] - 1), minutes=minute)
         return dict(
             **world,
+            rulings=package.rulings(),
             day=state["day"],
             minute=minute,
             clock=clock,

@@ -3,6 +3,7 @@ import { ArrowRight, Plus, ClockCounterClockwise, MapPin, UsersThree } from '@ph
 import { api, ApiError } from './api'
 import { at } from './lifeText'
 import WorldEditor from './WorldEditor'
+import { effectiveProfile, RuleImpact } from './RuleImpact'
 import { restaurant } from './ZoneEditor'
 import { DatingSettings, datingDefaults } from './Courtship'
 import { initialRule, initialTraits, PersonalitySettings } from './Relationships'
@@ -167,7 +168,7 @@ function QuickStart({ pkg }: { pkg: Package }) {
   )
 }
 
-function Setup({ pkg }: { pkg: Package }) {
+function Setup({ pkg, source }: { pkg: Package; source?: Schema['WorldView'] }) {
   const [actor, setActor] = useState(pkg.people[1].id)
   const [place, setPlace] = useState(pkg.places[0].id)
   const [clock, setClock] = useState('12:05')
@@ -192,7 +193,7 @@ function Setup({ pkg }: { pkg: Package }) {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [id] = useState(() => crypto.randomUUID())
-  const profile = pkg.people.find((p) => p.id === actor)!
+  const profile = effectiveProfile(pkg, source?.rulings ?? {}, actor)
   async function start() {
     if (!clock || busy) return
     setBusy(true)
@@ -234,6 +235,11 @@ function Setup({ pkg }: { pkg: Package }) {
         {pkg.people.length} cư dân <MapPin /> {pkg.places.length} địa điểm ·{' '}
         {pkg.start_date.split('-').reverse().join('/')}
       </p>
+      {source && (
+        <a className="play-new" href={'#play/edit/' + source.id}>
+          <Plus size={17} /> Tạo nhánh để sửa luật hoặc thêm cư dân
+        </a>
+      )}
       <fieldset disabled={busy}>
         <div className="play-roles">
           {pkg.people.map((p) => (
@@ -248,6 +254,7 @@ function Setup({ pkg }: { pkg: Package }) {
         <p className="play-bio">
           {profile.goal} · Ca {at(profile.start)} – {at(profile.finish)}
         </p>
+        {source && <RuleImpact pkg={pkg} rulings={source.rulings} person={actor} />}
         <div className="play-pair">
           <label>
             Nơi bắt đầu
@@ -494,21 +501,25 @@ export default function Play({ route }: { route: string }) {
   const [worlds, setWorlds] = useState<World[]>([])
   const [saves, setSaves] = useState<Save[]>([])
   const [pkg, setPackage] = useState<Package>()
+  const [source, setSource] = useState<Schema['WorldView']>()
+  const fromWorld = mode === 'world' || mode === 'edit'
   const [error, setError] = useState('')
   useEffect(() => {
     if (mode === 'save') return
+    setError('')
     let live = true
     Promise.all([
       api<Package[]>('worlds/templates'),
       api<World[]>('worlds'),
       api<Save[]>('play'),
-      mode === 'world' ? api<Schema['WorldView']>('worlds/' + id + '?day=0') : undefined,
+      fromWorld ? api<Schema['WorldView']>('worlds/' + id + '?day=0') : undefined,
     ])
       .then(([t, w, s, v]) => {
         if (live) {
           setTemplates(t)
           setWorlds(w)
           setSaves(s)
+          setSource(v)
           setPackage(v?.package ?? t[0])
         }
       })
@@ -521,7 +532,7 @@ export default function Play({ route }: { route: string }) {
     return () => {
       live = false
     }
-  }, [mode, id])
+  }, [mode, id, fromWorld])
   if (mode === 'save')
     return (
       <Suspense fallback={<p role="status">Đang mở phiên…</p>}>
@@ -543,14 +554,16 @@ export default function Play({ route }: { route: string }) {
         <p role="alert">
           {error} <a href="#play">Trang chính</a>
         </p>
-      ) : !pkg ? (
+      ) : !pkg || (fromWorld && source?.id !== id) ? (
         <p role="status">Đang mở danh sách thế giới…</p>
-      ) : route === '#create' ? (
+      ) : route === '#create' || mode === 'edit' ? (
         <div className="life">
           <WorldEditor
+            key={route}
+            parent={mode === 'edit' ? source : undefined}
             templates={templates}
             cancel={() => {
-              location.hash = 'play'
+              location.hash = mode === 'edit' ? 'play/world/' + id : 'play'
             }}
             saved={(w) => {
               location.hash = 'play/world/' + w.id
@@ -609,7 +622,11 @@ export default function Play({ route }: { route: string }) {
               </a>
             ))}
           </section>
-          <Setup key={JSON.stringify(pkg)} pkg={pkg} />
+          <Setup
+            key={pkg === source?.package ? source.id : JSON.stringify(pkg)}
+            pkg={pkg}
+            source={pkg === source?.package ? source : undefined}
+          />
         </div>
       )}
     </div>

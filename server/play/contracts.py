@@ -4,7 +4,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field
 
-from ..life.package import Furnishing, Key, Package, Record
+from ..life.package import FieldRuling, Furnishing, Key, Package, Record
 
 
 class PlayMemory(Record):
@@ -227,6 +227,7 @@ class PlayView(PlaySave):
     clock: datetime
     elapsed: int
     package: Package
+    rulings: dict[str, list[FieldRuling]]
     setting: str
     residents: list[PlayerCard]
     meals: dict[str, int]

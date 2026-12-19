@@ -3,7 +3,7 @@ from uuid import UUID
 
 from pydantic import BaseModel
 
-from .package import Package, Record
+from .package import FieldRuling, Package, Record
 
 
 class StartTrial(Record):
@@ -105,6 +105,7 @@ class Entry(BaseModel):
 
 class WorldView(World):
     package: Package
+    rulings: dict[str, list[FieldRuling]]
     day: int
     minute: int
     clock: datetime

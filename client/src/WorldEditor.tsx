@@ -5,6 +5,7 @@ import type { components } from './schema'
 
 import { Addresses, Options, Rules } from './SocialEditor'
 import ZoneEditor from './ZoneEditor'
+import { ProfileRules } from './ProfileRules'
 import {
   type Package,
   emptyWorld,
@@ -315,7 +316,7 @@ export default function WorldEditor({
                   <small className="life-guide">
                     {draft.places.length <= 2
                       ? 'Cần ít nhất hai địa điểm.'
-                      : 'Muốn bỏ nơi này, hãy chuyển cư dân và bỏ các luật bảng ca liên quan trước.'}
+                      : 'Muốn bỏ nơi này, hãy chuyển cư dân và gỡ các luật liên quan trước.'}
                   </small>
                 )}
               </div>
@@ -487,11 +488,12 @@ export default function WorldEditor({
                   <small className="life-guide">
                     {draft.people.length <= 2
                       ? 'Cần ít nhất hai cư dân.'
-                      : 'Muốn bỏ người này, hãy gỡ các quan hệ, tin nhắn, lời kể và đề nghị đổi ca có liên quan trước.'}
+                      : 'Muốn bỏ người này, hãy gỡ các luật, vị trí, quan hệ, tin nhắn và đề nghị có liên quan trước.'}
                   </small>
                 )}
               </div>
             </details>
+            <ProfileRules draft={draft} change={setDraft} person={selected.id} />
             <Addresses draft={draft} change={setDraft} />
             <Rules draft={draft} change={setDraft} />
           </div>

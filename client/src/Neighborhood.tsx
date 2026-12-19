@@ -13,6 +13,7 @@ import {
 import { api, ApiError } from './api'
 import type { components } from './schema'
 import WorldEditor from './WorldEditor'
+import { effectiveProfile, RuleImpact } from './RuleImpact'
 import EncounterPanel from './Encounter'
 import {
   activity,
@@ -113,7 +114,7 @@ function Ledger({ v, actor }: { v: View; actor: string }) {
 function Card({ v, actor, compare }: { v: View; actor: string; compare?: View }) {
   const [data, setData] = useState('')
   const [packetOpen, setPacketOpen] = useState(false)
-  const p = v.package.people.find((p) => p.id === actor)!
+  const p = effectiveProfile(v.package, v.rulings, actor)
   const card = v.cards[actor],
     self = v.personal[actor]
   const belief = self.belief
@@ -151,6 +152,7 @@ function Card({ v, actor, compare }: { v: View; actor: string; compare?: View })
         · {card.activity === 'work' ? p.job : activity[card.activity]}
       </p>
       <p>{card.outfit}</p>
+      <RuleImpact pkg={v.package} rulings={v.rulings} person={actor} />
       <p>
         {card.posture} · {card.gaze} · {card.hands}
       </p>
