@@ -119,6 +119,8 @@ Choose one eligible route per task. Use [provider and model profiles](docs/infer
 
 ## 4. Delivery order
 
+In the playable branch, [Lời ngỏ](docs/play.md#a-private-invitation) adds private dating decisions, one-sided attraction, refusal, withdrawal and a time-limited request to hold hands. Try **Chơi ngay · Lời ngỏ** at [WorldSim](http://127.0.0.1:8781/). Run `node client/tests/courtship.mjs` for the live check.
+
 Each milestone extends the previous working demo. Keep the chat and turn inspector usable throughout. Ship the smallest complete loop first and estimate subsequent milestones using measured results.
 
 | Stage | What a user can try | Proof to inspect |

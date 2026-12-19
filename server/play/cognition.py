@@ -13,6 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from ..config import LOCAL
 from ..decisions import Choice, DecisionError, DecisionRequest, decide
 from ..inference import StreamError
+from .courtship import feel, on_distress
 from .development import experience, style
 from .relationships import relationship
 
@@ -218,6 +219,7 @@ def evaluate(world, choice, decision):
     now = world.state["at"]
     old = world.disposition(actor, other)[0]
     reaction = decision.reaction
+    feel(world, actor, other, reaction)
     if reaction == "pressure":
         decision = decision.model_copy(
             update={
@@ -239,6 +241,7 @@ def evaluate(world, choice, decision):
         "repair": ("settling", 30, "friction", -1),
     }[reaction]
     if old == "guarded" and reaction in ("care", "repair", "hurt"):
+        on_distress(world, actor, other, reaction)
         return decision, {}
     pair = (
         world.state.setdefault("impressions", {})
@@ -261,4 +264,5 @@ def evaluate(world, choice, decision):
                 "at": now,
             }
             result["changes"][axis] = tie[axis] - previous
+    on_distress(world, actor, other, reaction)
     return decision, result

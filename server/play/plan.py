@@ -36,7 +36,19 @@ def action(source, package):
     people = package.people
     if re.fullmatch(r"(?:nghĩ(?: thầm)?|tự nhủ)(?:[ :,]+.+)?", value):
         return {"kind": "thought"}
+    if re.fullmatch(r"(?:buông tay|thả tay|rút tay)(?: ra| lại)?", value):
+        return {"kind": "release"}
     for kind, pattern in (
+        ("ask_date", r"(?:ngỏ ý|đề nghị|ngỏ lời) hẹn hò với (.+)"),
+        ("ask_date", r"(?:rủ|mời) (.+?) (?:đi )?hẹn hò"),
+        ("await_date", r"(?:đợi|chờ) (.+?) trả lời chuyện hẹn hò"),
+        ("withdraw_date", r"rút lại lời (?:ngỏ|mời) hẹn hò với (.+)"),
+        ("accept_date", r"(?:nhận lời|đồng ý) hẹn hò với (.+)"),
+        ("decline_date", r"từ chối (?:hẹn hò với|lời hẹn hò của) (.+)"),
+        ("end_date", r"(?:chia tay|dừng hẹn hò) với (.+)"),
+        ("ask_hand", r"(?:xin phép nắm tay|hỏi xin nắm tay) (.+)"),
+        ("hold_hand", r"nắm tay (.+)"),
+        ("release", r"(?:buông|thả) tay (.+?)(?: ra)?"),
         (
             "visit",
             r"rủ (.+?) (?:ngồi chơi|ngồi nói chuyện|trò chuyện)(?: một lát| 10 phút)?",

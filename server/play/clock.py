@@ -5,7 +5,7 @@ from datetime import datetime, time, timedelta, timezone
 
 from ..life.engine import Day
 from ..life.state import describe, initial
-from . import development, relationships
+from . import courtship, development, relationships
 from .contracts import PlayerCard, PlayEvent
 
 VISIBLE = {
@@ -46,6 +46,7 @@ class World(Day):
         self.spec, self.actor = spec, spec.actor
         self.receipts = []
         self.social_log = []
+        self.personal = None
         self.due = state.setdefault("pending_threads", {})
         self.ticks = 0
         state.setdefault("water", {})
@@ -61,6 +62,7 @@ class World(Day):
             state["day"] -= 1
         super().__init__(package, state)
         development.initialize(self)
+        courtship.initialize(self)
         self.me = self.residents[self.actor]
         if schedule is None:
             self.run(until=0)
@@ -83,6 +85,12 @@ class World(Day):
     def evening(self, _):
         relationships.evening(self)
 
+    def expire_offer(self, _, a, b, at):
+        courtship.expire_offer(self, a, b, at)
+
+    def expire_contact(self, _, at):
+        courtship.expire_contact(self, at)
+
     def finish_visit(self, actor, other):
         for resident in (actor, other):
             if (
@@ -92,7 +100,8 @@ class World(Day):
                 self.residents[resident]["activity"] = "rest"
         if relationships.together(self, actor, other):
             relationships.contact(self, actor, other, "company")
-            relationships.consider(self, other, actor)
+            if not courtship.after_visit(self, other, actor):
+                relationships.consider(self, other, actor)
 
     def willing_to_share(self, helper, actor):
         generosity = development.traits(self, helper)["generosity"]
@@ -258,6 +267,14 @@ class World(Day):
         if r["activity"] == "visit":
             return describe({**r, "activity": "rest"})
         body = describe(r)
+        hand = self.state.get("hand_request")
+        if (
+            hand
+            and hand["status"] == "holding"
+            and actor in (self.actor, hand["target"])
+        ):
+            other = self.actor if actor != self.actor else hand["target"]
+            body["hands"] = "Nắm tay " + self.people[other].name
         if actor == self.actor:
             if self.state.get("posture") and self.me["activity"] == "rest":
                 body["posture"] = self.state["posture"]

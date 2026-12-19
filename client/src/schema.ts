@@ -787,6 +787,9 @@ export interface components {
             friction: number;
             /** Attraction */
             attraction: number | null;
+            /** Affection */
+            affection: number | null;
+            courtship: components["schemas"]["Courtship"] | null;
             /** Self Term */
             self_term: string;
             /** Address Term */
@@ -801,6 +804,22 @@ export interface components {
             changed_at: number | null;
             /** Source */
             source: string | null;
+        };
+        /** Courtship */
+        Courtship: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "invited" | "dating" | "declined" | "withdrawn" | "ended" | "expired";
+            /** Initiator */
+            initiator: string;
+            /** Changed By */
+            changed_by: string | null;
+            /** At */
+            at: number;
+            /** Expires At */
+            expires_at?: number | null;
         };
         /** CreateWorld */
         CreateWorld: {
@@ -847,6 +866,34 @@ export interface components {
             changes: {
                 [key: string]: number;
             };
+        };
+        /** DatingRule */
+        DatingRule: {
+            /**
+             * Attraction
+             * @default 55
+             */
+            attraction: number;
+            /**
+             * Closeness
+             * @default 50
+             */
+            closeness: number;
+            /**
+             * Trust
+             * @default 55
+             */
+            trust: number;
+            /**
+             * Max Friction
+             * @default 8
+             */
+            max_friction: number;
+            /**
+             * Days Together
+             * @default 4
+             */
+            days_together: number;
         };
         /** Development */
         Development: {
@@ -1170,6 +1217,20 @@ export interface components {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
         };
+        /** HandRequest */
+        HandRequest: {
+            /** Target */
+            target: string;
+            /** Place */
+            place: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "agreed" | "holding";
+            /** Expires At */
+            expires_at: number;
+        };
         /** History */
         History: {
             /**
@@ -1491,6 +1552,9 @@ export interface components {
                 [key: string]: components["schemas"]["Temperament"];
             };
             friendship_rule?: components["schemas"]["FriendshipRule"];
+            /** Interests */
+            interests?: components["schemas"]["RomanticInterest"][];
+            dating_rule?: components["schemas"]["DatingRule"];
             /** Private Circle */
             private_circle?: string[];
             /** Water */
@@ -1573,6 +1637,8 @@ export interface components {
             /** Memories */
             memories: components["schemas"]["PlayMemory"][];
             friendship_rule: components["schemas"]["FriendshipRule"];
+            dating_rule: components["schemas"]["DatingRule"];
+            hand_request: components["schemas"]["HandRequest"] | null;
             /** Private Circle */
             private_circle: string[];
         };
@@ -1815,6 +1881,27 @@ export interface components {
             trust?: number | null;
             /** Friction */
             friction?: number | null;
+        };
+        /** RomanticInterest */
+        RomanticInterest: {
+            /** Owner */
+            owner: string;
+            /** Toward */
+            toward: string;
+            /** Attraction */
+            attraction: number;
+            /**
+             * Approach
+             * @default open
+             * @enum {string}
+             */
+            approach: "open" | "reserved" | "unavailable";
+            /**
+             * Hand Holding
+             * @default avoid
+             * @enum {string}
+             */
+            hand_holding: "ask" | "avoid";
         };
         /** Run */
         Run: {

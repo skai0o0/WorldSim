@@ -16,6 +16,7 @@ import { api, ApiError } from './api'
 import { at, money, activity } from './lifeText'
 import { Growth, Network, SocialTrace } from './Relationships'
 import { useFeed } from './useFeed'
+import { PersonalActions } from './Courtship'
 import type { components } from './schema'
 
 type Schema = components['schemas']
@@ -23,6 +24,15 @@ type View = Schema['PlayView']
 type Event = Schema['PlayEvent']
 type Command = Schema['PlayCommand']
 const reasons: Record<string, string> = {
+  family: 'Hai người là người nhà.',
+  no_date: 'Hai người chưa hẹn hò.',
+  no_date_offer: 'Không có lời ngỏ hẹn hò còn hiệu lực từ người này.',
+  no_outgoing_offer: 'Bạn không có lời ngỏ nào đang chờ người này trả lời.',
+  respect_boundary: 'Người ấy đã nói không hoặc đã chủ động dừng lại.',
+  no_touch: 'Hiện không nắm tay ai.',
+  hand_pending: 'Hãy kết thúc lần trước rồi mới hỏi tiếp.',
+  release_first: 'Cần buông tay trước khi làm việc này.',
+  no_permission: 'Chưa có sự đồng ý nắm tay còn hiệu lực ở đây.',
   existing_role: 'Hai người đã là bạn hoặc người nhà.',
   already_asked: 'Hai người đã là bạn hoặc đang chờ câu trả lời.',
   give_space: 'Vừa có lời từ chối. Hãy để người ấy có thời gian riêng.',
@@ -93,6 +103,15 @@ const channels: Record<string, string> = {
   read: 'Tin đã đọc',
 }
 const stepNames: Record<string, string> = {
+  ask_date: 'Ngỏ lời hẹn hò',
+  await_date: 'Chờ trả lời chuyện hẹn hò',
+  withdraw_date: 'Rút lại lời ngỏ',
+  accept_date: 'Nhận lời hẹn hò',
+  decline_date: 'Từ chối hẹn hò',
+  end_date: 'Chia tay',
+  ask_hand: 'Xin phép nắm tay',
+  hold_hand: 'Nắm tay',
+  release: 'Buông tay',
   visit: 'Rủ ngồi chơi',
   ask_friend: 'Ngỏ lời làm bạn',
   accept_friend: 'Nhận lời làm bạn',
@@ -180,6 +199,7 @@ function Log({ v, events, actor }: { v: View; events: Event[]; actor: string }) 
                   ? ''
                   : name + ' '}
                 {e.text}
+                {e.kind === 'personal' && <small>Chỉ hai người nghe</small>}
               </p>
             )}
           </div>
@@ -665,6 +685,20 @@ export default function PlaySession({ id, example }: { id: string; example?: str
                 </p>
               </div>
             )}
+            {example === 'date' && revision === 0 && (
+              <button
+                className="play-new play-example"
+                disabled={locked || !!text}
+                onClick={() => {
+                  setTarget('resident_03')
+                  setChannel('whisper')
+                  setText('*Tôi rủ anh Huy ngồi chơi một lát.*')
+                  focus()
+                }}
+              >
+                Soạn lời rủ Huy ngồi chơi
+              </button>
+            )}
             {example === 'evening' &&
               (revision === 0 ||
                 (revision === 1 && v.elapsed === 1210 && v.trace[0]?.step === 'visit')) && (
@@ -731,6 +765,7 @@ export default function PlaySession({ id, example }: { id: string; example?: str
               </p>
             )}
             <fieldset disabled={locked}>
+              <PersonalActions v={v} send={send} />
               {invitation && (
                 <div className="play-invite">
                   <span>{who(v, invitation.target)} ngỏ ý làm bạn.</span>
@@ -879,6 +914,43 @@ export default function PlaySession({ id, example }: { id: string; example?: str
                             }
                           >
                             Ngỏ lời làm bạn
+                          </button>
+                        )
+                      )}
+                      {link?.courtship?.status === 'dating' ? (
+                        <>
+                          {!v.hand_request && (
+                            <button
+                              onClick={() =>
+                                void send('*Tôi xin phép nắm tay ' + who(v, recipient) + '.*')
+                              }
+                            >
+                              Hỏi nắm tay
+                            </button>
+                          )}
+                          <button
+                            disabled={!!text}
+                            onClick={() => {
+                              setText('*Tôi chia tay với ' + who(v, recipient) + '.*')
+                              setOpen(false)
+                              focus()
+                            }}
+                          >
+                            Soạn lời chia tay
+                          </button>
+                        </>
+                      ) : (
+                        link?.kind !== 'family' &&
+                        link?.courtship?.status !== 'invited' &&
+                        (!link?.courtship ||
+                          link.courtship.changed_by === me.id ||
+                          link.courtship.status === 'expired') && (
+                          <button
+                            onClick={() =>
+                              void send('*Tôi ngỏ lời hẹn hò với ' + who(v, recipient) + '.*')
+                            }
+                          >
+                            Ngỏ lời hẹn hò
                           </button>
                         )
                       )}

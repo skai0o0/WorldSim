@@ -1,4 +1,5 @@
 import type { components } from './schema'
+import { romanticEvents } from './Courtship'
 import { at, money } from './lifeText'
 
 type Schema = components['schemas']
@@ -14,6 +15,7 @@ const axes: Record<keyof Traits, string> = {
   focus: 'Tập trung',
 }
 const labels: Record<string, string> = {
+  ...romanticEvents,
   family: 'Người nhà',
   colleague: 'Đồng nghiệp',
   neighbor: 'Hàng xóm',
@@ -180,6 +182,17 @@ export function Network({ r, v, select }: { r: Resident; v: View; select: (id: s
               {describe(t.kind)}
               {labels[t.friendship] ? ' · ' + labels[t.friendship] : ''}
             </p>
+            {t.courtship && (
+              <div className="play-episode">
+                <b>{describe('date_' + t.courtship.status)}</b>
+                <small>
+                  Người ngỏ lời · {t.courtship.initiator === r.id ? r.name : other.name}
+                </small>
+                <small>
+                  Ngày {1 + Math.floor(t.courtship.at / 1440)} · {at(t.courtship.at % 1440)}
+                </small>
+              </div>
+            )}
             <small>
               {near ? 'Trực tiếp' : 'Nhắn tin'} · Xưng “{t.self_term}”, gọi “{t.address_term}”
             </small>
@@ -188,6 +201,7 @@ export function Network({ r, v, select }: { r: Resident; v: View; select: (id: s
                 ['Gần gũi', t.closeness],
                 ['Tin tưởng', t.trust],
                 ['Va chạm', t.friction],
+                ['Quý mến', t.affection],
                 ['Thu hút', t.attraction],
               ].map(([label, value]) => (
                 <div key={label}>
@@ -233,6 +247,8 @@ export function SocialTrace({
     kind: string
     day?: number
     changes?: Record<string, number>
+    deltas?: Record<string, number>
+    cause?: string
   }[]
 }) {
   const name = (id: string) => v.residents.find((p) => p.id === id)?.name
@@ -244,6 +260,17 @@ export function SocialTrace({
           {name(e.actor)}
           {e.target && ' → ' + name(e.target)} ·{' '}
           {e.changes ? 'Ngày ' + e.day + ' · ' + changes(e.changes) : describe(e.kind)}
+          {e.deltas && (
+            <small>
+              {describe(e.cause ?? '')} ·{' '}
+              {Object.entries(e.deltas)
+                .map(
+                  ([k, n]) =>
+                    (k === 'affection' ? 'Quý mến' : 'Thu hút') + ' ' + (n > 0 ? '+' : '') + n,
+                )
+                .join(' · ')}
+            </small>
+          )}
         </p>
       ))}
     </details>

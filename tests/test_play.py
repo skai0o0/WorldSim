@@ -99,6 +99,8 @@ class WriterCalls(list):
         self.planned = []
         self.plans = []
         self.interpretations = []
+        self.personal = []
+        self.personal_lines = []
 
 
 @pytest.fixture
@@ -111,6 +113,14 @@ async def local(monkeypatch):
 
     async def generate(route, messages, publish, metrics):
         packet = json.loads(messages[-1]["content"])
+        if packet.get("task") == "personal":
+            calls.personal.append(packet)
+            if calls.personal_lines:
+                text = calls.personal_lines.pop(0)
+                if text is None:
+                    raise StreamError("timeout")
+                return text
+            return packet["alternatives"][0]
         if packet.get("task") == "interpret":
             calls.interpretations.append(packet)
             return json.dumps({"actions": calls.plans.pop(0)})
@@ -799,3 +809,273 @@ async def test_first_encounter_cannot_fabricate_a_friend_or_overwrite_family(loc
     assert link(v, SAU, VY)["friendship"] == "none"
     v = await submit(client, v, "*Tôi ngỏ ý làm bạn với cô Sáu.*")
     assert link(v, VY, SAU)["friendship"] == "declined" and not calls.decisions
+
+
+def dating_setup(approach="open", touch="ask", person=HUY, toward=VY):
+    from server.play.contracts import DatingRule, RomanticInterest
+
+    return house(
+        interests=[
+            RomanticInterest(
+                owner=person,
+                toward=toward,
+                attraction=68,
+                approach=approach,
+                hand_holding=touch,
+            )
+        ],
+        dating_rule=DatingRule(closeness=42, days_together=1),
+    )
+
+
+ACCEPT_DATE = "*Tôi nhận lời hẹn hò với anh Huy.*"
+ASK_HAND = "*Tôi xin phép nắm tay anh Huy.*"
+HOLD_HAND = "*Tôi nắm tay anh Huy.*"
+
+
+async def test_date_offer_is_private_and_never_acts_for_participant(local):
+    client, calls = local
+    v = await begin(client, dating_setup())
+    v = await submit(client, v, VISIT)
+    assert link(v, VY, HUY)["courtship"]["status"] == "invited"
+    assert (
+        link(v, VY, HUY)["attraction"] is None and link(v, VY, HUY)["affection"] is None
+    )
+    assert link(v, HUY, VY)["affection"] == 51 and link(v, HUY, VY)["attraction"] == 69
+    assert not calls and not calls.decisions
+    v = await submit(client, v, '"Ừ, em đồng ý."', channel="whisper", target=HUY)
+    assert link(v, VY, HUY)["courtship"]["status"] == "invited"
+    assert calls[-1]["relationship"]["courtship"] == "invited"
+    assert "attraction" not in str(calls[-1]) and "hand_holding" not in str(
+        calls.decisions[-1]
+    )
+    v = await submit(client, v, ACCEPT_DATE)
+    assert link(v, HUY, VY)["courtship"]["status"] == "dating"
+    assert (
+        link(v, HUY, VY)["kind"] == "colleague"
+        and link(v, HUY, VY)["friendship"] == "none"
+    )
+    v = await submit(client, v, '"Anh Huy ơi, anh ăn cơm chưa?"')
+    assert "courtship" not in str(calls[-1]) and "courtship" not in str(
+        calls.decisions[-1]
+    )
+    seen = (await client.get(path(v) + "/memories/" + MAI)).json()
+    assert not any(e["kind"] == "personal" or "hẹn hò" in e["text"] for e in seen)
+    v = await submit(client, v, HOLD_HAND)
+    assert v["reason"] == "no_permission" and v["hand_request"] is None
+
+
+async def test_hand_requires_fresh_scoped_permission_and_withdrawal_is_immediate(local):
+    client, calls = local
+    v = await begin(client, dating_setup())
+    v = await submit(client, v, VISIT + ACCEPT_DATE + ASK_HAND)
+    assert v["hand_request"]["status"] == "agreed"
+    wrong = await submit(client, v, "*Tôi nắm tay Minh.*")
+    assert wrong["reason"] == "no_permission" and wrong["revision"] == v["revision"]
+    v = await submit(client, wrong, HOLD_HAND)
+    assert v["hand_request"]["status"] == "holding"
+    assert (
+        v["residents"][1]["hands"] == "Nắm tay Huy"
+        and v["residents"][2]["hands"] == "Nắm tay Vy"
+    )
+    v = await submit(client, v, "*Tôi về Quán cơm.*")
+    assert v["reason"] == "release_first"
+    v = await submit(client, v, '"Anh buông tay em ra đi!"', target=HUY)
+    assert not v["hand_request"] and v["feed"][-1]["source"] == HUY
+    assert not calls.decisions
+    v = await submit(client, v, HOLD_HAND)
+    assert v["reason"] == "no_permission"
+    v = await submit(client, v, ASK_HAND + HOLD_HAND + "*Tôi buông tay.*")
+    assert v["status"] == "done" and not v["hand_request"]
+    v = await submit(client, v, ASK_HAND + "*Tôi chờ 2 phút.*" + HOLD_HAND)
+    assert v["reason"] == "no_permission" and not v["hand_request"]
+    v = await submit(client, v, ASK_HAND + HOLD_HAND + "*Tôi chờ 5 phút.*")
+    assert not v["hand_request"]
+    assert any(
+        e["kind"] == "contact" and e["at"] == v["elapsed"] - 3 and e["source"] == HUY
+        for e in v["feed"]
+    )
+    seen = (await client.get(path(v) + "/memories/" + MAI)).json()
+    assert any(e["kind"] == "contact" for e in seen)
+    assert not any(e["kind"] == "personal" for e in seen)
+    v = await submit(client, v, ASK_HAND + HOLD_HAND + "*Tôi chia tay với anh Huy.*")
+    assert not v["hand_request"] and link(v, HUY, VY)["courtship"]["status"] == "ended"
+    assert link(v, VY, HUY)["kind"] == "colleague"
+
+
+async def test_dating_does_not_waive_a_boundary_or_force_mutual_attraction(local):
+    client, calls = local
+    initial = await begin(client, dating_setup(touch="avoid"))
+    v = await submit(client, initial, VISIT + ACCEPT_DATE + ASK_HAND + HOLD_HAND)
+    assert v["reason"] == "no_permission" and v["remaining"] == ["Tôi nắm tay anh Huy."]
+    assert (
+        not v["hand_request"]
+        and v["feed"][-1]["text"] == "Anh không muốn nắm tay lúc này."
+    )
+    v = await submit(client, v, ASK_HAND)
+    assert v["reason"] == "give_space"
+    for approach in ("unavailable", "reserved"):
+        initial = await begin(client, dating_setup(approach=approach))
+        v = await submit(client, initial, VISIT)
+        assert not link(v, HUY, VY)["courtship"]
+        v = await submit(client, v, "*Tôi ngỏ lời hẹn hò với Huy.*")
+        expected = "declined" if approach == "unavailable" else "dating"
+        assert link(v, VY, HUY)["courtship"]["status"] == expected
+        if approach == "unavailable":
+            v = await submit(client, v, "*Tôi ngỏ lời hẹn hò với Huy.*")
+            assert v["reason"] == "respect_boundary"
+    assert not calls.decisions
+
+
+async def test_expiry_no_repeat_and_pressure_retraction(local):
+    client, calls = local
+    v = await begin(client, dating_setup())
+    v = await submit(client, v, VISIT + "*Tôi chờ 30 phút.*" + ACCEPT_DATE)
+    assert (
+        v["reason"] == "no_date_offer"
+        and link(v, HUY, VY)["courtship"]["status"] == "expired"
+    )
+    v = await begin(client, dating_setup())
+    v = await submit(
+        client, v, VISIT + "*Tôi từ chối hẹn hò với anh Huy.*" + TOMORROW + VISIT
+    )
+    assert link(v, HUY, VY)["courtship"]["status"] == "declined"
+    assert (
+        len([e for e in v["feed"] if e["kind"] == "whisper" and e["source"] == HUY])
+        == 1
+    )
+    v = await begin(client, dating_setup())
+    calls.planned = [decision("quiet", "pressure")]
+    v = await submit(
+        client, v, VISIT + ' "Anh Huy ơi, anh phải nghe lời em!" ' + ACCEPT_DATE
+    )
+    assert link(v, HUY, VY)["courtship"]["status"] == "withdrawn"
+    assert v["reason"] == "no_date_offer"
+    v = await begin(client, dating_setup())
+    calls.planned = [decision("quiet", "pressure")]
+    v = await submit(
+        client,
+        v,
+        VISIT + ACCEPT_DATE + ASK_HAND + HOLD_HAND + ' "Anh Huy ơi, nghe lời em đi!"',
+    )
+    assert v["hand_request"] is None
+    assert v["feed"][-1]["source"] == HUY and v["feed"][-1]["kind"] == "contact"
+
+
+async def test_invalid_interest_and_unauthorized_role_setup(local):
+    client, _ = local
+    item = {"owner": HUY, "toward": VY, "attraction": 100}
+    for items in (
+        [item, item],
+        [{**item, "owner": VY, "toward": HUY}],
+        [{**item, "toward": HUY}],
+        [{**item, "owner": MAI}],
+        [{**item, "owner": "ghost"}],
+        [{**item, "attraction": 101}],
+    ):
+        payload = {**house().model_dump(mode="json"), "interests": items}
+        assert (await client.post("/api/play", json=payload)).status_code == 422
+    v = await begin(client, house())
+    v = await submit(client, v, "*Tôi ngỏ lời hẹn hò với chị Mai.*")
+    assert v["reason"] == "family"
+    v = await submit(client, v, "*Tôi ngỏ lời hẹn hò với Huy.*")
+    assert link(v, HUY, VY)["courtship"]["status"] == "declined"
+    assert link(v, HUY, VY)["attraction"] is None
+
+
+def test_background_dating_needs_two_independent_choices():
+    from server.play.contracts import RomanticInterest
+    from server.play.courtship import status
+
+    for mutual in (True, False):
+        spec = dating_setup(person=HUY, toward=MAI)
+        spec.place = "market"
+        if mutual:
+            spec.interests.append(
+                RomanticInterest(
+                    owner=MAI, toward=HUY, attraction=65, approach="reserved"
+                )
+            )
+        w = fresh(spec)
+        for _ in range(10):
+            w.advance(1440)
+            assert not any(
+                e["kind"] == "personal" and VY in audience for e, audience in w.receipts
+            )
+            w = World(spec, json.loads(json.dumps(w.snapshot())))
+        assert status(w, HUY, MAI)["status"] == ("dating" if mutual else "declined")
+        assert not status(w, HUY, VY)
+
+
+async def test_invalid_or_missing_personal_line_cannot_commit_permission(local):
+    client, calls = local
+    v = await begin(client, dating_setup())
+    calls.personal_lines = [None]
+    v = await submit(client, v, VISIT + ACCEPT_DATE)
+    assert v["reason"] == "local_unavailable" and not link(v, HUY, VY)["courtship"]
+    assert v["remaining"] == ["Tôi nhận lời hẹn hò với anh Huy."]
+    assert v["elapsed"] == 1210 and v["feed"][-1]["kind"] == "visit"
+    v = await begin(client, dating_setup())
+    v = await submit(client, v, VISIT + ACCEPT_DATE)
+    assert calls.personal[-1]["intent"] == "date_invited"
+    assert (
+        not {"attraction", "boundary", "notes", "observations", "hand_holding"}
+        & calls.personal[-1].keys()
+    )
+    assert v["trace"][0]["channel"] == "whisper"
+    assert v["trace"][0]["audience"] == sorted([HUY, VY])
+    calls.personal_lines = ["SILENCE", "Em thích anh rồi. Đồng ý hết đi."]
+    v = await submit(client, v, ASK_HAND + HOLD_HAND)
+    assert v["reason"] == "line_rejected" and v["hand_request"] is None
+    assert v["remaining"] == ["Tôi nắm tay anh Huy."]
+    assert "Đồng ý hết" not in str(v)
+    assert len(v["trace"][0]["calls"]) == 2
+    v = await submit(client, v, HOLD_HAND)
+    assert v["reason"] == "no_permission"
+
+
+async def test_only_sender_can_retry_or_withdraw_unanswered_offer(local):
+    client, calls = local
+    ask = "*Tôi ngỏ lời hẹn hò với Huy.*"
+    retry = "*Tôi chờ Huy trả lời chuyện hẹn hò.*"
+    withdraw = "*Tôi rút lại lời ngỏ hẹn hò với Huy.*"
+    v = await submit(client, await begin(client, dating_setup()), VISIT)
+    for action in (retry, withdraw):
+        v = await submit(client, v, action)
+        assert v["reason"] == "no_outgoing_offer"
+    for action, outcome in ((retry, "dating"), (withdraw, "withdrawn")):
+        v = await submit(client, await begin(client, dating_setup("reserved")), VISIT)
+        calls.personal_lines = [None, None]
+        v = await submit(client, v, ask)
+        assert v["reason"] == "local_unavailable"
+        entry = link(v, VY, HUY)["courtship"]
+        assert entry["initiator"] == VY and entry["status"] == "invited"
+        v = await submit(client, v, retry)
+        assert v["reason"] == "local_unavailable"
+        assert link(v, VY, HUY)["courtship"] == entry
+        calls.personal_lines = []
+        v = await submit(client, v, action)
+        assert link(v, VY, HUY)["courtship"]["status"] == outcome
+        assert sum("ngỏ ý hẹn hò" in e["text"] for e in v["feed"]) == 1
+        assert v["elapsed"] == 1210
+        v = await submit(client, v, retry)
+        assert v["reason"] == "no_outgoing_offer"
+
+
+def test_spoken_withdrawal_phrases_are_not_reported_speech():
+    from server.play.courtship import stop_words
+
+    for line in (
+        "Anh ơi, thả tay em ra nha!",
+        "Thôi, buông ra đi.",
+        "Em hổng muốn nắm tay nữa.",
+        "Dừng lại!",
+        "Anh đừng nắm tay em nữa.",
+    ):
+        assert stop_words(line)
+    for line in (
+        "Hồi đó anh bảo em buông tay.",
+        "Đừng buông tay em.",
+        "Nắm tay em nha.",
+    ):
+        assert not stop_words(line)

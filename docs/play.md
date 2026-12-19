@@ -20,6 +20,30 @@ Open **Quan hệ** and pick Huy. Select **Huy → Vy** to inspect Vy's side. The
 
 To change the thresholds or a resident's starting profile use **Tính cách và quan hệ** before entering a role. A resident can opt out of making new friends. These are save-specific inputs. See [daily development and friendship](simulation.md#daily-development-in-play) for the rules. Run `node client/tests/relationships.mjs` for the live browser walkthrough.
 
+## A private invitation
+
+Open **Chơi ngay · Lời ngỏ** for a short example. At 20:00 Vy and Huy are back at the boarding house. Huy has a pre-existing interest in Vy. The example uses one shared day and 42 closeness for an initial approach. **Soạn lời rủ Huy ngồi chơi** prepares an editable invitation to spend ten minutes together. Send the action and inspect the reply and **Luồng xử lý**. Answer, wait, leave or change the subject. Time passes only through commands.
+
+The offer expires after 30 simulated minutes or at 23:59, whichever is earlier. The other person may withdraw it after pressure. Typing a line in quotes leaves the decision open. Use the explicit action or the corresponding button to answer.
+
+| Action | Consequence |
+|---|---|
+| `*Tôi ngỏ lời hẹn hò với Huy.*` | A private proposal in person. Huy chooses independently. |
+| `*Tôi nhận lời hẹn hò với Huy.*` | Requires Huy's active invitation and renewed availability. |
+| `*Tôi từ chối hẹn hò với Huy.*` | Ends the invitation and prevents automatic repetition. |
+| `*Tôi chờ Huy trả lời chuyện hẹn hò.*` | If a writer outage interrupted Huy's answer to Vy, **Thử lại** checks his current circumstances. The original invitation and deadline stay in place. |
+| `*Tôi rút lại lời ngỏ hẹn hò với Huy.*` | Only the sender may withdraw a pending invitation. An answered or expired one cannot be retried. |
+| `*Tôi xin phép nắm tay Huy.*` | A question about this moment, which Huy can decline. |
+| `*Tôi nắm tay Huy.*` | Requires his current answer, the same room and an available hand. Both cards update. |
+| `*Tôi buông tay.*` or `"Anh buông tay em ra đi!"` | Ends the contact. A clear request heard by the partner stops it immediately. |
+| `*Tôi chia tay với Huy.*` | Ends the relationship and cancels any outstanding permission. Other roles remain. |
+
+Under **Thao tác** choose a nearby listener and **Hỏi nắm tay** while dating. An affirmative reply starts a single two-minute window for that pair, action and place. A second button executes the gesture. The window includes the duration of the gesture. Either person may stop earlier. Compare the partner's **Ký ức** with a bystander's. A nearby observer may see joined hands and release without hearing the private question or response.
+
+Use **Cảm tình và hẹn hò** in role setup to define an autonomous person's interest, approach and boundary for a particular contact. The reverse direction stays independent. The editor omits family pairs and the participant as interest owner. Without an authored signal attraction remains unknown. Ordinary saves use at least four shared days, attraction 55, closeness 50, trust 55 and friction at most 8 for consideration. The owner can adjust these values. Introductory offers during visits and the next decisions use local rules. The local writer selects an approved complete line for a private proposal, acceptance, refusal or answer about hand-holding addressed to the participant. A failed line cannot grant a relationship or contact. Background exchanges use attributed meanings. See [affection and intimacy](simulation.md#affection-and-intimacy).
+
+Run `node client/tests/courtship.mjs` with the live service. The browser case uses fresh sessions, scripted participant actions, real local inference and both desktop and mobile viewports.
+
 ## A practical check
 
 Try **Hẻm Bông Giấy**, Vy, **Quán cơm**, 12:05. Optional glasses start at zero. Set one at the shop to try handling a physical object.

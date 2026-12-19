@@ -1,7 +1,7 @@
 """Effects, evidence and eligible speakers for one ordered step."""
 
 from ..scene.planner import normalize
-from . import relationships
+from . import courtship, relationships
 from .clock import World
 from .development import experience, traits
 
@@ -242,7 +242,41 @@ def apply(world: World, step, trace):
         raise Halt("hands")
     if kind == "interpretation_failed":
         raise Halt(kind)
-    if kind in MOVEMENTS:
+    hand = world.state.get("hand_request")
+    if kind == "release" and "target" not in step:
+        if not hand:
+            raise Halt("no_touch")
+        target = hand["target"]
+    if hand and kind in (
+        "walk",
+        "sleep",
+        "work",
+        "take",
+        "take_drink",
+        "eat",
+        "treat",
+        "visit",
+        "rest",
+    ):
+        if hand["status"] == "holding":
+            raise Halt("release_first")
+        courtship.cancel_contact(world, actor, hand["target"])
+    if kind in (
+        "ask_date",
+        "await_date",
+        "withdraw_date",
+        "accept_date",
+        "decline_date",
+        "end_date",
+        "ask_hand",
+        "hold_hand",
+        "release",
+    ):
+        nearby(world, target)
+        failure = courtship.respond(world, kind, target)
+        if failure:
+            raise Halt(failure)
+    elif kind in MOVEMENTS:
         if kind in ("sit", "stand"):
             world.state["posture"] = "Ngồi" if kind == "sit" else "Đứng"
         if kind == "smile":
@@ -281,7 +315,16 @@ def apply(world: World, step, trace):
             nearby(world, target)
         audience = present if kind == "room" else [actor, target]
         world.emit(kind, actor, raw, target, audience=audience)
-        response = bid(world, target, kind, raw, trace)
+        if (
+            hand
+            and hand["target"] in audience
+            and target in (hand["target"], None)
+            and courtship.stop_words(raw)
+        ):
+            courtship.cancel_contact(world, hand["target"], actor)
+            trace["decision"] = "stopped_contact"
+        else:
+            response = bid(world, target, kind, raw, trace)
     elif kind in ("take", "take_drink", "drink", "put"):
         water(world, kind, raw)
     elif kind in ("phone", "gesture", "thought"):

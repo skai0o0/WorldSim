@@ -35,6 +35,37 @@ class FriendshipRule(Record):
     cooldown_days: int = Field(ge=1, le=30, strict=True, default=3)
 
 
+class RomanticInterest(Record):
+    owner: Key
+    toward: Key
+    attraction: Score
+    approach: Literal["open", "reserved", "unavailable"] = "open"
+    hand_holding: Literal["ask", "avoid"] = "avoid"
+
+
+class DatingRule(Record):
+    attraction: Score = 55
+    closeness: Score = 50
+    trust: Score = 55
+    max_friction: Score = 8
+    days_together: int = Field(ge=1, le=30, strict=True, default=4)
+
+
+class Courtship(BaseModel):
+    status: Literal["invited", "dating", "declined", "withdrawn", "ended", "expired"]
+    initiator: str
+    changed_by: str | None
+    at: int
+    expires_at: int | None = None
+
+
+class HandRequest(BaseModel):
+    target: str
+    place: str
+    status: Literal["agreed", "holding"]
+    expires_at: int
+
+
 class DailyChange(BaseModel):
     day: int
     causes: list[str]
@@ -55,6 +86,8 @@ class Connection(BaseModel):
     closeness: Score
     friction: Score
     attraction: Score | None
+    affection: Score | None
+    courtship: Courtship | None
     self_term: str
     address_term: str
     days_together: int
@@ -77,6 +110,8 @@ class PlayStart(Record):
     memories: list[PlayMemory] = Field(default_factory=list, max_length=96)
     temperaments: dict[Key, Temperament] = Field(default_factory=dict, max_length=32)
     friendship_rule: FriendshipRule = Field(default_factory=FriendshipRule)
+    interests: list[RomanticInterest] = Field(default_factory=list, max_length=256)
+    dating_rule: DatingRule = Field(default_factory=DatingRule)
     private_circle: list[Key] = Field(default_factory=list, max_length=32)
     water: dict[Key, Annotated[int, Field(strict=True, ge=0, le=100)]] = Field(
         default_factory=dict, max_length=12
@@ -156,4 +191,6 @@ class PlayView(PlaySave):
     boundaries: dict[str, str]
     memories: list[PlayMemory]
     friendship_rule: FriendshipRule
+    dating_rule: DatingRule
+    hand_request: HandRequest | None
     private_circle: list[str]

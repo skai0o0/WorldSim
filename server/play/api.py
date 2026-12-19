@@ -12,10 +12,12 @@ from .actions import Halt, apply
 from .clock import World, fresh
 from .cognition import choose, evaluate, prepare
 from .contracts import PlayCommand, PlayEvent, PlaySave, PlayStart, PlayView
+from .courtship import publish, valid_setup
 from .dialogue import (
     build_packet,
     needs_evidence,
     numbered_report,
+    personal_packet,
     recall,
     supporting,
     write,
@@ -103,6 +105,8 @@ def view(conn, user, sid):
         boundaries=spec.boundaries,
         memories=spec.memories,
         friendship_rule=spec.friendship_rule,
+        dating_rule=spec.dating_rule,
+        hand_request=world.state.get("hand_request"),
         private_circle=spec.private_circle,
         residents=list(world.cards()),
         meals=world.state["meals"],
@@ -302,7 +306,33 @@ def execute(engine, user, sid, command, steps, settings, generator):
                 )
                 return
         failure = None
-        if choice:
+        if world.personal:
+            speaker, listener, intent = world.personal
+            packet = personal_packet(world, speaker, listener, intent)
+            trace.update(
+                speaker=speaker,
+                listener=listener,
+                intent=intent,
+                channel="whisper",
+                audience=sorted((speaker, listener)),
+                address=packet["address"],
+                memories=0,
+                checks=[
+                    "owner",
+                    "revision",
+                    "presence",
+                    "boundary",
+                    "address",
+                    "disclosure",
+                    "wording",
+                ],
+            )
+            line, failure, calls = write(settings, generator, packet)
+            trace["calls"].extend(calls)
+            trace["decision"] = "failure" if failure else "reply"
+            if line:
+                publish(world, line)
+        elif choice:
             failure = react(
                 engine, user, sid, rev, world, choice, trace, settings, generator
             )
@@ -387,6 +417,7 @@ def play_router(engine, owner, settings, generator):
         people = {p.id for p in spec.package.people}
         if (
             spec.actor not in people
+            or not valid_setup(spec)
             or spec.place not in {s.id for s in spec.package.places}
             or (
                 spec.voices.keys()

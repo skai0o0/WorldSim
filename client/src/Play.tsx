@@ -4,6 +4,7 @@ import { api, ApiError } from './api'
 import { at } from './lifeText'
 import WorldEditor from './WorldEditor'
 import PlaySession from './PlaySession'
+import { DatingSettings, datingDefaults } from './Courtship'
 import { initialRule, initialTraits, PersonalitySettings } from './Relationships'
 import type { components } from './schema'
 import './play.css'
@@ -17,9 +18,10 @@ type Memory = Schema['PlayMemory']
 function QuickStart({ pkg }: { pkg: Package }) {
   const [id] = useState(() => crypto.randomUUID())
   const [eveningId] = useState(() => crypto.randomUUID())
+  const [dateId] = useState(() => crypto.randomUUID())
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(false)
-  async function enter(evening: boolean) {
+  async function enter(example: 'rain' | 'evening' | 'date') {
     setBusy(true)
     setError(false)
     const owner = 'resident_01'
@@ -27,41 +29,59 @@ function QuickStart({ pkg }: { pkg: Package }) {
     try {
       const next = await api<Schema['PlayView']>(
         'play',
-        evening
+        example === 'date'
           ? {
-              id: eveningId,
-              package: { ...pkg, name: 'Sau giờ tan ca' },
+              id: dateId,
+              package: { ...pkg, name: 'Lời ngỏ' },
               actor,
               minute: 1200,
               place: 'rooms',
-              friendship_rule: { ...initialRule, days_together: 2, closeness: 44 },
-              temperaments: { resident_03: { ...initialTraits, initiative: 62 } },
+              interests: [
+                {
+                  owner: 'resident_03',
+                  toward: actor,
+                  attraction: 68,
+                  approach: 'open',
+                  hand_holding: 'ask',
+                },
+              ],
+              dating_rule: { ...datingDefaults, days_together: 1, closeness: 42 },
             }
-          : {
-              id,
-              package: { ...pkg, name: 'Bữa mưa ở quán' },
-              actor,
-              minute: 725,
-              place: 'rice_shop',
-              water: { rice_shop: 1 },
-              boundaries: { [owner]: 'Không cho người khác xem nhật ký của mình.' },
-              memories: [
-                [90, 'Vy và Mai đi chợ hoa mua cúc vàng cho má.'],
-                [
-                  5110,
-                  'Hồi đi học hai chị em lấy tấm bảng thực đơn của quán cơm che đầu chạy về trong cơn mưa rào.',
-                ],
-                [310, 'Vy cho Mai mượn bộ màu nước để vẽ thiệp tặng bạn.'],
-              ].map(([days_ago, text]) => ({
-                owner,
-                contact: actor,
-                days_ago,
-                text,
-                disclosure: 'pair',
-              })),
-            },
+          : example === 'evening'
+            ? {
+                id: eveningId,
+                package: { ...pkg, name: 'Sau giờ tan ca' },
+                actor,
+                minute: 1200,
+                place: 'rooms',
+                friendship_rule: { ...initialRule, days_together: 2, closeness: 44 },
+                temperaments: { resident_03: { ...initialTraits, initiative: 62 } },
+              }
+            : {
+                id,
+                package: { ...pkg, name: 'Bữa mưa ở quán' },
+                actor,
+                minute: 725,
+                place: 'rice_shop',
+                water: { rice_shop: 1 },
+                boundaries: { [owner]: 'Không cho người khác xem nhật ký của mình.' },
+                memories: [
+                  [90, 'Vy và Mai đi chợ hoa mua cúc vàng cho má.'],
+                  [
+                    5110,
+                    'Hồi đi học hai chị em lấy tấm bảng thực đơn của quán cơm che đầu chạy về trong cơn mưa rào.',
+                  ],
+                  [310, 'Vy cho Mai mượn bộ màu nước để vẽ thiệp tặng bạn.'],
+                ].map(([days_ago, text]) => ({
+                  owner,
+                  contact: actor,
+                  days_ago,
+                  text,
+                  disclosure: 'pair',
+                })),
+              },
       )
-      location.hash = 'play/save/' + next.id + (evening ? '/evening' : '/rain')
+      location.hash = 'play/save/' + next.id + '/' + example
     } catch {
       setBusy(false)
       setError(true)
@@ -69,15 +89,21 @@ function QuickStart({ pkg }: { pkg: Package }) {
   }
   return (
     <div className="play-quick">
-      <button className="play-go" disabled={busy} onClick={() => enter(false)}>
+      <button className="play-go" disabled={busy} onClick={() => enter('rain')}>
         Chơi ngay · Bữa mưa ở quán <ArrowRight size={17} />
       </button>
       <small>Gặp Mai lúc 12:05. Thử gợi lại một kỷ niệm riêng của hai chị em.</small>
-      <button className="play-go" disabled={busy} onClick={() => enter(true)}>
+      <button className="play-go" disabled={busy} onClick={() => enter('evening')}>
         Chơi ngay · Sau giờ tan ca <ArrowRight size={17} />
       </button>
       <small>
         Về dãy trọ lúc 20:00. Phiên thử rút ngắn thời gian cân nhắc kết bạn còn hai ngày.
+      </small>
+      <button className="play-go" disabled={busy} onClick={() => enter('date')}>
+        Chơi ngay · Lời ngỏ <ArrowRight size={17} />
+      </button>
+      <small>
+        Huy có cảm tình với Vy. Thử trò chuyện sau ca làm rồi tự quyết xem Vy có muốn hẹn hò không.
       </small>
       {error && <p role="alert">Chưa mở được phiên. Thử lại để tiếp tục.</p>}
     </div>
@@ -97,6 +123,8 @@ function Setup({ pkg }: { pkg: Package }) {
   const [owner, setOwner] = useState(pkg.people[0].id)
   const [temperaments, setTemperaments] = useState<Record<string, Schema['Temperament']>>({})
   const [rule, setRule] = useState(initialRule)
+  const [interests, setInterests] = useState<Schema['RomanticInterest'][]>([])
+  const [datingRule, setDatingRule] = useState(datingDefaults)
   const [circle, setCircle] = useState<string[]>([])
   const [character, setCharacter] = useState(pkg.people[0].id)
   const npc = character === actor ? pkg.people.find((p) => p.id !== actor)!.id : character
@@ -125,6 +153,8 @@ function Setup({ pkg }: { pkg: Package }) {
         boundaries,
         temperaments,
         friendship_rule: rule,
+        interests: interests.filter((i) => i.owner !== actor),
+        dating_rule: datingRule,
         private_circle: circle.filter((id) => id !== actor),
         memories: memories.filter((m) => m.text.trim()),
         water,
@@ -264,6 +294,14 @@ function Setup({ pkg }: { pkg: Package }) {
             setRule={setRule}
           />
         </details>
+        <DatingSettings
+          pkg={pkg}
+          actor={actor}
+          values={interests}
+          change={setInterests}
+          rule={datingRule}
+          setRule={setDatingRule}
+        />
         <details>
           <summary>Ký ức trước ngày đầu{memories.length ? ' · ' + memories.length : ''}</summary>
           <label>

@@ -20,6 +20,9 @@ def relationship(world, a, b, *, private):
     if private and (state := bond(world, a, b)):
         result["friendship"] = state["status"]
         result["initiated_by"] = "self" if state["initiator"] == a else "listener"
+    if private and (dating := world.state.get("courtships", {}).get(pair_key(a, b))):
+        result["courtship"] = dating["status"]
+        result["invited_by"] = "self" if dating["initiator"] == a else "listener"
     return result
 
 
@@ -30,6 +33,8 @@ def connections(world, a):
         source = tie["source"]
         yield {
             "target": b,
+            "affection": tie.get("affection"),
+            "courtship": world.state.get("courtships", {}).get(pair_key(a, b)),
             **{
                 k: tie[k]
                 for k in ("kind", "trust", "closeness", "friction", "attraction")
@@ -80,9 +85,19 @@ def eligible_pair(world, a, b):
 
 def contact(world, a, b, kind):
     """Only a completed joint activity can count toward time spent together."""
+    from .courtship import feel
+
     attach(world, a, b)
     for actor, other in ((a, b), (b, a)):
         tie = world.residents[actor]["ties"][other]
+        if (
+            kind == "company"
+            or actor == a
+            and kind == "shared"
+            or actor == b
+            and kind == "accepted_meal"
+        ):
+            feel(world, actor, other, kind)
         first = tie.get("last_contact") != world.day
         if first:
             tie["last_contact"] = world.day
@@ -219,6 +234,9 @@ def ready(world, actor):
 
 
 def can_visit(world, actor, other):
+    hand = world.state.get("hand_request")
+    if hand and hand["target"] == actor:
+        return False
     if not ready(world, actor) or world.minute + 10 >= 1440:
         return False
     if any(m <= world.minute + 10 and a == actor for m, _, a, _, _ in world.queue):
