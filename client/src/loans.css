@@ -2,6 +2,7 @@
   display: flex;
   gap: 6px;
   align-items: center;
+  flex-wrap: wrap;
 }
 .play-columns .play-actions .loan-draft input {
   width: 126px;
@@ -10,22 +11,30 @@
   color: #4d675c;
 }
 .play-loan {
-  border: 1px solid #cfddd2;
-  border-radius: 12px;
-  background: #f5f8f5;
-  margin: 16px 0 4px;
+  border: 1px solid #cbdacd;
+  border-radius: 13px;
+  background: #f3f7f3;
+  max-width: 72ch;
+  margin: 14px auto 4px;
   padding: 12px 15px;
-  font-size: 14px;
+  font-size: 13.5px;
   color: var(--deep);
+  box-shadow: 0 1px 2px #1e4d3f0d;
 }
 .play-loan summary {
   cursor: pointer;
   font-weight: 650;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
 }
 .play-loan summary strong {
-  font-size: 13px;
-  margin-left: 12px;
+  font-size: 12.5px;
   font-variant-numeric: tabular-nums;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: #e1ece3;
 }
 .loan-facts,
 .loan-actions {
@@ -36,30 +45,34 @@
   margin-top: 8px;
 }
 .loan-facts {
-  font-size: 13px;
-  color: #4d675c;
+  font-size: 12.5px;
+  color: #476054;
+  font-variant-numeric: tabular-nums;
 }
 .loan-actions {
   gap: 7px;
-  margin-top: 12px;
+  margin-top: 11px;
 }
 .play-columns .loan-actions input {
   width: 130px;
-  background: white;
+  background: #fffdf9;
   padding: 7px 10px;
-  font-size: 14px;
+  font-size: 13.5px;
 }
 .loan-actions button {
-  padding: 8px 12px;
+  padding: 7px 12px;
   border-radius: 8px;
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 600;
-  color: #25483a;
-  background: #e0e9e2;
+  color: #1f4436;
+  background: #dde8df;
+  border: 1px solid #c4d6c8;
+  transition: background 0.15s;
 }
 .loan-actions button:first-of-type {
-  color: white;
-  background: #245745;
+  color: #fff;
+  background: var(--deep, #1e4d3f);
+  border-color: var(--deep, #1e4d3f);
 }
 .loan-actions button:hover:enabled {
   filter: brightness(0.94);

@@ -265,6 +265,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/play/{sid}/intimacy-mode": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Update Intimacy Mode */
+        post: operations["update_intimacy_mode_api_play__sid__intimacy_mode_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/play/{sid}/memories/{viewer}": {
         parameters: {
             query?: never;
@@ -470,6 +487,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/routing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Routing */
+        get: operations["routing_api_routing_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sessions/age-gate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Age Gate Status */
+        get: operations["age_gate_status_api_sessions_age_gate_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sessions/verify-age": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Confirm Age Gate */
+        post: operations["confirm_age_gate_api_sessions_verify_age_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/profiles": {
         parameters: {
             query?: never;
@@ -594,6 +662,55 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AccessRule */
+        AccessRule: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Priority */
+            priority: number;
+            /** Site */
+            site: string;
+            /** Zone */
+            zone?: string | null;
+            /**
+             * Access
+             * @enum {string}
+             */
+            access: "public" | "staff" | "manager" | "home" | "listed" | "closed";
+            /** Allowed */
+            allowed?: string[];
+            /** Hours */
+            hours?: [
+                number,
+                number
+            ] | null;
+        };
+        /** ActiveGoal */
+        ActiveGoal: {
+            /** Id */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "save_money" | "study_progress" | "craft_progress" | "protect_secret" | "mend_tie" | "spend_time";
+            /**
+             * Target Value
+             * @default 1
+             */
+            target_value: number;
+            /** Target Person */
+            target_person?: string | null;
+            /** Deadline Day */
+            deadline_day?: number | null;
+            /**
+             * Priority
+             * @default 50
+             */
+            priority: number;
+        };
         /** Address */
         Address: {
             /** Own */
@@ -655,6 +772,50 @@ export interface components {
             expected_revision: number;
             /** Days */
             days: number;
+        };
+        /** Affordance */
+        Affordance: {
+            /** Id */
+            id: string;
+            /** Label */
+            label: string;
+            /** Aliases */
+            aliases?: string[];
+            /**
+             * Requires Role
+             * @default any
+             * @enum {string}
+             */
+            requires_role: "any" | "staff" | "manager" | "home";
+            /** Requires State */
+            requires_state?: string | null;
+            /**
+             * Requires Privacy
+             * @default any
+             * @enum {string}
+             */
+            requires_privacy: "any" | "semi_private" | "private";
+            /**
+             * Requires Free Hands
+             * @default false
+             */
+            requires_free_hands: boolean;
+            /**
+             * Cost
+             * @default 0
+             */
+            cost: number;
+            /**
+             * Visibility
+             * @default zone
+             * @enum {string}
+             */
+            visibility: "zone" | "self";
+            effect?: components["schemas"]["StateDelta"];
+            /** Actor Text */
+            actor_text: string;
+            /** Witness Text */
+            witness_text?: string | null;
         };
         /** Appearance */
         Appearance: {
@@ -898,6 +1059,12 @@ export interface components {
             parent?: string | null;
             /** Parent Revision */
             parent_revision?: number | null;
+            /**
+             * Engine
+             * @default life_v3
+             * @enum {string}
+             */
+            engine: "life_v3" | "life_v4";
         };
         /** CreatorProgress */
         CreatorProgress: {
@@ -1282,6 +1449,25 @@ export interface components {
              * @default false
              */
             portable: boolean;
+            /**
+             * Initial State
+             * @default
+             */
+            initial_state: string;
+            /** Charges */
+            charges?: number | null;
+            /**
+             * Readable Text
+             * @default
+             */
+            readable_text: string;
+            /**
+             * Wearable
+             * @default false
+             */
+            wearable: boolean;
+            /** Affordances */
+            affordances?: components["schemas"]["Affordance"][];
         };
         /** GateDelay */
         GateDelay: {
@@ -1350,6 +1536,37 @@ export interface components {
             /** Active Turn Id */
             active_turn_id: string | null;
         };
+        /** IntimacyModeUpdate */
+        IntimacyModeUpdate: {
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "general" | "romantic_fade" | "adult_explicit";
+        };
+        /** IntimacyState */
+        IntimacyState: {
+            /** Partner */
+            partner: string;
+            /** Place */
+            place: string;
+            /** Zone */
+            zone?: string | null;
+            /**
+             * Stage
+             * @enum {string}
+             */
+            stage: "close_touch" | "embrace_kiss" | "intimate_touch" | "explicit_intimacy" | "afterglow";
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "agreed" | "active";
+            /** Started At */
+            started_at: number;
+            /** Expires At */
+            expires_at: number;
+        };
         /** LifeProfile */
         LifeProfile: {
             /** Id */
@@ -1387,6 +1604,15 @@ export interface components {
             wage: number;
             /** Manager */
             manager: boolean;
+            /** Extended Shift */
+            extended_shift?: [
+                number,
+                number
+            ] | null;
+            /** Wake Minute */
+            wake_minute?: number | null;
+            /** Sleep Minute */
+            sleep_minute?: number | null;
         };
         /** Loan */
         Loan: {
@@ -1496,6 +1722,32 @@ export interface components {
             /** Model */
             model: string;
         };
+        /** NormRule */
+        NormRule: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Priority */
+            priority: number;
+            /** Site */
+            site?: string | null;
+            /** Zone */
+            zone?: string | null;
+            /** Forbid */
+            forbid: string[];
+            /**
+             * Exempt Role
+             * @default none
+             * @enum {string}
+             */
+            exempt_role: "none" | "staff" | "manager" | "home";
+            /**
+             * Reason
+             * @default rule_blocked
+             */
+            reason: string;
+        };
         /** Package */
         Package: {
             /** Name */
@@ -1523,6 +1775,16 @@ export interface components {
             gate?: components["schemas"]["GateDelay"] | null;
             /** Profile Rules */
             profile_rules?: components["schemas"]["ProfileRule"][];
+            /** Access Rules */
+            access_rules?: components["schemas"]["AccessRule"][];
+            /** Norm Rules */
+            norm_rules?: components["schemas"]["NormRule"][];
+            /**
+             * Intimacy Mode
+             * @default general
+             * @enum {string}
+             */
+            intimacy_mode: "general" | "romantic_fade" | "adult_explicit";
         };
         /** Pause */
         Pause: {
@@ -1718,6 +1980,14 @@ export interface components {
             water?: {
                 [key: string]: number;
             };
+            /** Goals */
+            goals?: {
+                [key: string]: components["schemas"]["ActiveGoal"][];
+            };
+            /** Secrets */
+            secrets?: components["schemas"]["SecretRecord"][];
+            /** Intimacy Mode */
+            intimacy_mode?: ("general" | "romantic_fade" | "adult_explicit") | null;
         };
         /** PlayView */
         PlayView: {
@@ -1809,6 +2079,18 @@ export interface components {
             friendship_rule: components["schemas"]["FriendshipRule"];
             dating_rule: components["schemas"]["DatingRule"];
             hand_request: components["schemas"]["HandRequest"] | null;
+            intimacy?: components["schemas"]["IntimacyState"] | null;
+            /**
+             * Intimacy Mode
+             * @default general
+             * @enum {string}
+             */
+            intimacy_mode: "general" | "romantic_fade" | "adult_explicit";
+            /**
+             * Age Verified
+             * @default false
+             */
+            age_verified: boolean;
             phone_call: components["schemas"]["PhoneCall"] | null;
             /** Unspoken */
             unspoken: string | null;
@@ -1851,6 +2133,16 @@ export interface components {
             energy: number;
             /** Hunger */
             hunger: number;
+            /**
+             * Stress
+             * @default 20
+             */
+            stress: number;
+            /**
+             * Social
+             * @default 55
+             */
+            social: number;
             /** Cash */
             cash: number;
             /** Relationship */
@@ -2122,6 +2414,23 @@ export interface components {
              * @enum {string}
              */
             hand_holding: "ask" | "avoid";
+            /**
+             * Intimacy Ceiling
+             * @default hand
+             * @enum {string}
+             */
+            intimacy_ceiling: "hand" | "kiss" | "intimate";
+            /**
+             * Privacy Preference
+             * @default private_room
+             * @enum {string}
+             */
+            privacy_preference: "any_quiet" | "private_room" | "private_locked";
+            /**
+             * Requires Dating
+             * @default true
+             */
+            requires_dating: boolean;
         };
         /** Run */
         Run: {
@@ -2356,6 +2665,25 @@ export interface components {
             /** Records */
             records: components["schemas"]["ScheduleRecord"][];
         };
+        /** SecretRecord */
+        SecretRecord: {
+            /** Id */
+            id: string;
+            /** Owner */
+            owner: string;
+            /** Holders */
+            holders: string[];
+            /** Topic Tags */
+            topic_tags: string[];
+            /** Summary */
+            summary: string;
+            /**
+             * Stakes
+             * @default personal
+             * @enum {string}
+             */
+            stakes: "personal" | "work" | "relationship";
+        };
         /** ShiftObservation */
         ShiftObservation: {
             /** Kind */
@@ -2458,6 +2786,40 @@ export interface components {
              */
             id: string;
         };
+        /** StateDelta */
+        StateDelta: {
+            /**
+             * Energy
+             * @default 0
+             */
+            energy: number;
+            /**
+             * Hunger
+             * @default 0
+             */
+            hunger: number;
+            /**
+             * Stress
+             * @default 0
+             */
+            stress: number;
+            /**
+             * Minutes
+             * @default 0
+             */
+            minutes: number;
+            /** Next State */
+            next_state?: string | null;
+            /**
+             * Consume Charge
+             * @default false
+             */
+            consume_charge: boolean;
+            /** Posture */
+            posture?: ("Ngồi" | "Đứng") | null;
+            /** Expression */
+            expression?: string | null;
+        };
         /** Step */
         Step: {
             /**
@@ -2519,6 +2881,11 @@ export interface components {
              * @default 50
              */
             focus: number;
+            /**
+             * Discretion
+             * @default 50
+             */
+            discretion: number;
         };
         /** Tie */
         Tie: {
@@ -2729,6 +3096,22 @@ export interface components {
             water_point: boolean;
             /** Objects */
             objects?: components["schemas"]["Furnishing"][];
+            /**
+             * Privacy
+             * @default public
+             * @enum {string}
+             */
+            privacy: "public" | "semi_private" | "private";
+            /**
+             * Lockable
+             * @default false
+             */
+            lockable: boolean;
+            /**
+             * Locked
+             * @default false
+             */
+            locked: boolean;
         };
     };
     responses: never;
@@ -3283,6 +3666,41 @@ export interface operations {
             };
         };
     };
+    update_intimacy_mode_api_play__sid__intimacy_mode_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IntimacyModeUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlayView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     inspect_api_play__sid__memories__viewer__get: {
         parameters: {
             query?: never;
@@ -3699,6 +4117,87 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Encounter"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    routing_api_routing_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    age_gate_status_api_sessions_age_gate_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    confirm_age_gate_api_sessions_verify_age_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    [key: string]: unknown;
+                };
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
                 };
             };
             /** @description Validation Error */

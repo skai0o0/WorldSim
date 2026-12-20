@@ -1,6 +1,7 @@
 import type { components } from './schema'
 import { romanticEvents } from './Courtship'
 import { at, money } from './lifeText'
+import { Avatar, StatRow } from './avatar'
 
 type Schema = components['schemas']
 type View = Schema['PlayView']
@@ -13,6 +14,7 @@ const axes: Record<keyof Traits, string> = {
   generosity: 'Rộng rãi',
   patience: 'Kiên nhẫn',
   focus: 'Tập trung',
+  discretion: 'Kín đáo',
 }
 const labels: Record<string, string> = {
   ...romanticEvents,
@@ -38,6 +40,19 @@ const labels: Record<string, string> = {
   exhaustion: 'Quá mệt',
   rejected: 'Bị từ chối',
   present: 'Thấy có mặt trong ca',
+  kept_secret: 'Giữ kín bí mật',
+  confided: 'Tâm sự riêng',
+  agreed_close: 'Đồng ý ngồi sát',
+  refused_close: 'Từ chối ngồi sát',
+  agreed_kiss: 'Đồng ý hôn',
+  refused_kiss: 'Từ chối hôn',
+  agreed_intimate: 'Đồng ý gần gũi',
+  refused_intimate: 'Từ chối gần gũi',
+  agreed_explicit: 'Đồng ý thân mật trọn vẹn',
+  refused_explicit: 'Từ chối thân mật',
+  suggest_private_room: 'Đề nghị sang chỗ riêng tư',
+  slow_down_intimacy: 'Xin chậm lại',
+  intimate_withdrawn: 'Đã dừng lại',
 }
 const describe = (key: string) => labels[key] || 'Trải nghiệm khác'
 const changes = (values: Record<string, number>) =>
@@ -58,7 +73,13 @@ const limits: Record<keyof Rule, string> = {
   days_together: 'Số ngày có dịp gần nhau',
   cooldown_days: 'Số ngày chờ khi bị từ chối',
 }
-export const initialTraits: Traits = { initiative: 50, generosity: 50, patience: 50, focus: 50 }
+export const initialTraits: Traits = {
+  initiative: 50,
+  generosity: 50,
+  patience: 50,
+  focus: 50,
+  discretion: 50,
+}
 
 export function PersonalitySettings({
   traits,
@@ -131,11 +152,7 @@ export function Growth({ r, v }: { r: Resident; v: View }) {
       <summary>Thay đổi qua từng ngày</summary>
       <div className="play-traits">
         {(Object.keys(axes) as (keyof Traits)[]).map((key) => (
-          <div key={key}>
-            <small>{axes[key]}</small>
-            <b>{traits[key]}</b>
-            <meter min={0} max={100} value={traits[key]} aria-label={axes[key]} />
-          </div>
+          <StatRow key={key} label={axes[key]} value={traits[key]} tone="calm" />
         ))}
       </div>
       <p>
@@ -175,13 +192,18 @@ export function Network({ r, v, select }: { r: Resident; v: View; select: (id: s
           r.place && r.place === other.place && r.activity !== 'sleep' && other.activity !== 'sleep'
         return (
           <div key={t.target} className="play-connection">
-            <button onClick={() => select(t.target)}>
-              {r.name} → {other.name}
-            </button>
-            <p>
-              {describe(t.kind)}
-              {labels[t.friendship] ? ' · ' + labels[t.friendship] : ''}
-            </p>
+            <div className="conn-head">
+              <Avatar id={other.id} name={other.name} size="sm" />
+              <div className="conn-title">
+                <button onClick={() => select(t.target)}>
+                  {r.name} → {other.name}
+                </button>
+                <p>
+                  {describe(t.kind)}
+                  {labels[t.friendship] ? ' · ' + labels[t.friendship] : ''}
+                </p>
+              </div>
+            </div>
             {t.courtship && (
               <div className="play-episode">
                 <b>{describe('date_' + t.courtship.status)}</b>
@@ -193,23 +215,15 @@ export function Network({ r, v, select }: { r: Resident; v: View; select: (id: s
                 </small>
               </div>
             )}
-            <small>
+            <small className="conn-terms">
               {near ? 'Trực tiếp' : 'Nhắn tin'} · Xưng “{t.self_term}”, gọi “{t.address_term}”
             </small>
             <div className="play-stats">
-              {[
-                ['Gần gũi', t.closeness],
-                ['Tin tưởng', t.trust],
-                ['Va chạm', t.friction],
-                ['Quý mến', t.affection],
-                ['Thu hút', t.attraction],
-              ].map(([label, value]) => (
-                <div key={label}>
-                  <span>{label}</span>
-                  {typeof value === 'number' ? <meter min={0} max={100} value={value} /> : <span />}
-                  <b>{value ?? '—'}</b>
-                </div>
-              ))}
+              <StatRow label="Gần gũi" value={t.closeness} tone="jade" />
+              <StatRow label="Tin tưởng" value={t.trust} tone="calm" />
+              <StatRow label="Va chạm" value={t.friction} tone="warn" />
+              <StatRow label="Quý mến" value={t.affection} tone="warm" />
+              <StatRow label="Thu hút" value={t.attraction} tone="warm" />
             </div>
             <small>
               {t.days_together} ngày có dịp gần nhau{t.source ? ' · ' + describe(t.source) : ''}

@@ -93,11 +93,31 @@ export function ObjectActions({ v, send }: Props) {
       {t.objects.map((item) => (
         <span key={item.id}>
           <button onClick={() => void send('*Tôi xem ' + item.name + '.*')}>Xem {item.name}</button>
+          {item.readable_text && (
+            <button onClick={() => void send('*Tôi đọc ' + item.name + '.*')}>
+              Đọc {item.name}
+            </button>
+          )}
           {free && item.portable && (
             <button onClick={() => void send('*Tôi cầm ' + item.name + '.*')}>
               Cầm {item.name}
             </button>
           )}
+          {free && item.wearable && (
+            <button onClick={() => void send('*Tôi mặc ' + item.name + '.*')}>
+              Mặc {item.name}
+            </button>
+          )}
+          {item.affordances?.map((aff) => (
+            <button
+              key={aff.id}
+              onClick={() =>
+                void send('*Tôi ' + (aff.aliases?.[0] || aff.label.toLowerCase()) + '.*')
+              }
+            >
+              {aff.label}
+            </button>
+          ))}
         </span>
       ))}
       {t.held && (

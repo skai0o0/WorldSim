@@ -203,6 +203,22 @@ export default function WorldEditor({
                 onChange={(e) => setDraft({ ...draft, meal_price: Number(e.target.value) })}
               />
             </label>
+            <label>
+              Mức độ thân mật của thế giới
+              <select
+                value={draft.intimacy_mode ?? 'general'}
+                onChange={(e) =>
+                  setDraft({
+                    ...draft,
+                    intimacy_mode: e.target.value as NonNullable<Package['intimacy_mode']>,
+                  })
+                }
+              >
+                <option value="general">Chung (lãng mạn nhẹ)</option>
+                <option value="romantic_fade">Lãng mạn (lược cảnh nóng)</option>
+                <option value="adult_explicit">Người lớn (18+ tường minh)</option>
+              </select>
+            </label>
             {draft.exchange && (
               <label>
                 Ngày đổi ca

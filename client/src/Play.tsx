@@ -2,6 +2,7 @@ import { useState, useEffect, lazy, Suspense } from 'react'
 import { ArrowRight, Plus, ClockCounterClockwise, MapPin, UsersThree } from '@phosphor-icons/react'
 import { api, ApiError } from './api'
 import { at } from './lifeText'
+import { Avatar } from './avatar'
 import WorldEditor from './WorldEditor'
 import { effectiveProfile, RuleImpact } from './RuleImpact'
 import { restaurant } from './ZoneEditor'
@@ -127,42 +128,52 @@ function QuickStart({ pkg }: { pkg: Package }) {
   }
   return (
     <div className="play-quick">
-      <button className="play-go" disabled={busy} onClick={() => enter('loan')}>
-        Chơi ngay · Lời hứa hôm qua <ArrowRight size={17} />
-      </button>
-      <small>Vy nhắc chuyện mượn 5 triệu. Thử đổi tin nhắn cũ của Mai rồi so sánh hai phiên.</small>
-      <label className="loan-history">
-        Tin nhắn hôm qua
-        <select
-          value={history}
-          disabled={busy}
-          onChange={(e) => setHistory(e.target.value as typeof history)}
-        >
-          <option value="open">Chưa có bằng chứng</option>
-          <option value="consider">Mai nói sẽ cân nhắc</option>
-          <option value="promise">Mai hứa cho mượn</option>
-        </select>
-      </label>
-      <button className="play-go" disabled={busy} onClick={() => enter('table')}>
-        Chơi ngay · Bàn sát cửa <ArrowRight size={17} />
-      </button>
-      <small>Tìm Huy ở bàn sát cửa. Thử chờ xem anh đi đâu giữa ca.</small>
-      <button className="play-go" disabled={busy} onClick={() => enter('rain')}>
-        Chơi ngay · Bữa mưa ở quán <ArrowRight size={17} />
-      </button>
-      <small>Gặp Mai lúc 12:05. Thử gợi lại một kỷ niệm riêng của hai chị em.</small>
-      <button className="play-go" disabled={busy} onClick={() => enter('evening')}>
-        Chơi ngay · Sau giờ tan ca <ArrowRight size={17} />
-      </button>
-      <small>
-        Về dãy trọ lúc 20:00. Phiên thử rút ngắn thời gian cân nhắc kết bạn còn hai ngày.
-      </small>
-      <button className="play-go" disabled={busy} onClick={() => enter('date')}>
-        Chơi ngay · Lời ngỏ <ArrowRight size={17} />
-      </button>
-      <small>
-        Huy có cảm tình với Vy. Thử trò chuyện sau ca làm rồi tự quyết xem Vy có muốn hẹn hò không.
-      </small>
+      <div className="quick-card">
+        <button className="play-go" disabled={busy} onClick={() => enter('loan')}>
+          Chơi ngay · Lời hứa hôm qua <ArrowRight size={17} />
+        </button>
+        <small>Vy nhắc chuyện mượn 5 triệu. Thử đổi tin nhắn cũ của Mai rồi so sánh hai phiên.</small>
+        <label className="loan-history">
+          Tin nhắn hôm qua
+          <select
+            value={history}
+            disabled={busy}
+            onChange={(e) => setHistory(e.target.value as typeof history)}
+          >
+            <option value="open">Chưa có bằng chứng</option>
+            <option value="consider">Mai nói sẽ cân nhắc</option>
+            <option value="promise">Mai hứa cho mượn</option>
+          </select>
+        </label>
+      </div>
+      <div className="quick-card">
+        <button className="play-go" disabled={busy} onClick={() => enter('table')}>
+          Chơi ngay · Bàn sát cửa <ArrowRight size={17} />
+        </button>
+        <small>Tìm Huy ở bàn sát cửa. Thử chờ xem anh đi đâu giữa ca.</small>
+      </div>
+      <div className="quick-card">
+        <button className="play-go" disabled={busy} onClick={() => enter('rain')}>
+          Chơi ngay · Bữa mưa ở quán <ArrowRight size={17} />
+        </button>
+        <small>Gặp Mai lúc 12:05. Thử gợi lại một kỷ niệm riêng của hai chị em.</small>
+      </div>
+      <div className="quick-card">
+        <button className="play-go" disabled={busy} onClick={() => enter('evening')}>
+          Chơi ngay · Sau giờ tan ca <ArrowRight size={17} />
+        </button>
+        <small>
+          Về dãy trọ lúc 20:00. Phiên thử rút ngắn thời gian cân nhắc kết bạn còn hai ngày.
+        </small>
+      </div>
+      <div className="quick-card">
+        <button className="play-go" disabled={busy} onClick={() => enter('date')}>
+          Chơi ngay · Lời ngỏ <ArrowRight size={17} />
+        </button>
+        <small>
+          Huy có cảm tình với Vy. Thử trò chuyện sau ca làm rồi tự quyết xem Vy có muốn hẹn hò không.
+        </small>
+      </div>
       {error && <p role="alert">Chưa mở được phiên. Thử lại để tiếp tục.</p>}
     </div>
   )
@@ -190,10 +201,19 @@ function Setup({ pkg, source }: { pkg: Package; source?: Schema['WorldView'] }) 
   const updateMemory = (item: Memory, fields: Partial<Memory>) =>
     setMemories((all) => all.map((m) => (m === item ? { ...m, ...fields } : m)))
   const [water, setWater] = useState<Record<string, number>>({})
+  const [roleQuery, setRoleQuery] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [id] = useState(() => crypto.randomUUID())
   const profile = effectiveProfile(pkg, source?.rulings ?? {}, actor)
+  const queryNorm = roleQuery.trim().toLocaleLowerCase('vi-VN')
+  const visiblePeople = queryNorm
+    ? pkg.people.filter(
+        (p) =>
+          p.name.toLocaleLowerCase('vi-VN').includes(queryNorm) ||
+          p.job.toLocaleLowerCase('vi-VN').includes(queryNorm),
+      )
+    : pkg.people
   async function start() {
     if (!clock || busy) return
     setBusy(true)
@@ -241,13 +261,28 @@ function Setup({ pkg, source }: { pkg: Package; source?: Schema['WorldView'] }) 
         </a>
       )}
       <fieldset disabled={busy}>
+        {pkg.people.length > 12 && (
+          <input
+            type="search"
+            className="role-search"
+            aria-label="Tìm cư dân vào vai"
+            placeholder="Tìm theo tên hoặc nghề nghiệp…"
+            value={roleQuery}
+            onChange={(e) => setRoleQuery(e.target.value)}
+          />
+        )}
         <div className="play-roles">
-          {pkg.people.map((p) => (
+          {visiblePeople.map((p) => (
             <button key={p.id} aria-pressed={actor === p.id} onClick={() => setActor(p.id)}>
-              <b>{p.name}</b>
-              <small>
-                {p.age} tuổi · {p.job}
-              </small>
+              <div className="role-card-row">
+                <Avatar id={p.id} name={p.name} size="sm" />
+                <div className="role-card-copy">
+                  <b>{p.name}</b>
+                  <small>
+                    {p.age} tuổi · {p.job}
+                  </small>
+                </div>
+              </div>
             </button>
           ))}
         </div>
@@ -599,12 +634,18 @@ export default function Play({ route }: { route: string }) {
             {templates.map((t) => (
               <button
                 className="play-choice"
-                aria-pressed={t === pkg}
+                aria-pressed={t.name === pkg.name}
                 key={t.name}
                 onClick={() => setPackage(t)}
               >
-                {t.name}
-                <small>{t.people.length} người</small>
+                <span className="choice-main">
+                  <b>{t.name}</b>
+                  <small>
+                    {t.people.length} người · {t.places.length} nơi
+                    {t.intimacy_mode === 'romantic_fade' ? ' · Lược cảnh' : ''}
+                    {t.intimacy_mode === 'adult_explicit' ? ' · 18+' : ''}
+                  </small>
+                </span>
               </button>
             ))}
             <h2>

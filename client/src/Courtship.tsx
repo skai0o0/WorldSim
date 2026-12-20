@@ -35,6 +35,17 @@ export const romanticEvents: Record<string, string> = {
   released: 'Buông tay',
   cancelled: 'Dừng lại',
   permission_expired: 'Hết thời gian đã đồng ý',
+  agreed_close: 'Đồng ý ngồi sát',
+  refused_close: 'Từ chối ngồi sát',
+  agreed_kiss: 'Đồng ý hôn',
+  refused_kiss: 'Từ chối hôn',
+  agreed_intimate: 'Đồng ý gần gũi',
+  refused_intimate: 'Từ chối gần gũi',
+  agreed_explicit: 'Đồng ý thân mật trọn vẹn',
+  refused_explicit: 'Từ chối thân mật',
+  suggest_private_room: 'Đề nghị sang chỗ riêng tư',
+  slow_down_intimacy: 'Xin chậm lại',
+  intimate_withdrawn: 'Đã dừng lại',
 }
 export function DatingSettings({
   pkg,
@@ -138,6 +149,38 @@ export function DatingSettings({
               <option value="ask">Cân nhắc riêng từng lần</option>
             </select>
           </label>
+          <label>
+            Mức gần gũi tối đa
+            <select
+              value={item.intimacy_ceiling ?? 'hand'}
+              onChange={(e) =>
+                update(item, {
+                  intimacy_ceiling: e.target.value as NonNullable<Interest['intimacy_ceiling']>,
+                })
+              }
+            >
+              <option value="hand">Chỉ nắm tay / ngồi gần</option>
+              <option value="kiss">Ôm và hôn</option>
+              <option value="intimate">Thân mật trọn vẹn (18+)</option>
+            </select>
+          </label>
+          <label>
+            Yêu cầu riêng tư
+            <select
+              value={item.privacy_preference ?? 'private_room'}
+              onChange={(e) =>
+                update(item, {
+                  privacy_preference: e.target.value as NonNullable<
+                    Interest['privacy_preference']
+                  >,
+                })
+              }
+            >
+              <option value="any_quiet">Chỗ ít người</option>
+              <option value="private_room">Phòng riêng không có người khác</option>
+              <option value="private_locked">Phòng riêng đã khóa cửa</option>
+            </select>
+          </label>
           <button type="button" onClick={() => change(values.filter((i) => i !== item))}>
             Xóa cảm tình
           </button>
@@ -155,6 +198,9 @@ export function DatingSettings({
               attraction: 55,
               approach: 'open',
               hand_holding: 'avoid',
+              intimacy_ceiling: 'hand',
+              privacy_preference: 'private_room',
+              requires_dating: true,
             },
           ])
         }
@@ -196,8 +242,20 @@ export function PersonalActions({ v, send }: { v: View; send: (value: string) =>
   const me = v.residents.find((p) => p.id === v.actor)!
   const hand = v.hand_request
   const p = v.residents.find((p) => p.id === hand?.target)
+  const intimate = v.intimacy
+  const partner = v.residents.find((x) => x.id === intimate?.partner)
   return (
     <>
+      {intimate && partner && (
+        <div className="play-invite">
+          <span>
+            {intimate.stage === 'afterglow'
+              ? 'Đang ở cạnh ' + partner.name
+              : 'Đang gần gũi với ' + partner.name}
+          </span>
+          <button onClick={() => void send('*Tôi dừng lại.*')}>Dừng lại</button>
+        </div>
+      )}
       {hand && p && (
         <div className="play-invite">
           <span>

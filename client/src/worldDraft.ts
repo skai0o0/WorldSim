@@ -31,6 +31,7 @@ export function emptyWorld(date: string): Package {
     start_date: date,
     seed: 1,
     meal_price: 25000,
+    intimacy_mode: 'general',
     places: [
       { id: 'home', name: '', walk: 5, meals: 2 },
       { id: 'work', name: '', walk: 10, meals: 2 },
@@ -123,6 +124,14 @@ const messages: Record<string, string> = {
   trial_requires_new_world: 'Buổi thử cần một thế giới được tạo từ đầu.',
   trial_missing_address:
     'Mở mục Quan hệ và xưng hô rồi đặt cách xưng hô cho ít nhất một cặp cư dân.',
+  conflicting_access_rules: 'Hai luật ra vào cùng mức ưu tiên bị xung đột.',
+  conflicting_norm_rules: 'Hai quy chuẩn cùng mức ưu tiên bị xung đột.',
+  invalid_zone_lock: 'Khu phải bật cho phép khóa cửa trước khi đặt mặc định khóa.',
+  invalid_extended_hours: 'Giờ ca mở rộng cần kéo dài ít nhất hai tiếng trong ngày.',
+  age_verification_required: 'Cần xác nhận từ đủ 18 tuổi để bật chế độ tường minh.',
+  policy_ceiling: 'Thế giới này không mở chế độ nội dung đó.',
+  adult_route_unavailable: 'Chưa có máy chủ tự host cho phép nội dung 18+.',
+  adults_only: 'Mọi cư dân trong thế giới phải từ đủ 18 tuổi.',
 }
 
 const fields: Record<string, string> = {

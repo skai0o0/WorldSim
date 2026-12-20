@@ -28,6 +28,9 @@ function blank(name: string, links: string[] = []): Zone {
     water: 0,
     refills: 0,
     water_point: false,
+    privacy: 'public',
+    lockable: false,
+    locked: false,
   }
 }
 function flip(values: string[] = [], id: string) {
@@ -50,12 +53,18 @@ export function restaurant(): Zone[] {
           name: 'Thực đơn',
           description: 'Mực tím ghi món hôm nay là cá kho tộ với canh chua.',
           portable: true,
+          initial_state: '',
+          readable_text: '',
+          wearable: false,
         },
         {
           id: 'lamp',
           name: 'Đèn bàn',
           description: 'Chân đèn bắt vít vào mặt bàn.',
           portable: false,
+          initial_state: '',
+          readable_text: '',
+          wearable: false,
         },
       ],
     },
@@ -118,7 +127,7 @@ export default function ZoneEditor({
   }
   return (
     <details className="zone-editor">
-      <summary>Chia khu và đặt đồ · {zones.length}/12</summary>
+      <summary>Chia khu và đặt đồ · {zones.length}/16</summary>
       <p>
         Áp dụng khi vào vai. Mỗi lối đi mất một phút. Cư dân chỉ nghe và nhìn thấy người trong cùng
         khu. Bản chạy thử theo ngày vẫn gộp mỗi địa điểm thành một khu.
@@ -129,7 +138,7 @@ export default function ZoneEditor({
             {z.name || 'Chưa đặt tên'}
           </button>
         ))}
-        <button type="button" disabled={zones.length >= 12} onClick={add}>
+        <button type="button" disabled={zones.length >= 16} onClick={add}>
           {zones.length ? '+ Thêm khu' : 'Tạo khu lối vào'}
         </button>
       </div>
@@ -157,6 +166,33 @@ export default function ZoneEditor({
                   </option>
                 ))}
               </select>
+            </label>
+            <label>
+              Mức riêng tư
+              <select
+                value={zone.privacy ?? 'public'}
+                onChange={(e) =>
+                  update({ privacy: e.target.value as NonNullable<Zone['privacy']> })
+                }
+              >
+                <option value="public">Công cộng</option>
+                <option value="semi_private">Bán riêng tư</option>
+                <option value="private">Riêng tư</option>
+              </select>
+            </label>
+            <label>
+              <input
+                type="checkbox"
+                disabled={!index}
+                checked={!!zone.lockable}
+                onChange={(e) =>
+                  update({
+                    lockable: e.target.checked,
+                    locked: e.target.checked ? zone.locked : false,
+                  })
+                }
+              />{' '}
+              Có khóa cửa
             </label>
           </div>
           {!index && <small>Đây là lối ra vào chung. Nhân vật bạn điều khiển bắt đầu ở đây.</small>}
@@ -307,7 +343,15 @@ export default function ZoneEditor({
                 update({
                   objects: [
                     ...objects,
-                    { id: newKey('item'), name: '', description: '', portable: false },
+                    {
+                      id: newKey('item'),
+                      name: '',
+                      description: '',
+                      portable: false,
+                      initial_state: '',
+                      readable_text: '',
+                      wearable: false,
+                    },
                   ],
                 })
               }

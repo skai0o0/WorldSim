@@ -3,6 +3,7 @@ import {
   ArrowLeft,
   ArrowUp,
   Clock,
+  LockSimple,
   MapPin,
   PersonSimpleWalk,
   UsersThree,
@@ -18,9 +19,11 @@ import {
 } from '@phosphor-icons/react'
 import { api, ApiError } from './api'
 import { at, money, activity } from './lifeText'
+import { Avatar, StatRow } from './avatar'
 import { Growth, Network, SocialTrace } from './Relationships'
 import { useFeed } from './useFeed'
 import { PersonalActions } from './Courtship'
+import { AgeGate } from './AgeGate'
 import { LoanBook, LoanDraft, LoanTrace } from './Loans'
 import { AddressCard, AddressTrace, AddressDraft } from './AddressForms'
 import { effectiveProfile, RuleImpact } from './RuleImpact'
@@ -103,6 +106,19 @@ const reasons: Record<string, string> = {
   service_restart: 'Máy chủ khởi động lại. Đã giữ các bước trước đó.',
   no_draft: 'Chưa có tin nhắn nháp.',
   interrupted: 'Lượt bị gián đoạn. Những bước đã lưu vẫn còn.',
+  zone_locked: 'Cửa phòng đang bị khóa.',
+  not_lockable: 'Khu này không có khóa cửa.',
+  already_locked: 'Cửa đang khóa sẵn.',
+  already_unlocked: 'Cửa đang mở sẵn.',
+  not_wearable: 'Món này không mặc được.',
+  role_restricted: 'Bạn không có quyền dùng món này.',
+  privacy_needed: 'Cần chỗ riêng tư hơn để làm việc này.',
+  depleted: 'Đã dùng hết lượt.',
+  dress_code: 'Quy định ở đây không cho thay đồ.',
+  policy_ceiling: 'Thế giới này không bật mức thân mật đó.',
+  adult_route_unavailable: 'Chưa có máy chủ tự host hỗ trợ nội dung 18+.',
+  age_verification_required: 'Cần xác nhận 18+ để bật chế độ tường minh.',
+  adults_only: 'Mọi cư dân phải từ đủ 18 tuổi.',
 }
 const moves: Record<string, string> = {
   agree_loan: 'Đồng ý về số tiền',
@@ -223,6 +239,18 @@ const stepNames: Record<string, string> = {
   gesture: 'Cử chỉ',
   phone: 'Lấy điện thoại',
   look: 'Quan sát',
+  use_affordance: 'Tương tác đồ vật',
+  toggle_lock: 'Khóa / mở khóa cửa',
+  read_object: 'Đọc ghi chú',
+  wear_item: 'Thay trang phục',
+  give_item: 'Đưa đồ',
+  expressive_act: 'Cử chỉ tự do',
+  ask_close: 'Ngồi sát / tựa vai',
+  ask_embrace: 'Ôm',
+  ask_kiss: 'Hôn',
+  ask_intimate: 'Âu yếm',
+  ask_explicit: 'Thân mật trọn vẹn',
+  stop_intimacy: 'Dừng lại',
 }
 const addressReasons: Record<string, string> = {
   name: 'Gọi tên',
@@ -310,6 +338,9 @@ function RoomTrace({ v, step }: { v: View; step: View['trace'][number] }) {
 function who(v: View, id: unknown) {
   return v.residents.find((r) => r.id === id)?.name ?? 'Chưa rõ'
 }
+function asNum(value: unknown): number | null {
+  return typeof value === 'number' ? value : null
+}
 function where(v: View, id: unknown) {
   return v.package.places.find((r) => r.id === id)?.name ?? 'Trên đường'
 }
@@ -325,24 +356,35 @@ function Log({ v, events, actor }: { v: View; events: Event[]; actor: string }) 
         const kind = channels[e.kind]
         const day = i === 0 || Math.floor(e.at / 1440) !== Math.floor(events[i - 1].at / 1440)
         return (
-          <div key={i}>
-            {day && <div className="play-date">Ngày {Math.floor(e.at / 1440) + 1}</div>}
+          <div key={i} className="play-entry">
+            {day && (
+              <div className="play-date">
+                <span>Ngày {Math.floor(e.at / 1440) + 1}</span>
+              </div>
+            )}
             {kind ? (
               <div
                 className={
-                  'play-line' + (own ? ' own' : '') + (e.kind !== 'room' ? ' private' : '')
+                  'play-line' +
+                  (own ? ' own' : '') +
+                  (e.kind !== 'room' ? ' private' : '') +
+                  ' channel-' +
+                  e.kind
                 }
               >
-                <small>
-                  {name}
-                  {e.addressees?.length
-                    ? ' → ' + e.addressees.map((id) => who(v, id)).join(', ')
-                    : e.target
-                      ? ' → ' + who(v, e.target)
-                      : ''}{' '}
-                  · {kind} · {stamp(e.at, e.second)}
-                </small>
-                <p>{e.text}</p>
+                {!own && <Avatar id={e.source} name={name} size="md" />}
+                <div className="play-bubble-col">
+                  <small>
+                    {name}
+                    {e.addressees?.length
+                      ? ' → ' + e.addressees.map((id) => who(v, id)).join(', ')
+                      : e.target
+                        ? ' → ' + who(v, e.target)
+                        : ''}{' '}
+                    · {kind} · {stamp(e.at, e.second)}
+                  </small>
+                  <p>{e.text}</p>
+                </div>
               </div>
             ) : (
               <p className="play-event">
@@ -385,10 +427,12 @@ function Inspector({
   v,
   selected,
   select,
+  nearbyIds,
 }: {
   v: View
   selected: string
   select: (id: string) => void
+  nearbyIds: string[]
 }) {
   const [tab, setTab] = useState<'state' | 'memory' | 'trace' | 'ties'>('state')
   const [logs, setLogs] = useState<Event[]>()
@@ -397,6 +441,7 @@ function Inspector({
   const profile = effectiveProfile(v.package, v.rulings, r.id)
   const tie = r.relationship
   const personal = v.memories.filter((m) => m.owner === r.id)
+  const nearbyPeople = v.residents.filter((p) => nearbyIds.includes(p.id))
   useEffect(() => {
     if (tab !== 'memory') return
     let live = true
@@ -548,7 +593,12 @@ function Inspector({
                           ? 'Hiểu hành động'
                           : 'Viết lời'}
                     </b>{' '}
-                    · {c.reported_model ?? c.requested_model} · {c.elapsed_ms} ms ·{' '}
+                    · {c.reported_model ?? c.requested_model}
+                    {typeof c.profile_id === 'string' ? ' (' + c.profile_id + ')' : ''}
+                    {typeof c.wording_mode === 'string'
+                      ? ' · ' + (c.wording_mode === 'free_validated' ? 'Tự viết' : 'Mẫu chuẩn')
+                      : ''}{' '}
+                    · {c.elapsed_ms} ms ·{' '}
                     {c.total_tokens ??
                       (c.input_tokens != null && c.output_tokens != null
                         ? c.input_tokens + c.output_tokens
@@ -556,6 +606,28 @@ function Inspector({
                     token{decisionIssues[c.issue] && ' · ' + decisionIssues[c.issue]}
                   </p>
                 ))}
+              {(() => {
+                const comp = t.compiler as
+                  | {
+                      selected?: number
+                      candidates?: number
+                      long_term_hits?: number
+                      compressed_rumors?: number
+                      writer?: { estimated_tokens?: number }
+                      decision?: { estimated_tokens?: number }
+                    }
+                  | undefined
+                if (!comp) return null
+                return (
+                  <small>
+                    Ngữ cảnh: {String(comp.selected ?? 0)}/{String(comp.candidates ?? 0)} ký ức ·{' '}
+                    {String(comp.long_term_hits ?? 0)} dài hạn · gộp{' '}
+                    {String(comp.compressed_rumors ?? 0)} tin trùng ·{' '}
+                    {String(comp.writer?.estimated_tokens ?? comp.decision?.estimated_tokens ?? '—')}{' '}
+                    token
+                  </small>
+                )
+              })()}
               <small>
                 {String(t.scheduled_events)} sự kiện nền · {String(t.observations)} ghi nhận
               </small>
@@ -569,6 +641,53 @@ function Inspector({
         </>
       ) : (
         <>
+          {nearbyPeople.length > 0 && (
+            <section className="nearby-panel" aria-label="Cư dân ở gần">
+              <div className="nearby-panel-head">
+                <small>Ở cạnh bạn</small>
+                <span className="pill-count">{nearbyPeople.length}</span>
+              </div>
+              <div className="nearby-cards">
+                {nearbyPeople.slice(0, 4).map((p) => {
+                  const pTie = p.relationship
+                  const pAddr = p.address
+                  return (
+                    <button
+                      type="button"
+                      key={p.id}
+                      aria-label={'Chọn thẻ ' + p.name}
+                      className={'nearby-card' + (p.id === r.id ? ' active' : '')}
+                      onClick={() => select(p.id)}
+                    >
+                      <div className="nearby-card-top">
+                        <Avatar id={p.id} name={p.name} size="md" />
+                        <div className="nearby-card-id">
+                          <b>{p.name}</b>
+                          <small>{activity[p.activity]}</small>
+                        </div>
+                        <span className={'mood-chip mood-' + p.disposition}>
+                          {feelings[p.disposition] ?? 'Bình thường'}
+                        </span>
+                      </div>
+                      {p.outfit && <p className="nearby-outfit">{p.outfit}</p>}
+                      {pTie && (
+                        <div className="nearby-mini-stats">
+                          <StatRow label="Gần gũi" value={asNum(pTie.closeness)} tone="jade" />
+                          <StatRow label="Tin tưởng" value={asNum(pTie.trust)} tone="calm" />
+                          <StatRow label="Va chạm" value={asNum(pTie.friction)} tone="warn" />
+                        </div>
+                      )}
+                      {pAddr && (
+                        <small className="nearby-terms">
+                          Xưng “{pAddr.self_term}” / gọi “{pAddr.address_term}”
+                        </small>
+                      )}
+                    </button>
+                  )
+                })}
+              </div>
+            </section>
+          )}
           <select aria-label="Xem cư dân" value={r.id} onChange={(e) => select(e.target.value)}>
             {v.residents.map((p) => (
               <option value={p.id} key={p.id}>
@@ -603,14 +722,19 @@ function Inspector({
               )}
             </>
           ) : (
-            <>
-              <h3>
-                {r.name} · {r.age} tuổi
-              </h3>
-              <p>
-                {r.job} · {activity[r.activity]}
-              </p>
-              <small>
+            <div className="dossier-card">
+              <div className="dossier-head">
+                <Avatar id={r.id} name={r.name} size="lg" />
+                <div className="dossier-title">
+                  <h3>
+                    {r.name} · {r.age} tuổi
+                  </h3>
+                  <p>
+                    {r.job} · {activity[r.activity]}
+                  </p>
+                </div>
+              </div>
+              <small className="dossier-meta">
                 {r.destination && !r.next_zone
                   ? 'Đang tới ' + where(v, r.destination)
                   : where(v, r.place ?? r.destination)}{' '}
@@ -620,24 +744,18 @@ function Inspector({
                 {r.condition}
               </small>
               <div className="play-stats">
-                {[
-                  ['Sức lực', r.energy],
-                  ['Độ đói', r.hunger],
-                  ...(tie
-                    ? [
-                        ['Tin tưởng', tie.trust],
-                        ['Gần gũi', tie.closeness],
-                        ['Va chạm', tie.friction],
-                        ['Thu hút', tie.attraction],
-                      ]
-                    : []),
-                ].map(([k, n]) => (
-                  <div key={String(k)}>
-                    <span>{String(k)}</span>
-                    {typeof n === 'number' ? <meter min={0} max={100} value={n} /> : <span />}
-                    <b>{String(n ?? '—')}</b>
-                  </div>
-                ))}
+                <StatRow label="Sức lực" value={r.energy} tone="jade" />
+                <StatRow label="Độ đói" value={r.hunger} tone="warm" />
+                <StatRow label="Căng thẳng" value={r.stress ?? 20} tone="warn" />
+                <StatRow label="Kết nối" value={r.social ?? 55} tone="calm" />
+                {tie && (
+                  <>
+                    <StatRow label="Tin tưởng" value={asNum(tie.trust)} tone="calm" />
+                    <StatRow label="Gần gũi" value={asNum(tie.closeness)} tone="jade" />
+                    <StatRow label="Va chạm" value={asNum(tie.friction)} tone="warn" />
+                    <StatRow label="Thu hút" value={asNum(tie.attraction)} tone="warm" />
+                  </>
+                )}
               </div>
               <AddressCard v={v} r={r} />
               <RuleImpact pkg={v.package} rulings={v.rulings} person={r.id} />
@@ -647,7 +765,7 @@ function Inspector({
                 </p>
               )}
               <Growth v={v} r={r} />
-              <dl>
+              <dl className="dossier-dl">
                 {Object.entries({
                   'Trang phục': r.outfit,
                   'Tư thế': r.posture,
@@ -671,11 +789,53 @@ function Inspector({
                   ) : null,
                 )}
               </dl>
-            </>
+            </div>
           )}
         </>
       )}
     </>
+  )
+}
+
+function ModeToggle({ v, onUpdate }: { v: View; onUpdate: (next: View) => void }) {
+  const [askAge, setAskAge] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const current = v.intimacy_mode ?? 'general'
+  async function setMode(mode: 'romantic_fade' | 'adult_explicit') {
+    setBusy(true)
+    try {
+      const next = await api<View>('play/' + v.id + '/intimacy-mode', { mode })
+      onUpdate(next)
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <div className="play-invite">
+      <span>{current === 'adult_explicit' ? 'Chế độ 18+ tường minh' : 'Chế độ lược cảnh'}</span>
+      {current === 'adult_explicit' ? (
+        <button type="button" disabled={busy} onClick={() => void setMode('romantic_fade')}>
+          Chuyển sang lược cảnh
+        </button>
+      ) : (
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => (v.age_verified ? void setMode('adult_explicit') : setAskAge(true))}
+        >
+          Bật tường minh (18+)
+        </button>
+      )}
+      {askAge && (
+        <AgeGate
+          onVerified={() => {
+            setAskAge(false)
+            void setMode('adult_explicit')
+          }}
+          onCancel={() => setAskAge(false)}
+        />
+      )}
+    </div>
   )
 }
 
@@ -837,15 +997,24 @@ export default function PlaySession({ id, example }: { id: string; example?: str
         <a href="#play" className="play-brand" aria-label="Danh sách phiên">
           <ArrowLeft />
           <img src="/mark.svg" alt="" />
-          {v.name}
+          <span className="play-brand-name">{v.name}</span>
         </a>
-        <b>
-          <Clock size={18} />
-          {stamp(v.elapsed)} · {v.clock.slice(0, 10).split('-').reverse().join('/')}
-        </b>
-        <small>
-          Vai {me.name} · {busy ? 'Đang xử lý…' : 'Đã lưu · ' + v.revision}
-        </small>
+        <div className="play-clock-pill">
+          <Clock size={16} />
+          <b className="tabular">
+            {stamp(v.elapsed)} · {v.clock.slice(0, 10).split('-').reverse().join('/')}
+          </b>
+          <span className="play-clock-place">
+            {here.name}
+            {me.zone ? ' · ' + (area(v, here.id, me.zone) ?? '') : ''}
+          </span>
+        </div>
+        <div className="play-actor-pill">
+          <Avatar id={me.id} name={me.name} size="sm" />
+          <small>
+            Vai {me.name} · {busy ? 'Đang xử lý…' : 'Đã lưu · ' + v.revision}
+          </small>
+        </div>
       </div>
       <div className="play-columns">
         {panel && (
@@ -855,72 +1024,148 @@ export default function PlaySession({ id, example }: { id: string; example?: str
           <button className="play-close" aria-label="Đóng bản đồ" onClick={() => setPanel('')}>
             <X />
           </button>
-          <h2>
-            <MapPin /> Địa điểm
-          </h2>
-          {v.package.places.map((p) => (
-            <button
-              key={p.id}
-              disabled={p.id === me.place || locked}
-              className={'play-place ' + (p.id === here.id ? 'here' : '')}
-              onClick={() => void send('*Tôi đi đến ' + p.name + '*')}
-            >
-              <b>{p.name}</b>
-              <small>
-                {p.id === here.id ? (
-                  me.place ? (
-                    'Đang ở đây'
+          <div className="map-heading">
+            <h2>
+              <MapPin /> Địa điểm
+            </h2>
+            <span className="pill-count">
+              {v.package.places.length} · {v.residents.length} người
+            </span>
+          </div>
+          {v.package.places.map((p) => {
+            const occupants = v.residents.filter((r) => r.place === p.id)
+            const active = p.id === here.id
+            return (
+              <div className="play-place-group" key={p.id}>
+                <button
+                  disabled={p.id === me.place || locked}
+                  className={'play-place ' + (active ? 'here' : '')}
+                  onClick={() => void send('*Tôi đi đến ' + p.name + '*')}
+                >
+                  <div className="play-place-head">
+                    <b>{p.name}</b>
+                    {occupants.length > 0 && <span className="pill-count">{occupants.length}</span>}
+                  </div>
+                  <small>
+                    {active ? (
+                      me.place ? (
+                        'Đang ở đây'
+                      ) : (
+                        'Thử vào lại'
+                      )
+                    ) : (
+                      <>
+                        <PersonSimpleWalk />
+                        {here.walk +
+                          p.walk +
+                          (me.zone && here.zones?.length
+                            ? (v.paths[here.zones[0].id]?.length ?? 0)
+                            : 0)}{' '}
+                        phút
+                      </>
+                    )}{' '}
+                    · {v.meals[p.id]} phần ăn
+                    {p.zones?.length
+                      ? ' · ' + p.zones.length + ' khu'
+                      : v.water[p.id]
+                        ? ' · ' + v.water[p.id] + ' ly nước'
+                        : ''}
+                  </small>
+                  {occupants.length > 0 ? (
+                    <div className="place-presence">
+                      <div className="avatar-stack">
+                        {occupants.slice(0, 5).map((r) => (
+                          <Avatar key={r.id} id={r.id} name={r.name} size="sm" />
+                        ))}
+                        {occupants.length > 5 && (
+                          <span className="avatar avatar-sm avatar-more" aria-hidden="true">
+                            +{occupants.length - 5}
+                          </span>
+                        )}
+                      </div>
+                      {occupants.length <= 3 && (
+                        <span className="presence-names">
+                          {occupants.map((r) => r.name).join(', ')}
+                        </span>
+                      )}
+                    </div>
                   ) : (
-                    'Thử vào lại'
-                  )
-                ) : (
-                  <>
-                    <PersonSimpleWalk />
-                    {here.walk +
-                      p.walk +
-                      (me.zone && here.zones?.length
-                        ? (v.paths[here.zones[0].id]?.length ?? 0)
-                        : 0)}{' '}
-                    phút
-                  </>
-                )}{' '}
-                · {v.meals[p.id]} phần ăn
-                {p.zones?.length
-                  ? ' · ' + p.zones.length + ' khu'
-                  : v.water[p.id]
-                    ? ' · ' + v.water[p.id] + ' ly nước'
-                    : ''}
-              </small>
-              <span>
-                {v.residents
-                  .filter((r) => r.place === p.id)
-                  .map((r) => (r.zone ? r.name + ' (' + area(v, r.place, r.zone) + ')' : r.name))
-                  .join(', ') || 'Vắng người'}
-              </span>
+                    <span className="place-empty">Vắng người</span>
+                  )}
+                </button>
+                {active && p.zones && p.zones.length > 0 && (
+                  <div className="map-zone-tree" aria-label="Sơ đồ khu vực">
+                    {p.zones.map((z) => {
+                      const zOcc = occupants.filter((r) => r.zone === z.id)
+                      const isHere = z.id === me.zone
+                      const blocked = !isHere && !v.paths[z.id]
+                      return (
+                        <div
+                          key={z.id}
+                          className={
+                            'map-zone-node' + (isHere ? ' here' : '') + (blocked ? ' blocked' : '')
+                          }
+                        >
+                          <div className="map-zone-label">
+                            {blocked && <LockSimple size={12} />}
+                            <span>{z.name}</span>
+                            {z.privacy === 'private' && (
+                              <span className="privacy-tag">Riêng tư</span>
+                            )}
+                          </div>
+                          {zOcc.length > 0 && (
+                            <div className="avatar-stack">
+                              {zOcc.slice(0, 4).map((r) => (
+                                <Avatar key={r.id} id={r.id} name={r.name} size="sm" />
+                              ))}
+                              {zOcc.length > 4 && (
+                                <span className="avatar avatar-sm avatar-more" aria-hidden="true">
+                                  +{zOcc.length - 4}
+                                </span>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      )
+                    })}
+                  </div>
+                )}
+              </div>
+            )
+          })}
+          <div className="self-card">
+            <div className="self-card-head">
+              <Avatar id={me.id} name={me.name} size="md" />
+              <div>
+                <h3>Trong vai {me.name}</h3>
+                <p className="tabular">
+                  {money(me.cash)} · {me.condition}
+                </p>
+              </div>
+            </div>
+            <div className="self-stats">
+              <StatRow label="Sức lực" value={me.energy} tone="jade" />
+              <StatRow label="Độ đói" value={me.hunger} tone="warm" />
+              <StatRow label="Căng thẳng" value={me.stress ?? 20} tone="warn" />
+            </div>
+            <button className="play-new" onClick={() => inspect(me.id)}>
+              Xem thẻ của mình
             </button>
-          ))}
-          <h2>Trong vai {me.name}</h2>
-          <p>
-            {money(me.cash)} · {me.condition}
-          </p>
-          <small>
-            Sức lực {me.energy} · Độ đói {me.hunger}
-          </small>
-          <button className="play-new" onClick={() => inspect(me.id)}>
-            Xem thẻ của mình
-          </button>
-          {v.setting && <p>{v.setting}</p>}
+          </div>
+          {v.setting && <p className="setting-callout">{v.setting}</p>}
         </aside>
         <div className="play-middle">
           <div className="play-location">
-            <button aria-label="Mở bản đồ" onClick={() => setPanel('map')}>
-              <MapPin size={19} />
-              {me.place ? here.name : 'Trước cửa ' + here.name}
+            <button className="loc-trigger" aria-label="Mở bản đồ" onClick={() => setPanel('map')}>
+              <MapPin size={18} />
+              <span>{me.place ? here.name : 'Trước cửa ' + here.name}</span>
+              {me.zone && <em className="loc-zone">{area(v, here.id, me.zone)}</em>}
             </button>
-            <div>
+            <div className="nearby-strip">
               {nearby.length ? (
                 nearby.map((r) => (
-                  <button key={r.id} onClick={() => inspect(r.id)}>
+                  <button key={r.id} className="nearby-chip" onClick={() => inspect(r.id)}>
+                    <Avatar id={r.id} name={r.name} size="sm" />
                     {r.name}
                   </button>
                 ))
@@ -978,15 +1223,38 @@ export default function PlaySession({ id, example }: { id: string; example?: str
             )}
             {revision === 0 && (
               <div className="play-start">
-                <Chats size={24} />
+                <div className="play-start-icon">
+                  <Chats size={22} />
+                </div>
+                <span className="play-start-kicker tabular">
+                  {stamp(v.elapsed)} · {here.name}
+                  {me.zone ? ' · ' + (area(v, here.id, me.zone) ?? '') : ''}
+                </span>
                 <h2>
                   {me.name} đang ở {here.name}
                 </h2>
+                {v.setting && <p className="play-start-setting">{v.setting}</p>}
                 <p>
                   {nearby.length
                     ? 'Trò chuyện tại đây, nhắn tin hoặc gọi điện cho người ở xa.'
                     : 'Bạn có thể đi nơi khác, đợi một lúc, gọi điện hoặc nhắn tin.'}
                 </p>
+                {nearby.length > 0 && (
+                  <div className="play-start-people">
+                    <div className="avatar-stack">
+                      {nearby.slice(0, 6).map((p) => (
+                        <Avatar key={p.id} id={p.id} name={p.name} size="sm" />
+                      ))}
+                    </div>
+                    <span>
+                      {nearby
+                        .slice(0, 3)
+                        .map((p) => p.name)
+                        .join(', ')}
+                      {nearby.length > 3 ? ` và ${nearby.length - 3} người khác` : ''} ở gần đây
+                    </span>
+                  </div>
+                )}
               </div>
             )}
             {watchingHuy && !line && !sawReturn && (
@@ -1128,6 +1396,9 @@ export default function PlaySession({ id, example }: { id: string; example?: str
             )}
             <fieldset disabled={locked}>
               {!line && <PersonalActions v={v} send={send} />}
+              {v.package.intimacy_mode && v.package.intimacy_mode !== 'general' && (
+                <ModeToggle v={v} onUpdate={setView} />
+              )}
               {line && v.unspoken && (
                 <div className="play-invite play-unsaid">
                   <span>
@@ -1450,37 +1721,39 @@ export default function PlaySession({ id, example }: { id: string; example?: str
                   <small>Có thể ghép nhiều bước. Ví dụ *Tôi nhìn quanh* “Chào mọi người!”</small>
                 </div>
               )}
-              <div className="play-input">
-                <textarea
-                  aria-label="Lượt nhập vai"
-                  maxLength={2000}
-                  value={text}
-                  onChange={(e) => setText(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
-                      e.preventDefault()
-                      void send(text)
+              <div className="composer-dock">
+                <div className="play-input">
+                  <textarea
+                    aria-label="Lượt nhập vai"
+                    maxLength={2000}
+                    value={text}
+                    onChange={(e) => setText(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                        e.preventDefault()
+                        void send(text)
+                      }
+                    }}
+                    placeholder={
+                      line?.phase === 'connected'
+                        ? '"Nói qua điện thoại" hoặc *cúp máy*'
+                        : '"Lời nói" hoặc *hành động*'
                     }
-                  }}
-                  placeholder={
-                    line?.phase === 'connected'
-                      ? '"Nói qua điện thoại" hoặc *cúp máy*'
-                      : '"Lời nói" hoặc *hành động*'
-                  }
-                />
-                <button
-                  aria-label="Thực hiện lượt"
-                  className="play-go"
-                  disabled={!text.trim() || text === '""' || text === '**'}
-                  onClick={() => void send(text)}
-                >
-                  <ArrowUp weight="bold" size={20} />
-                </button>
-              </div>
-              <div className="play-mark">
-                <button onClick={() => insert('"')}>“Lời nói”</button>
-                <button onClick={() => insert('*')}>*Hành động*</button>
-                <button onClick={() => void send('*Tôi chờ 15 phút*')}>Chờ 15 phút</button>
+                  />
+                  <button
+                    aria-label="Thực hiện lượt"
+                    className="play-go"
+                    disabled={!text.trim() || text === '""' || text === '**'}
+                    onClick={() => void send(text)}
+                  >
+                    <ArrowUp weight="bold" size={20} />
+                  </button>
+                </div>
+                <div className="play-mark">
+                  <button onClick={() => insert('"')}>“Lời nói”</button>
+                  <button onClick={() => insert('*')}>*Hành động*</button>
+                  <button onClick={() => void send('*Tôi chờ 15 phút*')}>Chờ 15 phút</button>
+                </div>
               </div>
             </fieldset>
           </div>
@@ -1489,7 +1762,12 @@ export default function PlaySession({ id, example }: { id: string; example?: str
           <button className="play-close" aria-label="Đóng thẻ" onClick={() => setPanel('')}>
             <X />
           </button>
-          <Inspector v={v} selected={selected || nearby[0]?.id || me.id} select={setSelected} />
+          <Inspector
+            v={v}
+            selected={selected || nearby[0]?.id || me.id}
+            select={setSelected}
+            nearbyIds={nearby.map((p) => p.id)}
+          />
         </aside>
       </div>
     </div>
