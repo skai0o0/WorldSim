@@ -2,11 +2,14 @@
 
 import re
 
+from ..life.rules import effective_zone_access, role_matches
 from ..scene.planner import normalize
 from .contracts import TableView
 
 
-def permitted(person, site, zone):
+def permitted(person, site, zone, *, minute=None, access_rules=()):
+    if access_rules and minute is not None:
+        return effective_zone_access(person, site, zone, minute, access_rules)
     return {
         "public": True,
         "staff": person.work == site.id,
@@ -16,6 +19,29 @@ def permitted(person, site, zone):
     }[zone.access]
 
 
+def is_locked(world, site_id, zone_id):
+    rooms = world.zones.get(site_id, {})
+    zone_obj = rooms.get(zone_id)
+    if zone_obj is None:
+        return False
+    return bool(world.state.get("locks", {}).get(f"{site_id}:{zone_id}", zone_obj.locked))
+
+
+def can_lock(world, actor, site, zone_obj):
+    if not zone_obj.lockable:
+        return False
+    return (
+        permitted(
+            world.people[actor],
+            site,
+            zone_obj,
+            minute=world.minute,
+            access_rules=world.package.access_rules,
+        )
+        or zone(world, actor, site.id) == zone_obj.id
+    )
+
+
 def initialize(world):
     world.stations = {}
     world.zones = {}
@@ -23,17 +49,41 @@ def initialize(world):
         if not site.zones:
             continue
         world.zones[site.id] = {z.id: z for z in site.zones}
-        # A station is a preference. It cannot bypass a closed or restricted passage.
+        # A station is a preference. It cannot bypass an authored closed or restricted passage,
+        # while runtime door locks during play do not evict occupants already inside a room.
         for z in site.zones:
             for actor in z.stations:
-                if z.id in routes(world, actor, site):
+                static_allowed = {
+                    cand.id
+                    for cand in site.zones
+                    if permitted(
+                        world.people[actor],
+                        site,
+                        cand,
+                        minute=world.minute,
+                        access_rules=world.package.access_rules,
+                    )
+                    and not cand.locked
+                }
+                if z.id in site.reached(static_allowed):
                     world.stations[site.id, actor] = z.id
 
 
 def routes(world, actor, site, origin=None):
     if not site.zones:
         return {}
-    allowed = {z.id for z in site.zones if permitted(world.people[actor], site, z)}
+    allowed = {
+        z.id
+        for z in site.zones
+        if permitted(
+            world.people[actor],
+            site,
+            z,
+            minute=world.minute,
+            access_rules=world.package.access_rules,
+        )
+        and (z.id == origin or not is_locked(world, site.id, z.id))
+    }
     return site.reached(allowed, origin)
 
 
@@ -77,6 +127,19 @@ def crossing(world, destination, trace):
         return "already_here"
     route = paths(world).get(target)
     if not route:
+        unlocked_allowed = {
+            z.id
+            for z in world.sites[place].zones
+            if permitted(
+                world.people[actor],
+                world.sites[place],
+                z,
+                minute=world.minute,
+                access_rules=world.package.access_rules,
+            )
+        }
+        if target in world.sites[place].reached(unlocked_allowed, origin):
+            return "zone_locked"
         return "zone_restricted"
     trace["route"] = {"site": place, "zones": [origin, *route], "minutes": len(route)}
     world.state.pop("posture", None)
@@ -343,3 +406,212 @@ def handle(world, step, trace):
             "put_item": f"đặt {step.get('item', '')} xuống bàn.",
         }[kind]
         world.emit(kind, actor, description, audience=others)
+
+
+def find_object(world, site, area, *, object_id=None, name=None):
+    item = held(world)
+    if item and (
+        (object_id and item["id"] == object_id)
+        or (name and normalize(item["name"]) == name)
+    ):
+        for z in world.sites[site].zones:
+            for obj in z.objects:
+                if obj.id == item["id"]:
+                    return obj, True
+    for obj in objects(world, site, area):
+        if (object_id and obj.id == object_id) or (
+            name and normalize(obj.name) == name
+        ):
+            return obj, False
+    return None, False
+
+
+def toggle_lock(world, target_zone_name, lock, trace):
+    actor = world.actor
+    place = world.me["place"]
+    rooms = world.zones.get(place, {})
+    if not rooms:
+        return "unknown_zone"
+    origin = zone(world, actor)
+    site_obj = world.sites[place]
+    if target_zone_name:
+        target = next(
+            (
+                z
+                for z in rooms.values()
+                if normalize(z.name) == normalize(target_zone_name)
+            ),
+            None,
+        )
+        if not target:
+            return "unknown_zone"
+        origin_obj = rooms[origin]
+        if (
+            target.id != origin
+            and target.id not in origin_obj.links
+            and origin not in target.links
+        ):
+            return "out_of_range"
+    else:
+        target = rooms[origin]
+    if not target.lockable:
+        return "not_lockable"
+    if not can_lock(world, actor, site_obj, target):
+        return "zone_restricted"
+    currently = is_locked(world, place, target.id)
+    if currently == lock:
+        return "already_locked" if lock else "already_unlocked"
+    world.state.setdefault("locks", {})[f"{place}:{target.id}"] = lock
+    trace["lock"] = {"site": place, "zone": target.id, "locked": lock}
+    verb = "khóa cửa " if lock else "mở khóa cửa "
+    world.emit("lock", actor, verb + target.name + ".")
+    return None
+
+
+def read_object(world, item_name, trace):
+    actor = world.actor
+    site = world.me["place"]
+    if not site or site not in world.zones:
+        return "object_missing"
+    obj, _ = find_object(world, site, zone(world, actor), name=normalize(item_name))
+    if not obj:
+        return "object_missing"
+    text = (
+        obj.name + " · " + (obj.readable_text or obj.description or "Không thấy nội dung.")
+    )
+    world.emit("read_object", actor, text, audience=[actor])
+    trace["object"] = obj.id
+    return None
+
+
+def wear_item(world, item_name, trace):
+    actor = world.actor
+    site = world.me["place"]
+    if not site or site not in world.zones:
+        return "object_missing"
+    area = zone(world, actor)
+    obj, carried = find_object(world, site, area, name=normalize(item_name))
+    if not obj:
+        return "object_missing"
+    if not obj.wearable:
+        return "not_wearable"
+    if carried:
+        world.state.pop("held_item", None)
+    world.state.setdefault("moved", {}).setdefault(site, {})[obj.id] = None
+    world.state.setdefault("worn", {})[actor] = obj.id
+    world.me["outfit"] = obj.name
+    trace["object"] = obj.id
+    world.emit("wear", actor, f"mặc {obj.name}.")
+    return None
+
+
+def give_item(world, item_name, target, trace):
+    actor = world.actor
+    site = world.me["place"]
+    item = held(world)
+    if not item:
+        return "not_held"
+    if item_name and normalize(item["name"]) != normalize(item_name):
+        return "not_held"
+    r = world.residents[target]
+    if not world.available(target) or world.disposition(target, actor)[0] in (
+        "guarded",
+        "upset",
+    ):
+        world.emit(
+            "decline",
+            target,
+            f"không nhận {item['name']}.",
+            actor,
+            audience=world.present(site, actor),
+        )
+        trace["object"] = item["id"]
+        trace["decision"] = "declined"
+        return None
+    world.state.pop("held_item", None)
+    world.state.setdefault("inventory", {}).setdefault(target, []).append(item)
+    tie = r["ties"].get(actor)
+    if tie and tie.get("gift_day") != world.day:
+        tie["gift_day"] = world.day
+        tie["closeness"] = min(100, tie["closeness"] + 1)
+        tie["source"] = {"kind": "gift", "at": world.state["at"], "source": actor}
+    trace["object"] = item["id"]
+    trace["recipient"] = target
+    world.emit(
+        "give_item", actor, f"đưa {item['name']} cho {world.people[target].name}.", target
+    )
+    return None
+
+
+def use_affordance(world, object_id, affordance_id, trace):
+    actor = world.actor
+    site = world.me["place"]
+    if not site or site not in world.zones:
+        return "object_missing"
+    area = zone(world, actor)
+    obj, _ = find_object(world, site, area, object_id=object_id)
+    if not obj:
+        return "object_missing"
+    aff = next((a for a in obj.affordances if a.id == affordance_id), None)
+    if not aff:
+        return "unsupported"
+    if not role_matches(aff.requires_role, world.people[actor], site):
+        return "role_restricted"
+    if aff.requires_free_hands and (world.state.get("glass") or held(world)):
+        return "hands"
+    current_state = world.state.get("object_states", {}).get(obj.id, obj.initial_state)
+    if aff.requires_state and current_state != aff.requires_state:
+        return "wrong_object_state"
+    zone_obj = world.zones[site][area]
+    bystanders = [i for i in world.present(site, actor) if i != actor]
+    if aff.requires_privacy == "private":
+        if zone_obj.privacy != "private" or bystanders:
+            return "privacy_needed"
+    elif (
+        aff.requires_privacy == "semi_private"
+        and zone_obj.privacy not in ("semi_private", "private")
+    ):
+        return "privacy_needed"
+    charges = world.state.get("object_charges", {}).get(obj.id, obj.charges)
+    if aff.effect.consume_charge and charges is not None and charges <= 0:
+        return "depleted"
+    if aff.cost and world.me["cash"] < aff.cost:
+        return "no_funds"
+    if aff.cost:
+        world.me["cash"] -= aff.cost
+    if aff.effect.consume_charge and charges is not None:
+        world.state.setdefault("object_charges", {})[obj.id] = charges - 1
+    if aff.effect.next_state is not None:
+        world.state.setdefault("object_states", {})[obj.id] = aff.effect.next_state
+    if aff.effect.energy:
+        world.me["energy"] = max(0, min(100, world.me["energy"] + aff.effect.energy))
+    if aff.effect.hunger:
+        world.me["hunger"] = max(0, min(100, world.me["hunger"] + aff.effect.hunger))
+    if aff.effect.stress:
+        current_stress = world.me.get("stress", 20)
+        world.me["stress"] = max(0, min(100, current_stress + aff.effect.stress))
+    if aff.effect.posture:
+        world.state["posture"] = aff.effect.posture
+    if aff.effect.expression:
+        world.state.update(
+            gesture_until=world.state["at"] + 2,
+            gesture={"expression": aff.effect.expression},
+        )
+    if aff.effect.minutes > 0:
+        world.advance(aff.effect.minutes)
+    trace["affordance"] = {
+        "object": obj.id,
+        "affordance": aff.id,
+        "cost": aff.cost,
+        "minutes": aff.effect.minutes,
+        "visibility": aff.visibility,
+    }
+    world.emit("affordance", actor, aff.actor_text, audience=[actor])
+    if aff.visibility == "zone" and bystanders:
+        world.emit(
+            "affordance",
+            actor,
+            aff.witness_text or aff.actor_text,
+            audience=bystanders,
+        )
+    return None

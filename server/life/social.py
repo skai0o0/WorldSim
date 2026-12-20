@@ -10,7 +10,7 @@ class Social:
         person = self.residents[actor]
         default = person["ties"][target]
         terms = {"self_term": default["own"], "address_term": default["other"]}
-        if self.engine != "life_v3":
+        if self.engine not in ("life_v3", "life_v4"):
             return terms
         forms = self.forms.get((actor, target))
         if not forms:

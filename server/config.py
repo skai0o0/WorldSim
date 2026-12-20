@@ -50,6 +50,16 @@ TEMPLATES = {
 }
 
 
+def approved_owner_bases() -> set[str]:
+    allowed = {LOCAL, PUBLIC}
+    if configured := os.getenv("WORLDSIM_INFERENCE_BASE_URL", "").strip().rstrip("/"):
+        allowed.add(configured)
+    for extra in os.getenv("WORLDSIM_OWNER_ALLOWED_URLS", "").split(","):
+        if clean := extra.strip().rstrip("/"):
+            allowed.add(clean)
+    return allowed
+
+
 @dataclass(frozen=True)
 class Settings:
     """Immutable backend route. Only the profile projection may leave the server."""
@@ -65,10 +75,20 @@ class Settings:
     reasoning: str = "off"
     budget: int | None = None
     max_tokens: int = 512
+    allow_adult: bool | None = None
+    tasks: tuple[str, ...] = ("chat", "writer", "logic", "decision")
+
+    @property
+    def allows_adult(self) -> bool:
+        return (
+            self.allow_adult
+            if self.allow_adult is not None
+            else self.endpoint in ("owner_inference", "custom")
+        )
 
     def __post_init__(self):
         url = urlsplit(self.base)
-        if self.endpoint == "owner_inference" and self.base not in {LOCAL, PUBLIC}:
+        if self.endpoint == "owner_inference" and self.base not in approved_owner_bases():
             raise ValueError("Unapproved owner inference address")
         if self.endpoint in HOSTED and self.base != HOSTED[self.endpoint][0]:
             raise ValueError("Hosted credentials require the original API root")

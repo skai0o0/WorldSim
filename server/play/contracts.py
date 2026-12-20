@@ -5,6 +5,7 @@ from uuid import UUID
 from pydantic import BaseModel, Field
 
 from ..life.package import FieldRuling, Furnishing, Key, Package, Record
+from ..life.psychology import ActiveGoal, SecretRecord
 
 
 class PlayMemory(Record):
@@ -25,6 +26,7 @@ class Temperament(Record):
     generosity: Score = 50
     patience: Score = 50
     focus: Score = 50
+    discretion: Score = 50
 
 
 class FriendshipRule(Record):
@@ -41,6 +43,31 @@ class RomanticInterest(Record):
     attraction: Score
     approach: Literal["open", "reserved", "unavailable"] = "open"
     hand_holding: Literal["ask", "avoid"] = "avoid"
+    intimacy_ceiling: Literal["hand", "kiss", "intimate"] = "hand"
+    privacy_preference: Literal["any_quiet", "private_room", "private_locked"] = (
+        "private_room"
+    )
+    requires_dating: bool = True
+
+
+class IntimacyState(BaseModel):
+    partner: str
+    place: str
+    zone: str | None = None
+    stage: Literal[
+        "close_touch", "embrace_kiss", "intimate_touch", "explicit_intimacy", "afterglow"
+    ]
+    status: Literal["agreed", "active"]
+    started_at: int
+    expires_at: int
+
+
+class IntimacyModeUpdate(Record):
+    mode: Literal["general", "romantic_fade", "adult_explicit"]
+
+
+class AgeVerifyRequest(Record):
+    confirmed_adult: bool
 
 
 class DatingRule(Record):
@@ -112,17 +139,26 @@ class PlayStart(Record):
     minute: int = Field(ge=0, lt=1440, strict=True)
     place: Key
     setting: str = Field(default="", max_length=450)
-    voices: dict[Key, str] = Field(default_factory=dict, max_length=32)
-    notes: dict[Key, str] = Field(default_factory=dict, max_length=32)
-    boundaries: dict[Key, str] = Field(default_factory=dict, max_length=32)
-    memories: list[PlayMemory] = Field(default_factory=list, max_length=96)
-    temperaments: dict[Key, Temperament] = Field(default_factory=dict, max_length=32)
+    voices: dict[Key, str] = Field(default_factory=dict, max_length=64)
+    notes: dict[Key, str] = Field(default_factory=dict, max_length=64)
+    boundaries: dict[Key, str] = Field(default_factory=dict, max_length=64)
+    memories: list[PlayMemory] = Field(default_factory=list, max_length=256)
+    temperaments: dict[Key, Temperament] = Field(default_factory=dict, max_length=64)
     friendship_rule: FriendshipRule = Field(default_factory=FriendshipRule)
-    interests: list[RomanticInterest] = Field(default_factory=list, max_length=256)
+    interests: list[RomanticInterest] = Field(default_factory=list, max_length=512)
     dating_rule: DatingRule = Field(default_factory=DatingRule)
-    private_circle: list[Key] = Field(default_factory=list, max_length=32)
+    private_circle: list[Key] = Field(default_factory=list, max_length=64)
     water: dict[Key, Annotated[int, Field(strict=True, ge=0, le=100)]] = Field(
-        default_factory=dict, max_length=12
+        default_factory=dict, max_length=24
+    )
+    goals: dict[Key, list[ActiveGoal]] = Field(
+        default_factory=dict, max_length=64, exclude_if=lambda v: not v
+    )
+    secrets: list[SecretRecord] = Field(
+        default_factory=list, max_length=64, exclude_if=lambda v: not v
+    )
+    intimacy_mode: Literal["general", "romantic_fade", "adult_explicit"] | None = Field(
+        default=None, exclude_if=lambda v: v is None
     )
 
 
@@ -191,6 +227,8 @@ class PlayerCard(BaseModel):
     condition: str
     energy: int
     hunger: int
+    stress: int = 20
+    social: int = 55
     cash: int
     relationship: dict | None = None
     address: AddressView | None = None
@@ -252,6 +290,9 @@ class PlayView(PlaySave):
     friendship_rule: FriendshipRule
     dating_rule: DatingRule
     hand_request: HandRequest | None
+    intimacy: IntimacyState | None = None
+    intimacy_mode: Literal["general", "romantic_fade", "adult_explicit"] = "general"
+    age_verified: bool = False
     phone_call: PhoneCall | None
     unspoken: str | None
     private_circle: list[str]

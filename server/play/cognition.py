@@ -2,7 +2,6 @@
 
 import asyncio
 import json
-import os
 import re
 from dataclasses import replace
 from time import perf_counter
@@ -11,9 +10,9 @@ from typing import Literal
 import anyio
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from ..config import LOCAL
 from ..decisions import Choice, DecisionError, DecisionRequest, decide
 from ..inference import StreamError
+from ..routing import TaskRouter
 from ..scene.planner import normalize
 from .courtship import feel, on_distress
 from .development import experience, style
@@ -136,10 +135,15 @@ def request_for(model, packet):
     return DecisionRequest(model=model, state=packet, questions=questions)
 
 
-async def hosted(model, packet, call):
+async def hosted(model, packet, call, *, verified_models=None, api_key=None):
     request = request_for(model, packet)
     call["questions"] = len(request.questions)
-    result = await decide(request)
+    if verified_models is None and api_key is None:
+        result = await decide(request)
+    else:
+        result = await decide(
+            request, verified_models=verified_models, api_key=api_key
+        )
     call.update(result.usage.model_dump(exclude_none=True))
     hits = []
     for name in request.questions:
@@ -163,21 +167,34 @@ def parse(raw, count):
     return decision
 
 
-async def appraise(settings, generator, packet):
-    model = os.getenv("WORLDSIM_PLAY_DECISION_MODEL", "").strip()
+async def appraise(settings, generator, packet, *, session_id=None):
+    resolution = TaskRouter.ensure(settings).resolve_decision(
+        session_id=session_id,
+        sensitivity=packet.get("sensitivity", "standard"),
+    )
     lending = loan_options(packet.get("loan", {}))
     calls = []
-    if not model and (
-        settings.base != LOCAL
-        or not settings.key
-        or settings.endpoint != "owner_inference"
-    ):
-        return None, "local_unavailable", calls
-    for attempt in range(1 if model else 2):
+    if resolution["mode"] == "unavailable":
+        return None, resolution["error"], calls
+    is_hosted = resolution["mode"] == "openrouter_decisions"
+    route = None if is_hosted else resolution["route"]
+    model = resolution["model"] if is_hosted else None
+    provider = (
+        "openrouter"
+        if is_hosted
+        else (
+            "local"
+            if route.endpoint in ("owner_inference", "custom")
+            else route.endpoint
+        )
+    )
+    for attempt in range(1 if is_hosted else 2):
         call = {
-            "requested_model": model or settings.model,
+            "requested_model": model if is_hosted else route.model,
+            "profile_id": resolution["profile_id"],
+            "routing_policy": resolution["policy"],
             "stage": "decision",
-            "provider": "openrouter" if model else "local",
+            "provider": provider,
             "questions": 3,
         }
         calls.append(call)
@@ -185,8 +202,14 @@ async def appraise(settings, generator, packet):
         metrics = {}
         try:
             async with asyncio.timeout(30):
-                if model:
-                    decision = await hosted(model, packet, call)
+                if is_hosted:
+                    decision = await hosted(
+                        model,
+                        packet,
+                        call,
+                        verified_models=resolution.get("verified_models"),
+                        api_key=resolution.get("key"),
+                    )
                 else:
                     moves = list(MOVES)
                     instruction = SYSTEM
@@ -247,7 +270,7 @@ Available choices: """ + json.dumps(lending)
                         else ""
                     )
                     raw = await generator(
-                        replace(settings, max_tokens=96),
+                        replace(route, max_tokens=96),
                         [
                             {"role": "system", "content": instruction},
                             {
@@ -307,8 +330,10 @@ Available choices: """ + json.dumps(lending)
     return None, "decision_invalid", calls
 
 
-def choose(settings, generator, packet):
-    return anyio.from_thread.run(appraise, settings, generator, packet)
+def choose(settings, generator, packet, *, session_id=None):
+    return anyio.from_thread.run(
+        lambda: appraise(settings, generator, packet, session_id=session_id)
+    )
 
 
 def pause_requested(world, choice):
@@ -359,12 +384,21 @@ def evaluate(world, choice, decision):
         and not (tie and tie["friction"])
     ):
         return decision, {}
+    from ..life.psychology import adjust_needs
+
     mood, duration, axis, amount = {
         "hurt": ("upset", 90, "friction", 3),
         "pressure": ("guarded", 120, "friction", 4),
         "care": ("at_ease", 45, "closeness", 1),
         "repair": ("settling", 30, "friction", -1),
     }[reaction]
+    stress_delta, social_delta = {
+        "hurt": (10, -6),
+        "pressure": (14, -8),
+        "care": (-5, 6),
+        "repair": (-4, 3),
+    }[reaction]
+    adjust_needs(person, stress_delta=stress_delta, social_delta=social_delta)
     if old == "guarded" and reaction in ("care", "repair", "hurt"):
         on_distress(world, actor, other, reaction)
         return decision, {}

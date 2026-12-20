@@ -7,7 +7,7 @@ from .access import gate_news
 from .package import Package
 
 ENGINE = "life_v3"
-SUPPORTED = {"life_v1", "life_v2", ENGINE}
+SUPPORTED = {"life_v1", "life_v2", ENGINE, "life_v4"}
 
 
 def digest(value):
@@ -18,7 +18,7 @@ def digest(value):
     ).hexdigest()
 
 
-def initial(package: Package):
+def initial(package: Package, engine: str = ENGINE):
     state = {
         "day": 0,
         "people": {},
@@ -29,7 +29,7 @@ def initial(package: Package):
         "board": None,
     }
     for profile in package.effective_people().values():
-        state["people"][profile.id] = {
+        entry = {
             "place": profile.home,
             "destination": None,
             "activity": "sleep",
@@ -46,6 +46,10 @@ def initial(package: Package):
             "worked": 0,
             "message": None,
         }
+        if engine == "life_v4":
+            entry["stress"] = 20
+            entry["social"] = 55
+        state["people"][profile.id] = entry
     for bond in package.bonds:
         state["people"][bond.actor]["ties"][bond.target] = {
             "kind": bond.kind,

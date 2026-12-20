@@ -5,6 +5,7 @@ from collections import defaultdict
 from datetime import timedelta
 
 from .access import Access
+from .psychology import adjust_needs, choose_leisure_activity
 from .social import Social
 from .state import ENGINE, SUPPORTED, digest, reduce_event
 
@@ -29,7 +30,9 @@ class Day(Social, Access):
         self.delayed = {}
         gate = package.gate
         self.gate = (
-            gate if engine == "life_v3" and gate and gate.day == self.day else None
+            gate
+            if engine in ("life_v3", "life_v4") and gate and gate.day == self.day
+            else None
         )
         self.exchange = package.exchange
         self.orders = {}
@@ -95,9 +98,32 @@ class Day(Social, Access):
             },
         )
         for p in self.people.values():
-            self.schedule(390, 0, p.id, self.wake)
-            self.schedule(1260, 5, p.id, self.personal_time)
-            self.schedule(1350, 0, p.id, self.sleep)
+            if self.engine == "life_v4":
+                travel = self.sites[p.home].walk + self.sites[p.work].walk
+                sh_start, sh_finish = p.effective_hours()
+                wake_at = (
+                    p.wake_minute
+                    if p.wake_minute is not None
+                    else min(390, max(180, sh_start - travel - 15))
+                )
+                sleep_at = (
+                    p.sleep_minute
+                    if p.sleep_minute is not None
+                    else max(1350, min(1435, sh_finish + travel + 10))
+                )
+                personal_at = (
+                    min(1260, sleep_at - 20)
+                    if sh_finish <= 1220
+                    else max(wake_at + 20, sh_start - travel - 30)
+                )
+                self.schedule(wake_at, 0, p.id, self.wake)
+                if wake_at < personal_at < sleep_at:
+                    self.schedule(personal_at, 5, p.id, self.personal_time)
+                self.schedule(sleep_at, 0, p.id, self.sleep)
+            else:
+                self.schedule(390, 0, p.id, self.wake)
+                self.schedule(1260, 5, p.id, self.personal_time)
+                self.schedule(1350, 0, p.id, self.sleep)
         if self.package.report and self.day == 1:
             report = self.package.report
             self.schedule(
@@ -139,8 +165,15 @@ class Day(Social, Access):
         if shift:
             self.shifts[actor] = shift
             travel = self.sites[p.home].walk + self.sites[p.work].walk
-            self.schedule(shift.start - travel, 0, actor, self.leave, p.work)
-            self.schedule(shift.finish, 0, actor, self.finish)
+            sh_start, sh_finish = (
+                shift.effective_hours()
+                if self.engine == "life_v4"
+                else (shift.start, shift.finish)
+            )
+            self.schedule(sh_start - travel, 0, actor, self.leave, p.work)
+            self.schedule(sh_finish, 0, actor, self.finish)
+        elif self.engine == "life_v4":
+            self._schedule_day_off_outing(actor)
         self.record(
             "wake",
             actor,
@@ -155,9 +188,28 @@ class Day(Social, Access):
             },
         )
 
+    def _schedule_day_off_outing(self, actor):
+        p, r = self.people[actor], self.residents[actor]
+        if r.get("social", 55) >= 50 or r["energy"] < 45:
+            return
+        candidates = [s.id for s in self.package.places if s.id != p.home]
+        if not candidates:
+            return
+        idx = int(digest([self.package.seed, self.day, actor, "outing"])[:8], 16) % len(
+            candidates
+        )
+        dest = candidates[idx]
+        if self.minute < 600:
+            self.schedule(600, 0, actor, self.leave, dest)
+            self.schedule(960, 0, actor, self.leave, p.home)
+
     def leave(self, actor, destination):
         p, r = self.people[actor], self.residents[actor]
-        if r["place"] != (p.home if destination == p.work else p.work):
+        if self.engine != "life_v4" and r["place"] != (
+            p.home if destination == p.work else p.work
+        ):
+            raise ValueError("invalid_departure")
+        if r["place"] is None:
             raise ValueError("invalid_departure")
         travel = self.sites[r["place"]].walk + self.sites[destination].walk
         self.record(
@@ -223,19 +275,38 @@ class Day(Social, Access):
     def finish(self, actor):
         p, r = self.people[actor], self.residents[actor]
         shift = self.shifts[actor]
+        sh_start, sh_finish = (
+            shift.effective_hours()
+            if self.engine == "life_v4"
+            else (shift.start, shift.finish)
+        )
         if (
             r["place"] != p.work
             or r["activity"] != "work"
-            or self.minute != shift.finish
+            or self.minute != sh_finish
         ):
             raise ValueError("invalid_attendance")
-        minutes = shift.finish - shift.start - r["worked"] - self.delayed.get(actor, 0)
+        minutes = sh_finish - sh_start - r["worked"] - self.delayed.get(actor, 0)
+        extra = {}
+        if self.engine == "life_v4":
+            coworkers = any(
+                i != actor and other["place"] == p.work
+                for i, other in self.residents.items()
+            )
+            extra = {
+                "stress": min(100, r.get("stress", 20) + max(2, minutes // 120)),
+                "social": min(
+                    100,
+                    max(0, r.get("social", 55) + (3 if coworkers else -2)),
+                ),
+            }
         changes = {
             actor: {
                 "cash": r["cash"] + p.wage,
                 "energy": max(0, r["energy"] - minutes // 11),
                 "worked": minutes,
                 "hunger": min(100, r["hunger"] + minutes // 14),
+                **extra,
             }
         }
         receipt = self.observe(actor, "wages", actor, amount=p.wage)
@@ -360,6 +431,11 @@ class Day(Social, Access):
 
     def miss_meal(self, actor, place, reason):
         r = self.residents[actor]
+        extra = (
+            {"stress": min(100, r.get("stress", 20) + 8)}
+            if self.engine == "life_v4"
+            else {}
+        )
         self.record(
             "no_meal",
             actor,
@@ -369,6 +445,7 @@ class Day(Social, Access):
                 actor: {
                     "hunger": r["hunger"] + 32,
                     "energy": max(0, r["energy"] - 18),
+                    **extra,
                 }
             },
             seen={actor: self.observe(actor, reason, place)},
@@ -445,6 +522,19 @@ class Day(Social, Access):
                 receipt["role"] = "received"
                 giver["role"] = "gave"
             ties = self.change_tie(actor, helper, receipt, closeness=1)
+            extra_actor = (
+                {
+                    "stress": max(0, recipient.get("stress", 20) - 5),
+                    "social": min(100, recipient.get("social", 55) + 8),
+                }
+                if self.engine == "life_v4"
+                else {}
+            )
+            extra_helper = (
+                {"social": min(100, other.get("social", 55) + 6)}
+                if self.engine == "life_v4"
+                else {}
+            )
             self.record(
                 "shared",
                 actor,
@@ -457,8 +547,9 @@ class Day(Social, Access):
                         "hunger": 30,
                         "ties": ties,
                         "energy": min(100, recipient["energy"] + 12),
+                        **extra_actor,
                     },
-                    helper: {"hunger": 30},
+                    helper: {"hunger": 30, **extra_helper},
                 },
                 seen={
                     actor: receipt,
@@ -487,6 +578,8 @@ class Day(Social, Access):
 
     def evening_plan(self, actor):
         p, r = self.people[actor], self.residents[actor]
+        if self.engine == "life_v4":
+            return choose_leisure_activity(p, r, self.package.meal_price)
         pursuit = p.pursuit
         if r["place"] != p.home or r["energy"] < 30 or r["hunger"] >= 85:
             pursuit, reason = "rest", "fatigue"
@@ -521,10 +614,21 @@ class Day(Social, Access):
 
     def sleep(self, actor):
         r = self.residents[actor]
+        extra = {}
+        if self.engine == "life_v4":
+            probe = {"stress": r.get("stress", 20), "social": r.get("social", 55)}
+            adjust_needs(probe, stress_delta=-10, social_delta=-3)
+            extra = probe
         self.record(
             "sleep",
             actor,
-            changes={actor: {"activity": "sleep", "energy": max(0, r["energy"] - 12)}},
+            changes={
+                actor: {
+                    "activity": "sleep",
+                    "energy": max(0, r["energy"] - 12),
+                    **extra,
+                }
+            },
         )
 
     def appointment(self, actor):

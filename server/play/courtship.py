@@ -400,6 +400,22 @@ def publish(world, line):
     if intent.startswith("date_"):
         change(world, speaker, listener, intent.removeprefix("date_"), line)
         return
+    if intent in (
+        "agreed_close",
+        "refused_close",
+        "agreed_kiss",
+        "refused_kiss",
+        "agreed_intimate",
+        "refused_intimate",
+        "agreed_explicit",
+        "refused_explicit",
+        "suggest_private_room",
+        "slow_down_intimacy",
+    ):
+        from . import intimacy
+
+        intimacy.finalize(world, speaker, listener, intent, line)
+        return
     spoken(world, speaker, listener, intent, line)
     if intent == "refused_hand":
         world.state.setdefault("touch_refusals", {})[speaker] = world.day

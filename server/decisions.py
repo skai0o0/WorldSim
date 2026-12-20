@@ -1,6 +1,7 @@
 """Server-side OpenRouter choice adapter. This path is never part of a chat turn."""
 
 import os
+from dataclasses import dataclass, field
 from typing import Literal
 
 import httpx
@@ -14,6 +15,28 @@ ROOT = HOSTED["openrouter"][0]
 
 class DecisionError(Exception):
     pass
+
+
+@dataclass(frozen=True)
+class DecisionProfile:
+    id: str
+    model: str
+    endpoint: str = "openrouter"
+    key: str = field(default="", repr=False)
+    allow_adult: bool = False
+    verified: bool = False
+
+    @property
+    def public(self) -> dict[str, object]:
+        return {
+            "id": self.id,
+            "model": self.model,
+            "endpoint": self.endpoint,
+            "protocol": "decisions",
+            "configured": bool(self.key),
+            "allow_adult": self.allow_adult,
+            "verified": self.verified,
+        }
 
 
 class Choice(BaseModel):
@@ -82,17 +105,28 @@ def validate_response(request: DecisionRequest, payload, require_probabilities=F
     return result
 
 
-async def decide(request: DecisionRequest, *, require_probabilities=False, transport=None):
-    key = os.getenv("OPENROUTER_API_KEY")
+async def decide(
+    request: DecisionRequest,
+    *,
+    require_probabilities=False,
+    transport=None,
+    verified_models: set[str] | frozenset[str] | None = None,
+    api_key: str | None = None,
+):
+    key = api_key if api_key is not None else os.getenv("OPENROUTER_API_KEY")
     if os.getenv("WORLDSIM_ENABLE_HOSTED") != "1" or not key:
         raise DecisionError("hosted_disabled")
     try:
         async with httpx.AsyncClient(
             timeout=15, follow_redirects=False, trust_env=False, transport=transport
         ) as client:
-            models = await catalog(client, ROOT + "/models?output_modalities=decisions", key)
-            if request.model not in models:
-                raise DecisionError("model_unavailable")
+            if verified_models is not None:
+                if request.model not in verified_models:
+                    raise DecisionError("model_unavailable")
+            else:
+                models = await catalog(client, ROOT + "/models?output_modalities=decisions", key)
+                if request.model not in models:
+                    raise DecisionError("model_unavailable")
             response = await client.post(
                 ROOT + "/decisions",
                 headers={"Authorization": "Bearer " + key},

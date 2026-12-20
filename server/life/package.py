@@ -7,6 +7,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from .rules import AccessRule, Affordance, NormRule, validate_world_rules
+
 Key = Annotated[str, Field(pattern=r"^[a-z][a-z0-9_]{0,39}$")]
 Label = Annotated[str, Field(min_length=1, max_length=80, pattern=r"^[^\x00-\x1f]+$")]
 Seed = Annotated[int, Field(ge=0, le=2**31 - 1, strict=True)]
@@ -21,6 +23,21 @@ class Furnishing(Record):
     name: Label
     description: str = Field(default="", max_length=180)
     portable: bool = False
+    initial_state: str = Field(
+        default="", max_length=40, exclude_if=lambda v: not v
+    )
+    charges: int | None = Field(
+        default=None, ge=0, le=500, strict=True, exclude_if=lambda v: v is None
+    )
+    readable_text: str = Field(
+        default="", max_length=400, exclude_if=lambda v: not v
+    )
+    wearable: bool = Field(
+        default=False, strict=True, exclude_if=lambda v: not v
+    )
+    affordances: list[Affordance] = Field(
+        default_factory=list, max_length=12, exclude_if=lambda v: not v
+    )
 
 
 class Zone(Record):
@@ -28,14 +45,23 @@ class Zone(Record):
     name: Label
     links: list[Key] = Field(default_factory=list, max_length=11)
     access: Literal["public", "staff", "home", "listed", "closed"] = "public"
-    allowed: list[Key] = Field(default_factory=list, max_length=32)
-    stations: list[Key] = Field(default_factory=list, max_length=32)
+    allowed: list[Key] = Field(default_factory=list, max_length=64)
+    stations: list[Key] = Field(default_factory=list, max_length=64)
     water: int = Field(default=0, ge=0, le=100, strict=True)
     refills: int = Field(default=0, ge=0, le=100, strict=True)
     water_point: bool = Field(
         default=False, strict=True, exclude_if=lambda value: not value
     )
     objects: list[Furnishing] = Field(default_factory=list, max_length=12)
+    privacy: Literal["public", "semi_private", "private"] = Field(
+        default="public", exclude_if=lambda v: v == "public"
+    )
+    lockable: bool = Field(
+        default=False, strict=True, exclude_if=lambda v: not v
+    )
+    locked: bool = Field(
+        default=False, strict=True, exclude_if=lambda v: not v
+    )
 
 
 class Place(Record):
@@ -46,13 +72,13 @@ class Place(Record):
     walk: int = Field(ge=1, le=30, strict=True)
     # Optional resident-play layout. Empty layouts preserve older package digests.
     zones: list[Zone] = Field(
-        default_factory=list, max_length=12, exclude_if=lambda zones: not zones
+        default_factory=list, max_length=16, exclude_if=lambda zones: not zones
     )
 
     def validate_layout(self, people, places):
         if not self.zones:
             return
-        if self.zones[0].access != "public":
+        if self.zones[0].access != "public" or self.zones[0].locked:
             raise ValueError("entry_access")
         keys = {z.id for z in self.zones}
         labels = {z.name.casefold() for z in self.zones}
@@ -82,8 +108,12 @@ class Place(Record):
                 or set(z.stations) & assigned
             ):
                 raise ValueError("invalid_station")
+            if z.locked and not z.lockable:
+                raise ValueError("invalid_zone_lock")
             assigned.update(z.stations)
             for obj in z.objects:
+                if len({aff.id for aff in obj.affordances}) != len(obj.affordances):
+                    raise ValueError("duplicate_affordance")
                 name = obj.name.casefold()
                 if (
                     obj.id in objects
@@ -149,6 +179,18 @@ class LifeProfile(Record):
     cash: Balance
     wage: Wage
     manager: bool = Field(strict=True)
+    extended_shift: tuple[int, int] | None = Field(
+        default=None, exclude_if=lambda v: v is None
+    )
+    wake_minute: int | None = Field(
+        default=None, ge=180, le=780, strict=True, exclude_if=lambda v: v is None
+    )
+    sleep_minute: int | None = Field(
+        default=None, ge=1140, le=1435, strict=True, exclude_if=lambda v: v is None
+    )
+
+    def effective_hours(self) -> tuple[int, int]:
+        return self.extended_shift or (self.start, self.finish)
 
 
 class ProfileEffects(Record):
@@ -295,17 +337,26 @@ class Package(Record):
     name: Label
     start_date: date
     seed: Seed
-    places: list[Place] = Field(min_length=2, max_length=12)
-    people: list[LifeProfile] = Field(min_length=2, max_length=32)
-    bonds: list[Bond] = Field(max_length=256)
-    boards: list[BoardRule] = Field(max_length=48)
+    places: list[Place] = Field(min_length=2, max_length=24)
+    people: list[LifeProfile] = Field(min_length=2, max_length=64)
+    bonds: list[Bond] = Field(max_length=2048)
+    boards: list[BoardRule] = Field(max_length=96)
     meal_price: int = Field(ge=1000, le=500_000, strict=True)
     exchange: Exchange | None = None
     report: Report | None = None
     prior_message: PriorMessage | None = None
     gate: GateDelay | None = None
     profile_rules: list[ProfileRule] = Field(
-        default_factory=list, max_length=48, exclude_if=lambda rules: not rules
+        default_factory=list, max_length=96, exclude_if=lambda rules: not rules
+    )
+    access_rules: list[AccessRule] = Field(
+        default_factory=list, max_length=96, exclude_if=lambda rules: not rules
+    )
+    norm_rules: list[NormRule] = Field(
+        default_factory=list, max_length=96, exclude_if=lambda rules: not rules
+    )
+    intimacy_mode: Literal["general", "romantic_fade", "adult_explicit"] = Field(
+        default="general", exclude_if=lambda v: v == "general"
     )
 
     def rulings(self):
@@ -336,6 +387,10 @@ class Package(Record):
                 raise ValueError(f"invalid_commute {p.id}")
             if p.finish - p.start < 120:
                 raise ValueError(f"invalid_hours {p.id}")
+            if p.extended_shift is not None:
+                es, ef = p.extended_shift
+                if not (240 <= es < ef <= 1410) or ef - es < 120:
+                    raise ValueError(f"invalid_extended_hours {p.id}")
         if len({r.id for r in self.profile_rules}) != len(self.profile_rules):
             raise ValueError("duplicate_profile_rule")
         for rule in self.profile_rules:
@@ -379,6 +434,9 @@ class Package(Record):
             raise ValueError("missing_report_address")
         if (m := self.prior_message) and (m.author, m.recipient) not in pairs:
             raise ValueError("missing_message_address")
+        validate_world_rules(
+            self.places, people, self.access_rules, self.norm_rules
+        )
         return self
 
     def audience(self, site):
@@ -392,6 +450,9 @@ class CreateWorld(Record):
     trial_id: UUID | None = None
     parent: UUID | None = None
     parent_revision: int | None = Field(None, ge=0, strict=True)
+    engine: Literal["life_v3", "life_v4"] = Field(
+        default="life_v3", exclude_if=lambda v: v == "life_v3"
+    )
 
     @model_validator(mode="after")
     def ancestry(self) -> Self:
@@ -406,5 +467,5 @@ class CreateWorld(Record):
 
 class Advance(Record):
     id: UUID
-    expected_revision: int = Field(ge=0, le=30, strict=True)
-    days: int = Field(ge=1, le=30, strict=True)
+    expected_revision: int = Field(ge=0, le=90, strict=True)
+    days: int = Field(ge=1, le=90, strict=True)

@@ -12,8 +12,8 @@ from time import perf_counter
 
 from anyio import from_thread
 
-from ..config import LOCAL
 from ..inference import StreamError
+from ..routing import TaskRouter, route_usable
 from .phrasing import LINES, VOICES, phrasing
 from .planner import normalize
 from .seed import MAI, START, TERMS, VY
@@ -121,7 +121,9 @@ class LocalWriter:
     """One budget per participant command, including any reactions from earlier turns."""
 
     def __init__(self, settings, generate):
-        self.route = replace(settings, max_tokens=96)
+        resolved, err = TaskRouter.ensure(settings).resolve_chat("writer")
+        self.route = replace(resolved, max_tokens=96) if resolved is not None else None
+        self.route_error = err
         self.generate = generate
         self.remaining = 4
 
@@ -139,12 +141,13 @@ class LocalWriter:
             return await self.generate(self.route, messages, lambda _: None, metrics)
 
     def __call__(self, payload):
-        if self.route.base != LOCAL or not self.route.key:
-            raise StreamError("local_unavailable")
+        ok, err = route_usable(self.route)
+        if not ok:
+            raise StreamError(self.route_error or err or "local_unavailable")
         if not self.remaining:
             raise StreamError("budget_exhausted")
         self.remaining -= 1
-        metrics = {"model": self.route.model}
+        metrics = {"model": self.route.model, "profile_id": self.route.id}
         start = perf_counter()
         try:
             draft = from_thread.run(self.request, payload, metrics)

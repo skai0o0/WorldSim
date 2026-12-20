@@ -13,6 +13,7 @@ from . import (
     phone,
     relationships,
     routines,
+    rumors,
     space,
 )
 from .contracts import PlayerCard, PlayEvent
@@ -122,6 +123,7 @@ class World(Day):
                 self.residents[resident]["activity"] = "rest"
         if relationships.together(self, actor, other):
             relationships.contact(self, actor, other, "company")
+            rumors.maybe_relay_rumor(self, actor, other)
             if not courtship.after_visit(self, other, actor):
                 relationships.consider(self, other, actor)
 
@@ -252,6 +254,7 @@ class World(Day):
             text=text,
         )
         self.receipts.append((event.model_dump(), sorted(set(audience))))
+        rumors.maybe_capture_public_event(self, event.model_dump(), sorted(set(audience)))
         return event
 
     def record(self, kind, actor=None, **kwargs):
@@ -419,6 +422,17 @@ class World(Day):
         ):
             other = self.actor if actor != self.actor else hand["target"]
             body["hands"] = "Nắm tay " + self.people[other].name
+        cur_int = self.state.get("intimacy")
+        if cur_int and actor in (self.actor, cur_int["partner"]):
+            other = self.actor if actor != self.actor else cur_int["partner"]
+            label = {
+                "close_touch": "Ngồi sát bên ",
+                "embrace_kiss": "Đang ôm ",
+                "intimate_touch": "Đang gần gũi với ",
+                "explicit_intimacy": "Đang gần gũi với ",
+                "afterglow": "Ở bên cạnh ",
+            }.get(cur_int["stage"], "Ở cạnh ")
+            body["posture"] = label + self.people[other].name
         if actor == self.actor:
             if item := space.held(self):
                 body["hands"] = (
@@ -487,6 +501,8 @@ class World(Day):
                 progress=r["progress"],
                 disposition=mood,
                 until=until,
+                stress=r.get("stress", 20),
+                social=r.get("social", 55),
                 **{
                     k: r[k]
                     for k in (

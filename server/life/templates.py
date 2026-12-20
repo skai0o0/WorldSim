@@ -375,3 +375,249 @@ def studio():
             "reason": "Đưa mẹ đi khám mắt",
         },
     )
+
+
+def _community_roster(count, homes, works, *, shift_pattern="mixed"):
+    names = [
+        "Mai", "Vy", "Huy", "Lan", "Minh", "Trang", "Nam", "Ngọc", "Thảo", "Khoa",
+        "Tú", "Phương", "Đức", "Hạnh", "Bình", "Linh", "Phúc", "Duy", "Hà", "Sơn",
+        "Oanh", "Khánh", "Thu", "Dũng", "Trinh", "Lợi", "Tuấn", "Diệp", "Lý", "Nga",
+        "Quân", "Hương", "Bảo", "Nhung", "Tài", "Nhi", "Hiếu", "Yến", "Tâm", "Châu",
+        "Khang", "Đạt", "Thư", "Hải", "Vân", "Kiên", "My", "An",
+    ]
+    pursuits = ("savings", "study", "craft")
+    people = []
+    for i in range(count):
+        home = homes[i % len(homes)]
+        work = works[i % len(works)]
+        if shift_pattern == "mixed":
+            ext = (330, 690) if i % 5 == 1 else (1020, 1380) if i % 5 == 2 else None
+        else:
+            ext = (960, 1320) if i % 4 == 3 else None
+        people.append(
+            {
+                "id": f"resident_{i + 1:02d}",
+                "name": names[i % len(names)] + ("" if i < len(names) else f" {i + 1}"),
+                "age": 20 + (i * 3) % 34,
+                "home": home,
+                "work": work,
+                "job": "Ca sáng sớm" if ext and ext[0] < 400 else "Ca tối" if ext else "Nhân viên",
+                "goal": "Tự lập và giữ cuộc sống ổn định",
+                "pursuit": pursuits[i % 3],
+                "outfit": "Áo thun thường ngày",
+                "uniform": "Đồng phục làm việc",
+                "start": 480 + (i % 4) * 60,
+                "finish": 960 + (i % 4) * 60,
+                "day_off": i % 7,
+                "cash": 95000 + (i % 5) * 40000,
+                "wage": 195000 if i < len(works) else 145000,
+                "manager": i < len(works),
+                **({"extended_shift": list(ext)} if ext else {}),
+            }
+        )
+    bonds = []
+    for i in range(count):
+        nxt = (i + 1) % count
+        prev = (i + 2) % count
+        for target, kind in ((nxt, "friend"), (prev, "colleague")):
+            if target == i:
+                continue
+            bonds.append(
+                {
+                    "actor": f"resident_{i + 1:02d}",
+                    "target": f"resident_{target + 1:02d}",
+                    "kind": kind,
+                    "own": "mình",
+                    "other": "bạn",
+                }
+            )
+            bonds.append(
+                {
+                    "actor": f"resident_{target + 1:02d}",
+                    "target": f"resident_{i + 1:02d}",
+                    "kind": kind,
+                    "own": "mình",
+                    "other": "bạn",
+                }
+            )
+    return people, bonds
+
+
+def extended_alley():
+    """30-resident Hẻm Bông Giấy with café affordances, lockable rooms, and night shifts."""
+    from .rules import AccessRule, Affordance, NormRule, StateDelta
+
+    places = [
+        {
+            "id": "cafe",
+            "name": "Quán cà phê đầu hẻm",
+            "meals": 12,
+            "walk": 4,
+            "zones": [
+                {
+                    "id": "front",
+                    "name": "Quầy trước",
+                    "links": ["patio"],
+                    "access": "public",
+                    "objects": [
+                        {
+                            "id": "coffee_bar",
+                            "name": "máy pha cà phê",
+                            "description": "Máy pha nhỏ còn nóng ấm.",
+                            "charges": 30,
+                            "affordances": [
+                                Affordance(
+                                    id="brew_coffee",
+                                    label="pha cà phê",
+                                    cost=20000,
+                                    effect=StateDelta(
+                                        energy=12, stress=-4, minutes=3, consume_charge=True
+                                    ),
+                                    actor_text="pha một ly cà phê sữa đá.",
+                                ).model_dump(mode="json")
+                            ],
+                        }
+                    ],
+                },
+                {"id": "patio", "name": "Hàng hiên", "links": ["front"], "access": "public"},
+            ],
+        },
+        {
+            "id": "rooms",
+            "name": "Dãy trọ Bông Giấy",
+            "meals": 10,
+            "walk": 6,
+            "zones": [
+                {"id": "hall", "name": "Hành lang trọ", "links": ["room_101", "room_102"], "access": "public"},
+                {
+                    "id": "room_101",
+                    "name": "Phòng trọ 101",
+                    "links": ["hall"],
+                    "access": "public",
+                    "privacy": "private",
+                    "lockable": True,
+                },
+                {
+                    "id": "room_102",
+                    "name": "Phòng trọ 102",
+                    "links": ["hall"],
+                    "access": "public",
+                    "privacy": "private",
+                    "lockable": True,
+                },
+            ],
+        },
+        {"id": "rice_shop", "name": "Quán cơm", "meals": 14, "walk": 5},
+        {"id": "night_mart", "name": "Cửa hàng tiện lợi", "meals": 12, "walk": 5},
+        {"id": "bakery", "name": "Lò bánh sớm", "meals": 10, "walk": 6},
+        {"id": "market", "name": "Chợ đầu hẻm", "meals": 8, "walk": 4},
+        {"id": "courtyard", "name": "Nhà sân chung", "meals": 10, "walk": 3},
+        {"id": "apartment", "name": "Chung cư cũ", "meals": 10, "walk": 8},
+        {"id": "park", "name": "Công viên nhỏ", "meals": 4, "walk": 7},
+    ]
+    homes = ["rooms", "courtyard", "apartment"]
+    works = ["cafe", "rice_shop", "night_mart", "bakery", "market", "park"]
+    people, bonds = _community_roster(30, homes, works, shift_pattern="mixed")
+    return Package(
+        name="Hẻm Bông Giấy Mở Rộng",
+        start_date="2026-12-01",
+        seed=21,
+        meal_price=28000,
+        intimacy_mode="romantic_fade",
+        places=places,
+        people=people,
+        bonds=bonds,
+        boards=[{"site": "rice_shop", "audience": "staff", "priority": 10}],
+        access_rules=[
+            AccessRule(
+                id="patio_night",
+                name="Giờ yên tĩnh hàng hiên",
+                priority=10,
+                site="cafe",
+                zone="patio",
+                access="closed",
+                hours=(1380, 1440),
+            )
+        ],
+        norm_rules=[
+            NormRule(
+                id="quiet_hall",
+                name="Giữ yên tĩnh hành lang",
+                priority=10,
+                site="rooms",
+                zone="hall",
+                forbid=["toggle_lock"],
+                reason="not_lockable",
+            )
+        ],
+    )
+
+
+def garment_workshop():
+    """28-resident workshop & dormitory world with staff-only warehouse rules."""
+    places = [
+        {"id": "dorm_a", "name": "Khu tập thể A", "meals": 10, "walk": 5},
+        {"id": "dorm_b", "name": "Khu tập thể B", "meals": 10, "walk": 6},
+        {
+            "id": "factory",
+            "name": "Xưởng may",
+            "meals": 16,
+            "walk": 4,
+            "zones": [
+                {"id": "gate", "name": "Cổng xưởng", "links": ["floor", "office"], "access": "public"},
+                {"id": "floor", "name": "Chuyền may", "links": ["gate"], "access": "staff"},
+                {
+                    "id": "office",
+                    "name": "Phòng nghỉ riêng",
+                    "links": ["gate"],
+                    "access": "public",
+                    "privacy": "private",
+                    "lockable": True,
+                },
+            ],
+        },
+        {"id": "canteen", "name": "Bếp chung", "meals": 20, "walk": 3},
+        {"id": "warehouse", "name": "Kho vải", "meals": 4, "walk": 5},
+        {"id": "tea_shop", "name": "Quán nước mía", "meals": 8, "walk": 4},
+        {"id": "laundry", "name": "Tiệm giặt ủi", "meals": 4, "walk": 6},
+        {"id": "bus_stop", "name": "Trạm xe buýt", "meals": 2, "walk": 7},
+    ]
+    homes = ["dorm_a", "dorm_b"]
+    works = ["factory", "canteen", "warehouse", "tea_shop", "laundry", "bus_stop"]
+    people, bonds = _community_roster(28, homes, works, shift_pattern="workshop")
+    return Package(
+        name="Xưởng May & Khu Tập Thể",
+        start_date="2026-12-01",
+        seed=33,
+        meal_price=24000,
+        intimacy_mode="romantic_fade",
+        places=places,
+        people=people,
+        bonds=bonds,
+        boards=[{"site": "factory", "audience": "staff", "priority": 10}],
+    )
+
+
+def boarding_quarter():
+    """48-resident multi-shift neighborhood stress-test world for 30+ day play."""
+    places = [
+        {"id": f"block_{i}", "name": f"Dãy trọ {i + 1}", "meals": 12, "walk": 3 + (i % 4)}
+        for i in range(6)
+    ] + [
+        {"id": f"shop_{i}", "name": f"Cửa tiệm {i + 1}", "meals": 14, "walk": 2 + (i % 5)}
+        for i in range(8)
+    ]
+    homes = [p["id"] for p in places[:6]]
+    works = [p["id"] for p in places[6:]]
+    people, bonds = _community_roster(48, homes, works, shift_pattern="mixed")
+    return Package(
+        name="Khu Trọ Đa Ngành",
+        start_date="2026-12-01",
+        seed=48,
+        meal_price=26000,
+        intimacy_mode="romantic_fade",
+        places=places,
+        people=people,
+        bonds=bonds,
+        boards=[{"site": "shop_0", "audience": "staff", "priority": 10}],
+    )

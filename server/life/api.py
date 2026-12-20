@@ -14,7 +14,6 @@ from .contracts import CreatorProgress, Run, StartTrial, Verification, World, Wo
 from .engine import Day
 from .package import Advance, CreateWorld, FieldRuling, Package
 from .state import (
-    ENGINE,
     SUPPORTED,
     assess_report,
     describe,
@@ -23,7 +22,13 @@ from .state import (
     packet,
     replay,
 )
-from .templates import alley, studio
+from .templates import (
+    alley,
+    boarding_quarter,
+    extended_alley,
+    garment_workshop,
+    studio,
+)
 
 SUMMARY = """SELECT id, created_at, parent, parent_revision, package->>'name' AS name,
              version, engine, revision FROM worlds WHERE owner=:owner"""
@@ -158,7 +163,8 @@ def advance(conn, world, cmd):
     if cmd.expected_revision != world["revision"]:
         raise HTTPException(409, "stale_revision")
     last = world["revision"] + cmd.days
-    if last > 30:
+    limit = 90 if world["engine"] == "life_v4" else 30
+    if last > limit:
         raise HTTPException(422, "run_limit")
     start = perf_counter()
     package = Package.model_validate(world["package"])
@@ -213,7 +219,14 @@ def life_router(engine, owner):
     def templates(request: Request) -> list[Package]:
         with engine.begin() as conn:
             require(conn, owner(request))
-        return [alley(), studio(), alley(True)]
+        return [
+            alley(),
+            studio(),
+            alley(True),
+            extended_alley(),
+            garment_workshop(),
+            boarding_quarter(),
+        ]
 
     @router.post("/preview-rules")
     def preview_rules(
@@ -283,12 +296,12 @@ def life_router(engine, owner):
                 base=command.parent_revision,
                 package=Jsonb(data),
                 version=version,
-                engine=ENGINE,
+                engine=command.engine,
             ).first()
             if created:
                 if command.parent and parent["revision"] != command.parent_revision:
                     raise HTTPException(409, "stale_revision")
-                store_day(conn, command.id, 0, initial(command.package), [])
+                store_day(conn, command.id, 0, initial(command.package, command.engine), [])
                 if trial:
                     run(
                         conn,
@@ -313,7 +326,7 @@ def life_router(engine, owner):
     def view_world(
         request: Request,
         wid: UUID,
-        day: int | None = Query(None, ge=0, le=30),
+        day: int | None = Query(None, ge=0, le=90),
         minute: int = Query(1440, ge=0, le=1440),
     ) -> WorldView:
         with engine.begin() as conn:
@@ -360,7 +373,7 @@ def life_router(engine, owner):
         request: Request,
         wid: UUID,
         actor: str,
-        day: int | None = Query(None, ge=0, le=30),
+        day: int | None = Query(None, ge=0, le=90),
         minute: int = Query(1440, ge=0, le=1440),
     ) -> dict:
         with engine.begin() as conn:
@@ -379,7 +392,7 @@ def life_router(engine, owner):
 
     @router.get("/{wid}/replay")
     def replay_world(
-        request: Request, wid: UUID, start: int = Query(0, ge=0, le=30)
+        request: Request, wid: UUID, start: int = Query(0, ge=0, le=90)
     ) -> Verification:
         with engine.begin() as conn:
             return verify(conn, get_world(conn, owner(request), wid), start)

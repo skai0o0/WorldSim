@@ -39,6 +39,8 @@ def action(source, package):
         return {"kind": "thought"}
     if re.fullmatch(r"(?:buông tay|thả tay|rút tay)(?: ra| lại)?", value):
         return {"kind": "release"}
+    if re.fullmatch(r"(?:dừng lại|buông ra|lùi lại|đẩy nhẹ ra)(?: đi)?", value):
+        return {"kind": "stop_intimacy"}
     for kind, pattern in (
         ("speaker_on", r"(?:bật|mở) loa ngoài"),
         ("speaker_off", r"(?:tắt loa ngoài|chuyển (?:về|sang) loa trong)"),
@@ -67,6 +69,11 @@ def action(source, package):
         ("ask_hand", r"(?:xin phép nắm tay|hỏi xin nắm tay) (.+)"),
         ("hold_hand", r"nắm tay (.+)"),
         ("release", r"(?:buông|thả) tay (.+?)(?: ra)?"),
+        ("ask_close", r"(?:tựa vào vai|ngồi sát bên|khoác vai) (.+)"),
+        ("ask_embrace", r"(?:ôm|ôm nhẹ|ôm lấy) (.+)"),
+        ("ask_kiss", r"(?:hôn|xin phép hôn) (.+)"),
+        ("ask_intimate", r"(?:âu yếm|vuốt ve) (.+)"),
+        ("ask_explicit", r"(?:gần gũi(?: thân mật)?|qua đêm)(?: với| cùng)? (.+)"),
         (
             "visit",
             r"rủ (.+?) (?:ngồi chơi|ngồi nói chuyện|trò chuyện)(?: một lát| 10 phút)?",
@@ -169,6 +176,47 @@ def action(source, package):
             site.zones for site in package.places
         ):
             return {"kind": kind, "item": m[1]}
+    if m := re.fullmatch(r"(khóa|khoá|chốt|mở khóa|mở chốt) cửa(?: (.+))?", value):
+        unlocking = m[1].startswith("mở")
+        return {
+            "kind": "toggle_lock",
+            "zone_name": m[2].strip() if m[2] else None,
+            "lock": not unlocking,
+        }
+    if (m := re.fullmatch(r"(?:đọc|mở đọc) (.+)", value)) and any(
+        obj.readable_text
+        for site in package.places
+        for z in site.zones
+        for obj in z.objects
+    ):
+        return {"kind": "read_object", "item": m[1]}
+    if (m := re.fullmatch(r"(?:mặc|khoác|đội) (.+)", value)) and any(
+        obj.wearable
+        for site in package.places
+        for z in site.zones
+        for obj in z.objects
+    ):
+        return {"kind": "wear_item", "item": m[1]}
+    if (m := re.fullmatch(r"(?:đưa|tặng|trao) (.+?) cho (.+)", value)) and any(
+        obj.portable
+        for site in package.places
+        for z in site.zones
+        for obj in z.objects
+    ):
+        target = lookup(people, m[2], person=True)
+        if target:
+            return {"kind": "give_item", "item": m[1], "target": target}
+    for site in package.places:
+        for z in site.zones:
+            for obj in z.objects:
+                for aff in obj.affordances:
+                    triggers = [aff.label, *aff.aliases]
+                    if any(normalize(t) == value for t in triggers if t):
+                        return {
+                            "kind": "use_affordance",
+                            "object_id": obj.id,
+                            "affordance_id": aff.id,
+                        }
     return {"kind": "unknown"}
 
 

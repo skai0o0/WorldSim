@@ -149,3 +149,13 @@ Use the [synthetic streams](../examples/stream-cases.json) to check the adapter 
 | Same family on two providers | Use each provider's own fields and parser. Record the two independent verification results |
 
 Run recorded synthetic streams in automated tests first. Then test each configured endpoint using fictional text, a default setting and each advertised override. Save only sanitized outcomes. Label each route **unverified**, **passed** or **failed** with date, deployment and adapter version.
+
+## 6. Task routing (`server/routing.py`)
+
+M6 adds `TaskRouter` to map `writer`, `logic`/`interpreter`, `decision`, and `chat` independently without hardcoded loopback URLs:
+
+- `WORLDSIM_INFERENCE_BASE_URL` / `WORLDSIM_OWNER_ALLOWED_URLS` — allow explicit HTTPS self-hosted endpoints for `owner_inference` (defaulting `allow_adult=True`).
+- `WORLDSIM_WRITER_PROFILE` / `WORLDSIM_LOGIC_PROFILE` — point `writer` and `logic` to the same self-hosted Gemma 4 endpoint initially, or switch `logic` to a `qwen4_template` profile by config alone.
+- `WORLDSIM_DECISION_MODELS` / `WORLDSIM_DECISION_PROFILES` / `WORLDSIM_DECISION_STRATEGY` — rotate across verified OpenRouter Decisions models (e.g. `typesafe/jev-1.14`, `microsoft/microsoft-decision-1.1`) using `"pinned"`, `"round_robin"`, `"ab_session"`, or `"local_only"`. The OpenRouter Decisions catalog is cached once during `load_all_routes()`.
+- `sensitivity="adult_private"` restricts dispatch strictly to profiles with `allow_adult=True` (`adult_decision_profile` defaults to `logic_profile`), returning `adult_route_unavailable` rather than falling back to non-adult hosted endpoints.
+- Inspect active key-free routing metadata at `GET /api/routing`. Run live paired trials with `python -m scripts.paired_trial live --decision-models typesafe/jev-1.14,microsoft/microsoft-decision-1.1`.

@@ -16,13 +16,20 @@ INFLUENCE = {
     "exhaustion": {"focus": -1, "patience": -1},
     "missed_meal": {"generosity": -1},
     "rejected": {"initiative": -1},
+    "kept_secret": {"discretion": 1, "focus": 1},
+    "confided": {"discretion": -1},
 }
 DEFAULT = Temperament()
 
 
 def initialize(world):
     for actor, person in world.residents.items():
+        person.setdefault("stress", 20)
+        person.setdefault("social", 55)
         if actor == world.actor or "growth" in person:
+            if actor != world.actor:
+                person["growth"]["traits"].setdefault("discretion", 50)
+                person["growth"]["balance"].setdefault("discretion", 0)
             continue
         baseline = world.spec.temperaments.get(actor, DEFAULT).model_dump()
         person["growth"] = {
@@ -45,9 +52,13 @@ def experience(world, actor, kind):
 
 
 def finish_day(world):
+    from . import knowledge
+
     for actor, person in world.residents.items():
         if actor == world.actor:
             continue
+        person["stress"] = max(0, min(100, person.get("stress", 20) - 6))
+        person["social"] = max(0, min(100, person.get("social", 55) - 3))
         g = person["growth"]
         values = g["traits"]
         base = world.spec.temperaments.get(actor, DEFAULT)
@@ -82,6 +93,7 @@ def finish_day(world):
         g["today"] = []
         if changes:
             world.social_log.append({"kind": "development", "actor": actor, **entry})
+    knowledge.consolidate_beliefs(world)
 
 
 def routine(world, kind, actor, details):

@@ -7,13 +7,25 @@ from fastapi import APIRouter, HTTPException, Request
 from psycopg.types.json import Jsonb
 from sqlalchemy import text
 
+from ..context_compiler import (
+    DECISION_TOKEN_LIMIT,
+    WRITER_TOKEN_LIMIT,
+    compile_memories,
+    enforce_token_budget,
+    order_for_kv_cache,
+)
+from ..life.psychology import evaluate_secret_guard, grant_secret
 from ..sessions import require
 from ..store import one, run
 from . import (
     addressing,
     cognition,
+    consent_gate,
     conversation,
+    development,
     discussion,
+    intimacy,
+    knowledge,
     loans,
     phone,
     sightings,
@@ -22,7 +34,14 @@ from . import (
 from .actions import Halt, apply
 from .clock import World, fresh
 from .cognition import choose, evaluate, prepare
-from .contracts import PlayCommand, PlayEvent, PlaySave, PlayStart, PlayView
+from .contracts import (
+    IntimacyModeUpdate,
+    PlayCommand,
+    PlayEvent,
+    PlaySave,
+    PlayStart,
+    PlayView,
+)
 from .courtship import publish, valid_setup
 from .dialogue import (
     build_packet,
@@ -124,6 +143,9 @@ def view(conn, user, sid):
         friendship_rule=spec.friendship_rule,
         dating_rule=spec.dating_rule,
         hand_request=world.state.get("hand_request"),
+        intimacy=world.state.get("intimacy"),
+        intimacy_mode=consent_gate.effective_intimacy_mode(spec, row["state"]),
+        age_verified=consent_gate.is_age_verified(conn, user),
         phone_call=phone.current(world),
         unspoken=phone.unspoken(world),
         private_circle=spec.private_circle,
@@ -171,6 +193,8 @@ def record(conn, sid, revision, world):
             VALUES(:sid,:rev,:n,:viewer,:audience,:event)"""),
             rows,
         )
+    knowledge.record_episodes(conn, sid, revision, world)
+    knowledge.sync_beliefs(conn, sid, world)
 
 
 def finish(conn, sid, cid, status, reason, cursor):
@@ -202,7 +226,7 @@ def react(engine, user, sid, rev, world, choice, trace, settings, generator):
                 if loan or pause_requested or form
                 else sightings.recall(conn, sid, world, choice)
             )
-            memories = (
+            short_memories = (
                 []
                 if trip
                 or form
@@ -212,11 +236,42 @@ def react(engine, user, sid, rev, world, choice, trace, settings, generator):
                 or choice.get("edge")
                 else recall(conn, sid, world, choice)
             )
+            compiler_stats = {}
             if shared and needs_evidence(shared["text"], []):
                 # A shared question can cue the new speaker's own public episodes.
                 # The previous answer is never evidence of their experience.
                 memories = candidates(world, {**choice, "text": shared["text"]}, [])
+            elif (
+                trip
+                or form
+                or loan
+                or pause_requested
+                or choice.get("repeat")
+                or choice.get("edge")
+            ):
+                memories = short_memories
+            else:
+                memories, compiler_stats = compile_memories(
+                    conn, sid, world, choice, short_memories
+                )
+        secret_guard = evaluate_secret_guard(world, choice)
         packet = prepare(world, choice, memories)
+        if secret_guard and secret_guard["protected"]:
+            packet["secret_boundary"] = {
+                "topic_protected": True,
+                "stakes": secret_guard["stakes"],
+            }
+        packet = order_for_kv_cache(packet, stage="decision")
+        packet, dec_budget = enforce_token_budget(
+            packet, limit=DECISION_TOKEN_LIMIT, list_key="episodes"
+        )
+        if dec_budget["dropped_items"] > 0:
+            kept_eps = packet["episodes"]
+            memories = [memories[e["id"] - 1] for e in kept_eps]
+            packet["episodes"] = [
+                {**e, "id": i} for i, e in enumerate(kept_eps, 1)
+            ]
+        trace["compiler"] = {**compiler_stats, "decision": dec_budget}
         if form:
             packet["form"] = {k: form[k] for k in ("kind", "field", "value", "scope")}
             packet["address"] = addressing.active(world, choice)
@@ -258,7 +313,7 @@ def react(engine, user, sid, rev, world, choice, trace, settings, generator):
         packet["numbered_report"] = numbered_report(
             choice["text"], memories, packet["listener"]
         )
-        decision, failure, calls = choose(settings, generator, packet)
+        decision, failure, calls = choose(settings, generator, packet, session_id=sid)
         trace["calls"].extend(calls)
         entry = {
             "speaker": choice["speaker"],
@@ -292,6 +347,15 @@ def react(engine, user, sid, rev, world, choice, trace, settings, generator):
         entry["proposed"] = decision.move
         if form and form["kind"] == "unclear" and decision.move == "reply":
             decision = decision.model_copy(update={"move": "clarify"})
+        if (
+            secret_guard
+            and secret_guard["protected"]
+            and secret_guard["must_deflect"]
+            and decision.move == "reply"
+        ):
+            decision = decision.model_copy(update={"move": "decline", "memory": 0})
+            entry["resolution"] = "secret_protected"
+            development.experience(world, choice["speaker"], "kept_secret")
         if missing_topic and decision.move == "reply":
             decision = decision.model_copy(update={"move": "clarify", "memory": 0})
             entry["resolution"] = "missing_topic"
@@ -434,8 +498,36 @@ def react(engine, user, sid, rev, world, choice, trace, settings, generator):
         writing["numbered_report"] = (
             packet["numbered_report"] if decision.move == "reply" else None
         )
+        if (
+            secret_guard
+            and not secret_guard["protected"]
+            and decision.move == "reply"
+        ):
+            writing["secret_context"] = secret_guard["summary"]
+        writing = order_for_kv_cache(writing, stage="writer")
+        writing, writer_budget = enforce_token_budget(
+            writing,
+            limit=WRITER_TOKEN_LIMIT,
+            list_key="observations",
+            preserve_indices={0},
+        )
+        trace.setdefault("compiler", {})["writer"] = writer_budget
         guard = None if form else partial(addressing.permits, world, choice)
         line, failure, calls = write(settings, generator, writing, guard)
+        if (
+            line
+            and secret_guard
+            and not secret_guard["protected"]
+            and secret_guard.get("newly_shared")
+            and decision.move == "reply"
+        ):
+            secret_obj = next(
+                (s for s in world.spec.secrets if s.id == secret_guard["secret_id"]),
+                None,
+            )
+            if secret_obj:
+                grant_secret(world, secret_obj, choice["listener"])
+                development.experience(world, choice["speaker"], "confided")
         trace["calls"].extend(calls)
         trace["decision"] = "failure" if failure else "reply" if line else "silence"
         if form:
@@ -493,6 +585,16 @@ def execute(engine, user, sid, command, steps, settings, generator):
         if world.personal:
             speaker, listener, intent = world.personal
             packet = personal_packet(world, speaker, listener, intent)
+            pending_int = world.state.get("pending_intimacy") or {}
+            eff_mode = consent_gate.effective_intimacy_mode(world.spec, world.state)
+            packet["intimacy_mode"] = eff_mode
+            if pending_int.get("stage"):
+                packet["intimacy_stage"] = pending_int["stage"]
+            if eff_mode == "adult_explicit" and pending_int.get("stage") in (
+                "intimate_touch",
+                "explicit_intimacy",
+            ):
+                packet["sensitivity"] = "adult_private"
             trace.update(
                 speaker=speaker,
                 listener=listener,
@@ -516,6 +618,8 @@ def execute(engine, user, sid, command, steps, settings, generator):
             trace["decision"] = "failure" if failure else "reply"
             if line:
                 publish(world, line)
+            elif failure:
+                world.state.pop("pending_intimacy", None)
         elif choice and choice.get("discussion"):
             failure = discussion.run(
                 world,
@@ -626,6 +730,8 @@ def play_router(engine, owner, settings, generator):
     def start(request: Request, spec: PlayStart) -> PlayView:
         user = owner(request)
         people = {p.id for p in spec.package.people}
+        consent_gate.assert_adults_only(spec.package)
+        requested_mode = spec.intimacy_mode or spec.package.intimacy_mode or "general"
         if (
             spec.actor not in people
             or not valid_setup(spec)
@@ -643,6 +749,16 @@ def play_router(engine, owner, settings, generator):
                 for m in spec.memories
             )
             or any(sum(m.owner == i for m in spec.memories) > 12 for i in people)
+            or spec.goals.keys() - people
+            or any(
+                g.target_person and g.target_person not in people
+                for glist in spec.goals.values()
+                for g in glist
+            )
+            or any(
+                s.owner not in people or (set(s.holders) - people)
+                for s in spec.secrets
+            )
             or spec.water.keys() - {s.id for s in spec.package.places}
             or any(s.zones and spec.water.get(s.id, 0) for s in spec.package.places)
             or any(
@@ -667,6 +783,7 @@ def play_router(engine, owner, settings, generator):
         payload = spec.model_dump(mode="json")
         with engine.begin() as conn:
             require(conn, user, writing=True)
+            consent_gate.require_mode_access(conn, user, requested_mode)
             inserted = run(
                 conn,
                 """INSERT INTO play_sessions(id,owner,actor,spec,state)
@@ -687,6 +804,30 @@ def play_router(engine, owner, settings, generator):
     def load(request: Request, sid: UUID) -> PlayView:
         with engine.begin() as conn:
             return view(conn, owner(request), sid)
+
+    @router.post("/{sid}/intimacy-mode")
+    def update_intimacy_mode(
+        request: Request, sid: UUID, body: IntimacyModeUpdate
+    ) -> PlayView:
+        user = owner(request)
+        with engine.begin() as conn:
+            row = session(conn, user, sid, lock=True)
+            spec = PlayStart.model_validate(row["spec"])
+            ceiling = consent_gate.creator_ceiling(spec)
+            if ceiling == "general" and body.mode != "general":
+                raise HTTPException(422, "policy_ceiling")
+            consent_gate.require_mode_access(conn, user, body.mode)
+            state = dict(row["state"])
+            state["intimacy_mode"] = body.mode
+            if body.mode == "general" and intimacy.active(World(spec, state)):
+                state.pop("intimacy", None)
+            run(
+                conn,
+                "UPDATE play_sessions SET state=:state, revision=revision+1, updated_at=clock_timestamp() WHERE id=:sid",
+                sid=sid,
+                state=Jsonb(state),
+            )
+            return view(conn, user, sid)
 
     @router.get("/{sid}/memories/{viewer}")
     def inspect(request: Request, sid: UUID, viewer: str) -> list[PlayEvent]:
@@ -758,7 +899,14 @@ def play_router(engine, owner, settings, generator):
             )
         try:
             if not command.continue_from:
-                steps = interpret(steps, spec.package, settings, generator)
+                steps = interpret(
+                    steps,
+                    spec.package,
+                    settings,
+                    generator,
+                    state=row["state"],
+                    actor=spec.actor,
+                )
             if steps[0].get("planner"):
                 with engine.begin() as conn:
                     current = session(conn, user, sid, lock=True)

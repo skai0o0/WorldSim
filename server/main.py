@@ -14,10 +14,12 @@ from .encounters.api import encounter_router
 from .inference import generate
 from .life.api import life_router
 from .play.api import play_router
-from .profiles import load_routes
+from .profiles import load_all_routes
+from .routing import RoutePolicy, TaskRouter
 from .runtime import Runtime
 from .scene.api import scene_router
 from .sessions import active, identity, issue
+from .sessions import require as require_session
 from .store import Store
 
 COOKIE = "worldsim_session"
@@ -30,16 +32,30 @@ def owner(request: Request):
     return identity(value)
 
 
-def create_app(settings=None, url=None, generator=generate):
+def create_app(settings=None, url=None, generator=generate, *, task_router=None):
     discover = settings is None
     settings = settings or Settings.load()
+    router = task_router or (
+        TaskRouter(settings)
+        if discover
+        else TaskRouter(
+            settings,
+            policy=RoutePolicy(
+                writer_profile=settings.id,
+                logic_profile=settings.id,
+                adult_decision_profile=settings.id,
+            ),
+        )
+    )
     store = Store(create_engine(url or database_url(), pool_pre_ping=True, hide_parameters=True))
     runtime = Runtime(store, settings, generator)
 
     @asynccontextmanager
     async def lifespan(app):
         if discover:
-            runtime.routes = await load_routes(settings)
+            chat_routes, decision_routes = await load_all_routes(settings)
+            runtime.routes = chat_routes
+            router.configure(chat_routes, decision_routes)
         await runtime.start()
         try:
             yield
@@ -47,10 +63,10 @@ def create_app(settings=None, url=None, generator=generate):
             await runtime.stop()
 
     app = FastAPI(title="WorldSim", lifespan=lifespan)
-    app.include_router(scene_router(store.engine, owner, settings, generator))
+    app.include_router(scene_router(store.engine, owner, router, generator))
     app.include_router(life_router(store.engine, owner))
-    app.include_router(play_router(store.engine, owner, settings, generator))
-    app.include_router(encounter_router(store.engine, owner, settings, generator))
+    app.include_router(play_router(store.engine, owner, router, generator))
+    app.include_router(encounter_router(store.engine, owner, router, generator))
     app.add_middleware(
         TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1", "testserver"]
     )
@@ -69,6 +85,31 @@ def create_app(settings=None, url=None, generator=generate):
         if request.url.path.startswith("/api/"):
             response.headers["Cache-Control"] = "no-store"
         return response
+
+    @app.get("/api/routing")
+    def routing(request: Request) -> dict:
+        owner(request)
+        return router.summary()
+
+    @app.get("/api/sessions/age-gate")
+    def age_gate_status(request: Request) -> dict:
+        from .play.consent_gate import is_age_verified
+
+        user = owner(request)
+        with store.engine.begin() as conn:
+            require_session(conn, user)
+            return {"age_verified": is_age_verified(conn, user)}
+
+    @app.post("/api/sessions/verify-age")
+    def confirm_age_gate(request: Request, body: dict) -> dict:
+        from .play.consent_gate import verify_age
+
+        if body.get("confirmed_adult") is not True:
+            raise HTTPException(422, "age_confirmation_required")
+        user = owner(request)
+        with store.engine.begin() as conn:
+            verify_age(conn, user)
+        return {"age_verified": True}
 
     @app.get("/api/profiles")
     def profiles(request: Request, response: Response) -> list[Profile]:

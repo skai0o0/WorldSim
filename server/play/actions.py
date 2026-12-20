@@ -6,12 +6,14 @@ from . import (
     conversation,
     courtship,
     discussion,
+    intimacy,
     loans,
     money,
     phone,
     relationships,
     space,
 )
+from .affordances import ActionRegistry
 from .clock import World
 from .development import experience, traits
 
@@ -131,16 +133,17 @@ def work(world):
     actor = world.actor
     p = world.people[actor]
     r = world.me
+    sh_start, sh_finish = p.effective_hours()
     if (
         p.work != r["place"]
         or p.day_off == world.weekday
-        or not p.start <= world.minute < p.finish
+        or not sh_start <= world.minute < sh_finish
     ):
         raise Halt("shift")
-    minutes = p.finish - world.minute
+    minutes = sh_finish - world.minute
     if r["energy"] < 15:
         raise Halt("tired")
-    wage = p.wage * minutes // (p.finish - p.start)
+    wage = p.wage * minutes // (sh_finish - sh_start)
     r.update(activity="work", outfit=p.outfit + " · " + p.uniform)
     world.emit("work", actor, "vào ca.")
     world.advance(minutes)
@@ -149,6 +152,7 @@ def work(world):
         outfit=p.outfit,
         cash=r["cash"] + wage,
         energy=max(0, r["energy"] - minutes // 24),
+        stress=min(100, r.get("stress", 20) + max(2, minutes // 120)),
     )
     world.emit(
         "pay", actor, f"Hết ca. Nhận {wage:,} đồng.".replace(",", "."), audience=[actor]
@@ -268,7 +272,11 @@ def apply(world: World, step, trace):
         if hand["status"] == "holding":
             raise Halt("release_first")
         courtship.cancel_contact(world, actor, hand["target"])
-    if kind == "call":
+    if norm_block := REGISTRY.check_norms(world, step):
+        raise Halt(norm_block)
+    if registered := REGISTRY.lookup(kind):
+        response, pause = registered.handler(world, step, trace)
+    elif kind == "call":
         line = phone.current(world)
         if not line or line["phase"] != "connected":
             raise Halt("not_connected")
@@ -382,6 +390,15 @@ def apply(world: World, step, trace):
         ):
             courtship.cancel_contact(world, hand["target"], actor)
             trace["decision"] = "stopped_contact"
+        elif (
+            (cur_int := intimacy.active(world))
+            and cur_int["partner"] in audience
+            and target in (cur_int["partner"], None)
+            and intimacy.stop_words(raw)
+        ):
+            intimacy.clear(world, actor, cur_int["partner"], reason="stopped")
+            world.state.setdefault("touch_refusals", {})[cur_int["partner"]] = world.day
+            trace["decision"] = "stopped_intimacy"
         elif members is not None:
             response = discussion.schedule(world, address, raw, audience, trace)
         else:
@@ -519,3 +536,89 @@ def apply(world: World, step, trace):
                 del world.due[person]
                 break
     return response, pause
+
+
+def _handle_use_affordance(world: World, step, trace):
+    failure = space.use_affordance(
+        world, step["object_id"], step["affordance_id"], trace
+    )
+    if failure:
+        raise Halt(failure)
+    return None, None
+
+
+def _handle_toggle_lock(world: World, step, trace):
+    failure = space.toggle_lock(world, step.get("zone_name"), step["lock"], trace)
+    if failure:
+        raise Halt(failure)
+    return None, None
+
+
+def _handle_read_object(world: World, step, trace):
+    failure = space.read_object(world, step["item"], trace)
+    if failure:
+        raise Halt(failure)
+    return None, None
+
+
+def _handle_wear_item(world: World, step, trace):
+    failure = space.wear_item(world, step["item"], trace)
+    if failure:
+        raise Halt(failure)
+    return None, None
+
+
+def _handle_give_item(world: World, step, trace):
+    target = step.get("target")
+    nearby(world, target)
+    failure = space.give_item(world, step.get("item"), target, trace)
+    if failure:
+        raise Halt(failure)
+    return None, None
+
+
+def _handle_expressive_act(world: World, step, trace):
+    text = (step.get("text") or "").strip()
+    if not text or len(text) > 160 or any(c in text for c in '"“”*<>'):
+        raise Halt("unsupported")
+    world.state["gesture_until"] = world.state["at"] + 2
+    world.state["gesture"] = {}
+    world.emit("movement", world.actor, text)
+    return None, None
+
+
+def _handle_intimacy(world: World, step, trace):
+    target = step.get("target")
+    nearby(world, target)
+    failure = intimacy.propose(world, step["kind"], target, trace)
+    if failure:
+        raise Halt(failure)
+    return None, None
+
+
+def _handle_stop_intimacy(world: World, step, trace):
+    cur = intimacy.active(world)
+    hand = world.state.get("hand_request")
+    if cur:
+        intimacy.clear(world, world.actor, cur["partner"], reason="stopped")
+        trace["decision"] = "stopped_intimacy"
+        return None, None
+    if hand:
+        courtship.cancel_contact(world, world.actor, hand["target"])
+        trace["decision"] = "stopped_contact"
+        return None, None
+    raise Halt("no_touch")
+
+
+REGISTRY = ActionRegistry()
+REGISTRY.register("use_affordance", _handle_use_affordance)
+REGISTRY.register("toggle_lock", _handle_toggle_lock)
+REGISTRY.register("read_object", _handle_read_object)
+REGISTRY.register("wear_item", _handle_wear_item)
+REGISTRY.register("give_item", _handle_give_item)
+REGISTRY.register("expressive_act", _handle_expressive_act)
+REGISTRY.register(
+    ("ask_close", "ask_embrace", "ask_kiss", "ask_intimate", "ask_explicit"),
+    _handle_intimacy,
+)
+REGISTRY.register("stop_intimacy", _handle_stop_intimacy)

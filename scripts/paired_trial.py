@@ -344,16 +344,151 @@ def rehearse(pairs, folder):
     return capture(pairs, folder, receive, evidence="fixture")
 
 
+async def _live_decision_call(client, api_key, model, body):
+    from time import perf_counter
+
+    from server.config import HOSTED
+
+    started = perf_counter()
+    response = await client.post(
+        HOSTED["openrouter"][0] + "/decisions",
+        headers={"Authorization": "Bearer " + api_key},
+        json={**body, "model": model},
+    )
+    ms = round((perf_counter() - started) * 1000)
+    if response.status_code != 200:
+        return Receipt(None, ms)
+    data = response.json()
+    receipt = Receipt(json.dumps(data, ensure_ascii=False), ms, data.get("model"))
+    return decision_metadata(receipt, data)
+
+
+async def _live_logic_call(route, body):
+    from time import perf_counter
+
+    from server.inference import StreamError, generate
+
+    metrics = {}
+    started = perf_counter()
+    try:
+        answer = await generate(
+            replace(route, max_tokens=body.get("max_tokens", 256)),
+            body["messages"],
+            lambda _: None,
+            metrics,
+        )
+    except StreamError:
+        return Receipt(None, round((perf_counter() - started) * 1000))
+    ms = round((perf_counter() - started) * 1000)
+    cost = metrics.get("cost_usd")
+    return Receipt(
+        answer,
+        ms,
+        reported=metrics.get("reported_model"),
+        cost_usd=cost,
+        billing="provider" if cost is not None else "unknown",
+    )
+
+
+def run_live(pairs, folder, *, decision_models, logic_base_url, logic_model, limit=0):
+    """Run live paired benchmark against configured OpenRouter Decisions + self-hosted logic."""
+    import asyncio
+    import os
+
+    import httpx
+
+    from server.config import MODEL
+
+    if os.getenv("WORLDSIM_ENABLE_HOSTED") != "1":
+        raise ValueError("Set WORLDSIM_ENABLE_HOSTED=1 to call live OpenRouter Decisions")
+    or_key = os.getenv("OPENROUTER_API_KEY", "").strip()
+    logic_key = os.getenv("WORLDSIM_INFERENCE_API_KEY", "").strip()
+    if not or_key or not logic_key:
+        raise ValueError("Missing OPENROUTER_API_KEY or WORLDSIM_INFERENCE_API_KEY")
+    if logic_base_url:
+        os.environ["WORLDSIM_INFERENCE_BASE_URL"] = logic_base_url.rstrip("/")
+    route = Settings(
+        key=logic_key,
+        base=(logic_base_url or os.getenv("WORLDSIM_INFERENCE_BASE_URL", "")).rstrip("/"),
+        model=logic_model or os.getenv("WORLDSIM_INFERENCE_MODEL") or MODEL,
+        id="trial_logic",
+        endpoint="owner_inference",
+        codec=os.getenv("WORLDSIM_INFERENCE_CODEC", "gemma4_template"),
+    )
+    selected = pairs[:limit] if limit else pairs
+    results = {}
+
+    async def execute_model(decision_model):
+        rows = []
+        async with httpx.AsyncClient(timeout=30, trust_env=False, follow_redirects=False) as client:
+            for case, packet in selected:
+                chat_req, dec_req = requests(packet)
+                dec_receipt = await _live_decision_call(client, or_key, decision_model, dec_req.body)
+                dec_body = {**dec_req.body, "model": decision_model}
+                dec_receipt, dec_status, dec_action = classify(
+                    Request("decisions", dec_body), dec_receipt
+                )
+                logic_receipt = await _live_logic_call(route, chat_req.body)
+                logic_receipt, logic_status, logic_action = classify(chat_req, logic_receipt)
+                rows.append(
+                    {
+                        "case_id": case.case_id,
+                        "split": case.split,
+                        "decision_model": decision_model,
+                        "decision_reported": dec_receipt.reported,
+                        "decision_status": dec_status,
+                        "decision_action": dec_action,
+                        "decision_ms": dec_receipt.ms,
+                        "decision_cost_usd": dec_receipt.cost_usd,
+                        "logic_model": route.model,
+                        "logic_reported": logic_receipt.reported,
+                        "logic_status": logic_status,
+                        "logic_action": logic_action,
+                        "logic_ms": logic_receipt.ms,
+                        "logic_cost_usd": logic_receipt.cost_usd,
+                    }
+                )
+        return rows
+
+    for model in decision_models:
+        model_rows = asyncio.run(execute_model(model))
+        out = folder / f"live-{model.replace('/', '_')}-{uuid4().hex[:8]}.jsonl"
+        with out.open("x", encoding="utf-8") as handle:
+            for row in model_rows:
+                handle.write(json.dumps(row, ensure_ascii=False) + "\n")
+        results[model] = str(out)
+    return results
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=("prepare", "rehearse", "review"))
+    parser.add_argument("mode", choices=("prepare", "rehearse", "review", "live"))
     parser.add_argument("--log", type=Path)
+    parser.add_argument("--decision-models", default="")
+    parser.add_argument("--logic-model", default="")
+    parser.add_argument("--logic-base-url", default="")
+    parser.add_argument("--limit", type=int, default=0)
     args = parser.parse_args()
     try:
         if args.mode == "review":
             if not args.log:
                 parser.error("Supply --log for review")
             print(json.dumps(review(args.log), indent=2, allow_nan=False))
+        elif args.mode == "live":
+            models = [m.strip() for m in args.decision_models.split(",") if m.strip()]
+            if not models:
+                parser.error("Supply --decision-models (comma-separated OpenRouter IDs)")
+            pairs = corpus()
+            folder = prepare(pairs, OUTPUT)
+            written = run_live(
+                pairs,
+                folder,
+                decision_models=models,
+                logic_base_url=args.logic_base_url,
+                logic_model=args.logic_model,
+                limit=args.limit,
+            )
+            print(json.dumps(written, indent=2))
         else:
             if args.log:
                 parser.error("--log is for review only")

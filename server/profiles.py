@@ -30,6 +30,9 @@ class Binding(BaseModel):
     gemini_efforts: list[Literal["off", "minimal", "low", "medium", "high"]] = Field(
         default_factory=list
     )
+    protocol: Literal["chat", "decisions"] = "chat"
+    tasks: list[Literal["chat", "writer", "logic", "decision"]] = Field(default_factory=list)
+    allow_adult: bool | None = None
 
 
 def controls(endpoint, item):
@@ -115,14 +118,43 @@ async def catalog(client, url, key):
     }
 
 
-async def load_routes(owner: Settings, transport=None):
+def _decision_bindings(existing: list[Binding]) -> list[Binding]:
+    declared_models = {b.model for b in existing if b.protocol == "decisions"}
+    used_ids = {b.id for b in existing}
+    synthesized = []
+    for raw in os.getenv("WORLDSIM_DECISION_MODELS", "").split(","):
+        model = raw.strip()
+        if not model or model in declared_models:
+            continue
+        candidate_id = "decision_" + sha256(model.encode()).hexdigest()[:10]
+        if candidate_id in used_ids:
+            continue
+        synthesized.append(
+            Binding(
+                id=candidate_id,
+                endpoint="openrouter",
+                model=model,
+                protocol="decisions",
+                tasks=["decision"],
+            )
+        )
+        declared_models.add(model)
+        used_ids.add(candidate_id)
+    return synthesized
+
+
+async def load_all_routes(owner: Settings, transport=None):
     """Never trust a URL, API key or provider JSON supplied by the browser."""
+    from .decisions import DecisionProfile
+
     routes = {owner.id: owner}
+    decision_routes: dict[str, DecisionProfile] = {}
     filename = os.getenv("WORLDSIM_PROFILES_FILE")
-    extra = []
+    extra: list[Binding] = []
     if filename:
         path = ROOT / Path(filename)
         extra = TypeAdapter(list[Binding]).validate_json(path.read_bytes())
+    extra = [*extra, *_decision_bindings(extra)]
     allow_hosted = os.getenv("WORLDSIM_ENABLE_HOSTED") == "1"
     async with httpx.AsyncClient(
         transport=transport, timeout=4, trust_env=False, follow_redirects=False
@@ -142,9 +174,40 @@ async def load_routes(owner: Settings, transport=None):
             except (httpx.HTTPError, KeyError, TypeError, ValueError):
                 logger.warning("Owner catalog unavailable. Using the pinned model only.")
         catalogs = {}
+        decision_catalog = None
         for entry in extra:
-            if entry.id in routes:
+            if entry.id in routes or entry.id in decision_routes:
                 raise ValueError("Duplicate inference profile")
+            tasks = tuple(entry.tasks) if entry.tasks else ("chat", "writer", "logic", "decision")
+            if entry.protocol == "decisions":
+                if not allow_hosted:
+                    continue
+                if entry.endpoint != "openrouter" or entry.base_url or entry.key_env or entry.codec != "compatible":
+                    raise ValueError("Decision profiles require OpenRouter without custom overrides")
+                base, key_name, _ = HOSTED["openrouter"]
+                key = os.getenv(key_name, "").strip()
+                if not key:
+                    continue
+                try:
+                    if decision_catalog is None:
+                        decision_catalog = await catalog(
+                            client, base + "/models?output_modalities=decisions", key
+                        )
+                    if entry.model not in decision_catalog:
+                        logger.warning("Skipping unverified decision profile %s", entry.id)
+                        continue
+                except (httpx.HTTPError, KeyError, TypeError, ValueError, AttributeError):
+                    logger.warning("Skipping unavailable decision catalog for %s", entry.id)
+                    continue
+                decision_routes[entry.id] = DecisionProfile(
+                    id=entry.id,
+                    model=entry.model,
+                    endpoint="openrouter",
+                    key=key,
+                    allow_adult=bool(entry.allow_adult),
+                    verified=True,
+                )
+                continue
             if entry.endpoint == "custom":
                 if not entry.key_env or not entry.base_url:
                     raise ValueError(
@@ -160,6 +223,8 @@ async def load_routes(owner: Settings, transport=None):
                     codec=entry.codec,
                     modes=modes,
                     reasoning=modes[0],
+                    allow_adult=entry.allow_adult,
+                    tasks=tasks,
                 )
                 continue
             if not allow_hosted:
@@ -192,5 +257,13 @@ async def load_routes(owner: Settings, transport=None):
                 codec=codec,
                 modes=modes,
                 reasoning="default",
+                allow_adult=entry.allow_adult,
+                tasks=tasks,
             )
+    return routes, decision_routes
+
+
+async def load_routes(owner: Settings, transport=None):
+    """Chat-only route discovery wrapper. Keeps OpenRouter Decisions separate from chat."""
+    routes, _ = await load_all_routes(owner, transport)
     return routes
