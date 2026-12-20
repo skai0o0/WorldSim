@@ -26,7 +26,22 @@ The [pause handler](../server/encounters/pause.py) stores a short report per bys
 
 ## Start on this workstation
 
-The prepared workspace includes a virtual environment, npm dependencies, a built client and a separate PostgreSQL cluster. In PowerShell at the project root, run this command when the app is stopped.
+The prepared workspace includes a virtual environment, npm dependencies, a built client and a separate PostgreSQL cluster. Double-click `worldsim.bat` at the repository root to open the interactive status and update menu, or run one of its subcommands directly:
+
+```powershell
+.\worldsim.bat update     # Sync changed deps, migrate worldsim & worldsim_test, rebuild UI, restart API 8781
+.\worldsim.bat quick      # Migrate DB and restart API 8781 without rebuilding client
+.\worldsim.bat start      # Start or restart WorldSim (alias for update)
+.\worldsim.bat dev        # Ensure DB + API 8781 run, then launch Vite hot reload on 5187
+.\worldsim.bat sync       # Install deps, migrate both DBs, regenerate schema.ts (if running) and build client
+.\worldsim.bat check      # Run ruff, pytest and client build
+.\worldsim.bat status     # Show DB/API health, stale-change flags and key-free routing summary
+.\worldsim.bat logs       # Tail .local/api.log, output.log and postgres.log
+.\worldsim.bat stop       # Stop only API 8781
+.\worldsim.bat stop-all   # Stop both API 8781 and PostgreSQL 55487
+```
+
+The underlying PowerShell scripts remain available when you need direct control:
 
 ```powershell
 ./scripts/start.ps1 -SkipBuild
